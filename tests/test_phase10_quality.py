@@ -670,7 +670,7 @@ def test_api_quality_routes_use_mocked_facade_and_map_errors(api):
     assert status == 200
     quality_routes = [item for item in payload["endpoints"] if "/api/quality/" in item]
     assert len(quality_routes) >= 26
-    assert payload["version"] == "0.11.0"
+    assert payload["version"] == "0.11.0-rc1"
 
     status, payload = request(api, "/api/quality/capabilities")
     assert (status, payload) == (200, {"service": "quality", "version": "mock"})

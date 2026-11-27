@@ -41,23 +41,25 @@ class CommandRunner:
 
         return shutil.which(executable) or shutil.which(executable + ".exe")
 
-    def run(self, executable, args, timeout=None):
+    def run(self, executable, args, timeout=None, input_text=None):
         path = self.locate(executable)
         if not path:
             return CommandResult(127, "", executable + " was not found")
 
         arguments = [str(arg) for arg in args]
         effective_timeout = timeout or self.timeout
+        options = {
+            "capture_output": True,
+            "text": True,
+            "errors": "replace",
+            "timeout": effective_timeout,
+            "shell": False,
+        }
+        if input_text is not None:
+            # Pairing codes are supplied on stdin, never as command arguments.
+            options["input"] = str(input_text)
         try:
-            result = subprocess.run(
-                [path, *arguments],
-                capture_output=True,
-                text=True,
-                errors="replace",
-                timeout=effective_timeout,
-                check=False,
-                shell=False,
-            )
+            result = subprocess.run([path, *arguments], check=False, **options)
             return CommandResult(result.returncode, result.stdout, result.stderr)
         except subprocess.TimeoutExpired:
             return CommandResult(124, "", executable + " timed out")

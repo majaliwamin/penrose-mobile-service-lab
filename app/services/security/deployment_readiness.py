@@ -14,6 +14,7 @@ from app import __version__
 from app.core.config import db_path as default_db_path
 
 _REQUIRED_DIRS = ("logs", "backups", "support_bundles")
+EXPECTED_ALEMBIC_HEAD = "007_hardening"
 
 
 def _migration_version(path):
@@ -95,7 +96,7 @@ class DeploymentReadinessService:
         })
         checks.append({
             "name": "alembic_head",
-            "status": "pass" if _migration_version(target) == "005_phase11" else "warn",
+            "status": "pass" if _migration_version(target) == EXPECTED_ALEMBIC_HEAD else "warn",
             "detail": _migration_version(target),
         })
         checks.append({

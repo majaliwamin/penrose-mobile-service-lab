@@ -247,7 +247,7 @@ def test_empty_snapshot_reports_unavailable_instead_of_invented_values(db_path, 
     assert health["overall_label"] == "Insufficient checks to score"
     assert "at least 60 weight points" in health["formula"]
     statuses = {item["name"]: item["status"] for item in health["checks"]}
-    assert statuses["USB Connection"] == "unavailable"
+    assert statuses["Device Connection"] == "unavailable"
     assert statuses["Device Stability"] == "unavailable"
 
 

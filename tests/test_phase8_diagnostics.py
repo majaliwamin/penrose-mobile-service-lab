@@ -136,7 +136,7 @@ def make_gateway():
 
 def make_service(db_path):
     gateway, safe, fake = make_gateway()
-    service = DiagnosticsWorkspaceService(db_path, gateway=gateway, instruments=InstrumentManager([]))
+    service = DiagnosticsWorkspaceService(db_path, gateway=gateway, instruments=InstrumentManager())
     return service, safe, fake
 
 
@@ -312,8 +312,13 @@ def test_settings_instruments_and_no_device_state(isolated_data_dir):
     assert settings["thresholds"]["battery_temperature_warning_c"] == 50.0
     instrument_states = service.instruments()
     assert instrument_states
-    assert all(item["status"] == "unsupported" and item["reason"] for item in instrument_states)
+    assert all(item["status"] in {"unavailable", "detected", "error"} for item in instrument_states)
     assert all(item["connected"] is False for item in instrument_states)
+    assert all(item["status"] != "unavailable" or item["reason"] for item in instrument_states)
+    capabilities = service.instrument_capabilities()
+    assert len(capabilities) == len(instrument_states)
+    assert all(item["physical_validation"] == "not_run" for item in capabilities)
+    assert all(item["protocol_status"] == "unsupported" for item in capabilities)
     service.gateway = DeviceGateway(SafeCommandRunner(FakeRunner({
         ("adb", ("devices", "-l")): CommandResult(0, "List of devices attached\n", ""),
         ("fastboot", ("devices",)): CommandResult(0, "", ""),

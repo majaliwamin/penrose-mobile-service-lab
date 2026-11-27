@@ -12,20 +12,23 @@ from app.services.diagnostics.redaction import snippet
 _READ = {
     "diagnostics.view", "repair.view", "firmware.view", "qa.view",
     "analytics.view", "audit.view", "backup.view", "settings.view",
-    "user.view",
+    "user.view", "pilot.view", "release.view",
 }
 
 _TECHNICIAN = _READ | {
     "diagnostics.run", "repair.workflow", "qa.review", "case.feedback",
+    "pilot.run",
 }
 
 _QA_REVIEWER = _READ | {
     "diagnostics.run", "repair.workflow", "qa.review", "qa.signoff",
     "qa.defect", "qa.reopen", "qa.report", "case.feedback",
+    "pilot.run", "pilot.signoff",
 }
 
 _QA_LEAD = _QA_REVIEWER | {
     "qa.override", "compliance.export", "analytics.drilldown", "user.view",
+    "release.prepare",
 }
 
 _COMPLIANCE = _READ | {
@@ -43,6 +46,8 @@ _ADMINISTRATOR = set().union(
         "analytics.view", "analytics.drilldown", "audit.view", "user.view",
         "user.manage", "settings.view", "settings.write", "backup.view",
         "backup.create", "backup.validate", "backup.restore", "support.bundle",
+        "pilot.run", "pilot.signoff", "release.prepare",
+        "maintenance.view", "maintenance.run",
     },
 )
 
@@ -86,6 +91,13 @@ DESCRIPTION = {
     "backup.validate": "Validate backup integrity.",
     "backup.restore": "Restore a validated backup after explicit confirmation.",
     "support.bundle": "Export a redacted support bundle.",
+    "pilot.view": "View pilot validation plans, runs, blockers and limitations.",
+    "pilot.run": "Create validation plans/runs, record evidence and triage feedback.",
+    "pilot.signoff": "Sign off validation runs with an explicit summary and risks.",
+    "release.view": "View release-candidate gates, manifests and reported blockers.",
+    "release.prepare": "Waive blockers and generate release-candidate manifests/exports.",
+    "maintenance.view": "View local maintenance job configuration and run history.",
+    "maintenance.run": "Configure, enable, disable and run local maintenance/retention jobs.",
 }
 
 LEGACY_ROLE_MAP = {

@@ -16,7 +16,9 @@ never persisted, logged, exported or written to audit events.
 
 ## Version and persistence
 
-Version is `0.11.0` in `app/__init__.py` and `pyproject.toml`.
+Version is `0.11.0-rc1` in `app/__init__.py` and `pyproject.toml`. Later additive
+migrations keep the current head at `007_hardening` without altering Phase 11
+behavior.
 
 `app/models/security.py` and `alembic/versions/005_phase11_security.py` add only
 new tables after `004_phase10`, with guarded `CREATE TABLE IF NOT EXISTS` and

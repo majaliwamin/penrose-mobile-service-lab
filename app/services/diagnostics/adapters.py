@@ -4,12 +4,18 @@ Nothing in this module can flash, reboot, unlock, erase, write to a partition,
 install packages, record screens or send input to a device.
 """
 
+import re
 from dataclasses import dataclass
 
 from app.engines.android_diagnostics.commands import CommandRunner
 from app.engines.android_diagnostics.engine import (
     AndroidDiagnosticEngine,
     is_valid_serial,
+)
+from app.services.connectivity.validation import (
+    ConnectivityValidationError,
+    validate_endpoint,
+    validate_port,
 )
 
 DESTRUCTIVE_TOKENS = {
@@ -119,6 +125,55 @@ def validate_read_only(executable, args):
     raise ReadOnlyCommandError(f"fastboot command is not allowlisted: {' '.join(parts)}")
 
 
+def validate_connectivity_action(args):
+    """Validate the narrow ADB action set used by the connectivity panel.
+
+    This is deliberately separate from the read-only diagnostic allowlist. It
+    accepts only explicit technician actions with validated endpoints/ports and
+    never accepts a shell command, arbitrary serial or stdin secret here.
+    """
+    parts = [str(part) for part in args]
+    lowered = [part.lower() for part in parts]
+    if not parts:
+        raise ReadOnlyCommandError("connectivity action is empty")
+
+    def checked_endpoint(value):
+        try:
+            return validate_endpoint(value)
+        except ConnectivityValidationError as exc:
+            raise ReadOnlyCommandError(str(exc)) from exc
+
+    def checked_port(value):
+        try:
+            return str(validate_port(value, minimum=1024))
+        except ConnectivityValidationError as exc:
+            raise ReadOnlyCommandError(str(exc)) from exc
+
+    for token in lowered:
+        if token in DESTRUCTIVE_TOKENS:
+            raise ReadOnlyCommandError(f"destructive token rejected: {token}")
+    if any(";" in part or "|" in part or "&" in part or "`" in part for part in parts):
+        raise ReadOnlyCommandError("shell metacharacters are not permitted")
+
+    if len(parts) == 2 and lowered[0] == "connect":
+        return ("connect", checked_endpoint(parts[1]))
+    if len(parts) in (1, 2) and lowered[0] == "disconnect":
+        if len(parts) == 1:
+            return ("disconnect",)
+        return ("disconnect", checked_endpoint(parts[1]))
+    if len(parts) == 2 and lowered[0] == "tcpip":
+        return ("tcpip", checked_port(parts[1]))
+    if len(parts) == 4 and parts[0] == "-s" and lowered[2] == "tcpip":
+        if not is_valid_serial(parts[1]):
+            raise ReadOnlyCommandError("invalid ADB serial")
+        return ("-s", parts[1], "tcpip", checked_port(parts[3]))
+    if len(parts) == 2 and lowered[0] == "pair":
+        return ("pair", checked_endpoint(parts[1]))
+    if parts == ["mdns", "services"]:
+        return ("mdns", "services")
+    raise ReadOnlyCommandError(f"connectivity action is not allowlisted: {' '.join(parts)}")
+
+
 class SafeCommandRunner:
     """Wraps CommandRunner so every command passes through the allowlist."""
 
@@ -126,10 +181,23 @@ class SafeCommandRunner:
         self.runner = runner or CommandRunner()
         self.invocations: list[tuple[str, tuple[str, ...]]] = []
 
-    def run(self, executable, args, timeout=None):
-        validated = validate_read_only(executable, args)
+    def run(self, executable, args, timeout=None, input_text=None):
+        try:
+            validated = validate_read_only(executable, args)
+        except ReadOnlyCommandError:
+            if str(executable).lower() != "adb":
+                raise
+            validated = validate_connectivity_action(args)
+        if input_text is not None:
+            if str(executable).lower() != "adb" or len(validated) < 2 or validated[0].lower() != "pair":
+                raise ReadOnlyCommandError("stdin input is only permitted for adb pair")
+            if not re.fullmatch(r"\d{6}", str(input_text).strip()):
+                raise ReadOnlyCommandError("invalid pairing code")
         self.invocations.append((str(executable), validated))
-        result = self.runner.run(executable, list(args), timeout=timeout)
+        options = {"timeout": timeout}
+        if input_text is not None:
+            options["input_text"] = input_text
+        result = self.runner.run(executable, list(args), **options)
         return CommandOutcome(result.returncode, result.stdout, result.stderr)
 
 
@@ -202,5 +270,6 @@ __all__ = [
     "FastbootAdapter",
     "ReadOnlyCommandError",
     "SafeCommandRunner",
+    "validate_connectivity_action",
     "validate_read_only",
 ]

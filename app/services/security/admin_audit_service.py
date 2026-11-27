@@ -13,6 +13,19 @@ from app.services.diagnostics.redaction import redact_value, snippet
 
 GENESIS = "0" * 64
 
+PHASE14_AUDIT_ACTIONS = frozenset({
+    "pilot.plan_created", "pilot.run_started", "pilot.item_added",
+    "pilot.result_recorded", "pilot.evidence_attached", "pilot.run_signed_off",
+    "pilot.feedback_recorded", "pilot.feedback_linked", "pilot.blocker_created",
+    "pilot.blocker_resolved", "pilot.blocker_waived", "pilot.limitation_added",
+    "release.gates_evaluated", "release.manifest_generated",
+    "release.export_generated", "release.package_verified", "release.blocked",
+    "release.manifest_signed", "release.signature_verified", "release.signature_failed",
+    "maintenance.job_created", "maintenance.job_enabled", "maintenance.job_disabled",
+    "maintenance.run_started", "maintenance.run_completed", "maintenance.run_failed",
+    "maintenance.run_skipped",
+})
+
 _SENSITIVE_KEYS = {
     "password", "current_password", "new_password", "password_hash", "token",
     "session_token", "access_token", "refresh_token", "secret", "secret_value",
@@ -109,6 +122,26 @@ class AdminAuditService:
             result = row.to_dict()
         return result
 
+    def record_lifecycle(self, action, *, actor, role, target_type, target_id,
+                         outcome, evidence_ref="", **details):
+        """Append a Phase 14 lifecycle event with mandatory actor/outcome context."""
+        if action not in PHASE14_AUDIT_ACTIONS:
+            raise ValueError(f"unknown Phase 14 audit action: {action}")
+        if not str(actor or "").strip():
+            raise ValueError("audit actor is required")
+        if not str(outcome or "").strip():
+            raise ValueError("audit outcome is required")
+        return self.record(
+            action,
+            actor=actor,
+            role=role,
+            target_type=target_type,
+            target_id=target_id,
+            outcome=outcome,
+            evidence_ref=evidence_ref,
+            **details,
+        )
+
     def annotate(self, event_id, correction, *, actor="local-user", role="system",
                  evidence_ref=""):
         """Append a correction; never mutate the original event."""
@@ -172,4 +205,4 @@ class AdminAuditService:
         }
 
 
-__all__ = ["GENESIS", "AdminAuditService"]
+__all__ = ["GENESIS", "PHASE14_AUDIT_ACTIONS", "AdminAuditService"]

@@ -61,8 +61,39 @@ class InstrumentAdapter(ABC):
     driver = "none"
     id_prefix = "instrument"
 
+    install_hint = "Install optional instrument drivers with `python -m pip install pyserial pyusb hidapi pyvisa`."
+
     def driver_available(self):
         return bool(find_spec(self.driver))
+
+    def capability_status(self):
+        """Return honest dependency/driver/protocol capability without a device."""
+        if not self.driver_available():
+            return {
+                "adapter": self.id_prefix,
+                "kind": self.kind,
+                "capability": self.capability,
+                "driver": self.driver,
+                "status": "unavailable",
+                "driver_status": "unavailable",
+                "protocol_status": "unsupported",
+                "reason": f"{self.driver} driver is not installed. {self.install_hint}",
+                "physical_validation": "not_run",
+            }
+        return {
+            "adapter": self.id_prefix,
+            "kind": self.kind,
+            "capability": self.capability,
+            "driver": self.driver,
+            "status": "available",
+            "driver_status": "available",
+            "protocol_status": "unsupported",
+            "reason": (
+                f"{self.driver} driver is installed; enumeration is available but no validated "
+                "read protocol is configured. Physical instrument validation remains not_run."
+            ),
+            "physical_validation": "not_run",
+        }
 
     @abstractmethod
     def discover(self):
@@ -87,11 +118,13 @@ class SerialInstrumentAdapter(InstrumentAdapter):
     capability = "serial_telemetry"
     driver = "serial"
     id_prefix = "serial"
+    install_hint = "Install PySerial with `python -m pip install pyserial`."
 
     def discover(self):
         if not self.driver_available():
             return [InstrumentInfo("serial-driver", self.kind, self.capability, self.driver, False,
-                                   None, "unsupported", "PySerial is not installed.")]
+                                   None, "unavailable", "PySerial is not installed. " + self.install_hint,
+                                   {"dependency_status": "unavailable", "driver_status": "unavailable"})]
         from serial.tools import list_ports
 
         return [
@@ -99,7 +132,8 @@ class SerialInstrumentAdapter(InstrumentAdapter):
                 instrument_id=f"serial:{port.device}",
                 kind=self.kind, capability=self.capability, driver=self.driver,
                 connected=False, identity=port.hwid or port.device, status="detected",
-                metadata={"device": port.device, "description": port.description or ""},
+                metadata={"device": port.device, "description": port.description or "",
+                          "dependency_status": "available", "driver_status": "available"},
             )
             for port in list_ports.comports()
         ]
@@ -109,7 +143,8 @@ class SerialInstrumentAdapter(InstrumentAdapter):
             raise ValueError("unsupported instrument id")
         if not self.driver_available():
             return InstrumentInfo(instrument_id, self.kind, self.capability, self.driver, False,
-                                  None, "unsupported", "PySerial is not installed.")
+                                  None, "unavailable", "PySerial is not installed. " + self.install_hint,
+                                  {"dependency_status": "unavailable", "driver_status": "unavailable"})
         import serial
 
         path = instrument_id.split(":", 1)[1]
@@ -130,11 +165,13 @@ class USBInstrumentAdapter(InstrumentAdapter):
     capability = "usb_device_metadata"
     driver = "usb"
     id_prefix = "usb"
+    install_hint = "Install PyUSB with `python -m pip install pyusb`."
 
     def discover(self):
         if not self.driver_available():
             return [InstrumentInfo("usb-driver", self.kind, self.capability, self.driver, False,
-                                   None, "unsupported", "PyUSB is not installed.")]
+                                   None, "unavailable", "PyUSB is not installed. " + self.install_hint,
+                                   {"dependency_status": "unavailable", "driver_status": "unavailable"})]
         import usb.core
 
         found = []
@@ -143,7 +180,8 @@ class USBInstrumentAdapter(InstrumentAdapter):
             found.append(InstrumentInfo(
                 instrument_id="usb:" + identity, kind=self.kind, capability=self.capability,
                 driver=self.driver, connected=False, identity=identity, status="detected",
-                metadata={"vendor_id": device.idVendor, "product_id": device.idProduct},
+                metadata={"vendor_id": device.idVendor, "product_id": device.idProduct,
+                          "dependency_status": "available", "driver_status": "available"},
             ))
         return found
 
@@ -163,11 +201,13 @@ class HIDInstrumentAdapter(InstrumentAdapter):
     capability = "hid_device_metadata"
     driver = "hid"
     id_prefix = "hid"
+    install_hint = "Install HIDAPI with `python -m pip install hidapi`."
 
     def discover(self):
         if not self.driver_available():
             return [InstrumentInfo("hid-driver", self.kind, self.capability, self.driver, False,
-                                   None, "unsupported", "hidapi is not installed.")]
+                                   None, "unavailable", "hidapi is not installed. " + self.install_hint,
+                                   {"dependency_status": "unavailable", "driver_status": "unavailable"})]
         import hid
 
         found = []
@@ -177,7 +217,8 @@ class HIDInstrumentAdapter(InstrumentAdapter):
                 instrument_id="hid:" + (identity or str(device.get("path"))),
                 kind=self.kind, capability=self.capability, driver=self.driver,
                 connected=False, identity=identity or str(device.get("product_string") or "unidentified"),
-                status="detected", metadata={"path": str(device.get("path") or "")},
+                status="detected", metadata={"path": str(device.get("path") or ""),
+                                             "dependency_status": "available", "driver_status": "available"},
             ))
         return found
 
@@ -197,17 +238,20 @@ class VISAInstrumentAdapter(InstrumentAdapter):
     capability = "bench_instrument"
     driver = "pyvisa"
     id_prefix = "visa"
+    install_hint = "Install PyVISA with `python -m pip install pyvisa`."
 
     def discover(self):
         if not self.driver_available():
             return [InstrumentInfo("visa-driver", self.kind, self.capability, self.driver, False,
-                                   None, "unsupported", "PyVISA is not installed.")]
+                                   None, "unavailable", "PyVISA is not installed. " + self.install_hint,
+                                   {"dependency_status": "unavailable", "driver_status": "unavailable"})]
         import pyvisa
 
         resources = pyvisa.ResourceManager().list_resources()
         return [
             InstrumentInfo(instrument_id="visa:" + resource, kind=self.kind, capability=self.capability,
-                           driver=self.driver, connected=False, identity=resource, status="detected")
+                           driver=self.driver, connected=False, identity=resource, status="detected",
+                           metadata={"dependency_status": "available", "driver_status": "available"})
             for resource in resources
         ]
 
@@ -224,9 +268,16 @@ class InstrumentManager:
     """Discovers instruments and exposes only real, identified connections."""
 
     def __init__(self, adapters=None):
-        self.adapters = adapters or [
-            SerialInstrumentAdapter(), USBInstrumentAdapter(), HIDInstrumentAdapter(), VISAInstrumentAdapter()
-        ]
+        if adapters is None:
+            adapters = [
+                SerialInstrumentAdapter(), USBInstrumentAdapter(),
+                HIDInstrumentAdapter(), VISAInstrumentAdapter(),
+            ]
+        self.adapters = list(adapters)
+
+    def capabilities(self):
+        """Return adapter-level dependency/driver status without contacting hardware."""
+        return [adapter.capability_status() for adapter in self.adapters]
 
     def discover(self):
         states = []
@@ -236,21 +287,35 @@ class InstrumentManager:
             except Exception as exc:  # noqa: BLE001 - driver failures must be reported, not hidden
                 states.append(InstrumentInfo(
                     "driver:" + adapter.driver, adapter.kind, adapter.capability, adapter.driver,
-                    False, None, "error", f"{type(exc).__name__}: {exc}"
+                    False, None, "error", f"{type(exc).__name__}: {exc}",
+                    {"dependency_status": "unavailable", "driver_status": "error"},
                 ))
         return states
 
     def connect(self, instrument_id):
         for adapter in self.adapters:
             if instrument_id.startswith(adapter.id_prefix + ":"):
-                return adapter.connect(instrument_id)
+                try:
+                    return adapter.connect(instrument_id)
+                except Exception as exc:  # noqa: BLE001 - driver failures must be reported, not hidden
+                    return InstrumentInfo(
+                        instrument_id, adapter.kind, adapter.capability, adapter.driver,
+                        False, None, "error", f"{type(exc).__name__}: {exc}",
+                        {"dependency_status": "error", "driver_status": "error"},
+                    )
         return InstrumentInfo(instrument_id, "unknown", "unknown", "none", False, None,
                               "unsupported", "No adapter handles this instrument id.")
 
     def read(self, instrument_id, metric):
         for adapter in self.adapters:
             if instrument_id.startswith(adapter.id_prefix + ":"):
-                return adapter.read(instrument_id, metric)
+                try:
+                    return adapter.read(instrument_id, metric)
+                except Exception as exc:  # noqa: BLE001 - driver failures must be reported, not hidden
+                    return InstrumentReading(
+                        instrument_id, metric, None, "", "error",
+                        reason=f"{type(exc).__name__}: {exc}",
+                    )
         return InstrumentReading(instrument_id, metric, None, "", "unsupported",
                                  reason="No adapter handles this instrument id.")
 

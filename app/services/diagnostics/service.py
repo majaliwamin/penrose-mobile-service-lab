@@ -186,6 +186,9 @@ class DiagnosticsWorkspaceService:
     def instruments(self):
         return [item.to_dict() for item in self._instruments.discover()]
 
+    def instrument_capabilities(self):
+        return self._instruments.capabilities()
+
     # ------------------------------------------------------------------ repair
     def create_repair_record(self, reference, device_identifier=None, notes=None):
         reference = str(reference or "").strip()

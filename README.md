@@ -17,6 +17,13 @@ project combines:
   administration, secure settings and explicit backup/restore.
 - **Phase 12** — integrated dark service-lab dashboard backed by live,
   read-only aggregation of existing firmware, diagnostic, QA and security data.
+- **Phase 13** — explicit multi-transport connectivity workspace for USB ADB,
+  Fastboot, Wi-Fi ADB and unsupported Bluetooth, with technician-initiated actions.
+- **Phase 14** — modular pilot validation, feedback incorporation, evidence-based
+  release-candidate gates, redacted RC manifests/exports and Windows packaging.
+- **RC hardening** — Android hardware evidence checklist, optional external
+  signing, optional instrument capability status, artifact checksum build and an
+  admin-only in-process maintenance scheduler.
 
 Phase 6–8 analysis is read-only. Phase 9 modifying actions are disabled by
 default and require `PENROSE_REPAIR_ALLOW_MODIFYING=1` for the local process.
@@ -54,21 +61,24 @@ Optional external instrument drivers:
 python -m pip install -e ".[instruments]"
 ```
 
-Without those drivers, instrument discovery reports explicit `unsupported`
-states; no simulated readings are produced.
+Without those drivers, instrument discovery reports explicit `unavailable`
+states; installed drivers still report `protocol_status: unsupported` and
+`physical_validation: not_run`. No simulated readings are produced.
 
 Local browser workspace + JSON API (loopback only):
 
 ```powershell
 python -m app.api.server --host 127.0.0.1 --port 8765
+# or, from PowerShell:
+.\scripts\launch_api.ps1
 ```
 
 Then open `http://127.0.0.1:8765/` (or `/ui`) in a browser. The workspace opens
 on the integrated **Dashboard** tab and also includes Firmware, Hardware
 Diagnostics, Technician Workspace, QA & Compliance and Administration tabs.
 Non-browser clients receive the JSON API index at `/`, including the
-`/api/dashboard*`, `/api/diagnostics/*`, `/api/repair/*`, `/api/quality/*`,
-`/api/auth/*` and `/api/admin/*` routes.
+`/api/dashboard*`, `/api/connectivity/*`, `/api/pilot/*`, `/api/diagnostics/*`,
+`/api/repair/*`, `/api/quality/*`, `/api/auth/*` and `/api/admin/*` routes.
 
 Controlled repair workflows stay blocked unless explicitly enabled for the
 local process, after reviewing the warnings and confirming authorisation:
@@ -130,6 +140,41 @@ Administration tabs use it to disable unauthorized actions while the server
 remains authoritative. Startup runs a preflight and exits with a clear error
 before binding if a blocking check such as an unwritable data directory fails.
 
+Phase 14 pilot/release manual check:
+
+```powershell
+alembic upgrade head
+.\scripts\launch_api.ps1
+```
+
+Open `http://127.0.0.1:8765/ui`, sign in (or create the local administrator),
+and select **Pilot & Release**. Create a validation plan, start a run, record
+each checklist result with a real evidence reference, attach a redacted evidence
+SHA-256, then sign off with an explicit summary and unresolved risks. Add pilot
+feedback and link it to a checklist item or blocker. In **Readiness**, evaluate
+gates, generate an RC manifest and a redacted HTML/PDF/JSON/CSV package, then
+verify the package checksums. `not_run`/`unavailable` gates are displayed
+explicitly; no hardware result is claimed without stored evidence.
+
+Hardware evidence steps are listed under **Load hardware instructions** and in
+`docs/RELEASE_HARDENING.md`. No physical validation is claimed by the software.
+The **Maintenance** tab is admin-only and its scheduler runs only while the app
+process is alive; **About** shows version, signing, instrument and scheduler
+status.
+
+Run the full RC check set with:
+
+```powershell
+.\scripts\run_tests.ps1
+```
+
+Build a version-stamped artifact checklist (and optionally a wheel) with:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_package.ps1
+python -m app.main --check
+```
+
 ## Documentation
 
 - [Phase 6 diagnostics](README_PHASE6.md)
@@ -139,6 +184,9 @@ before binding if a blocking check such as an unwritable data directory fails.
 - [Phase 10 QA, case intelligence and compliance](docs/PHASE10_IMPLEMENTATION.md)
 - [Phase 11 security, administration and backup](docs/PHASE11_IMPLEMENTATION.md)
 - [Phase 12 integrated service lab dashboard](docs/PHASE12_DASHBOARD.md)
+- [Phase 13 multi-transport connectivity](docs/PHASE13_MULTI_TRANSPORT.md)
+- [Phase 14 pilot validation and RC packaging](docs/PHASE14_RELEASE_CANDIDATE.md)
+- [RC hardening: hardware, signing, packaging and maintenance](docs/RELEASE_HARDENING.md)
 - [Third-party components and SBOM](docs/SBOM.md)
 
 ## Data location

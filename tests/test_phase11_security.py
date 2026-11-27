@@ -90,8 +90,8 @@ def test_phase11_schema_is_additive_and_version_bumped(db_path):
         "security_audit_events", "app_settings", "backup_records",
     } <= tables
     assert "firmware_packages" in tables and "diagnostic_sessions" in tables
-    assert __version__ == "0.11.0"
-    assert 'version = "0.11.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "0.11.0-rc1"
+    assert 'version = "0.11.0-rc1"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     migration = (ROOT / "alembic" / "versions" / "005_phase11_security.py").read_text(
         encoding="utf-8"
     )
@@ -438,7 +438,7 @@ def test_capabilities_declare_no_tracking_or_device_modification(workspace):
 # ------------------------------------------------------------------- API layer
 def test_api_security_routes_and_bootstrap_flow(api):
     status, payload = request(api, "/")
-    assert status == 200 and payload["version"] == "0.11.0"
+    assert status == 200 and payload["version"] == "0.11.0-rc1"
     security_routes = [
         item for item in payload["endpoints"]
         if "/api/admin/" in item or "/api/auth/" in item or "/api/security/" in item

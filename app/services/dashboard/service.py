@@ -36,7 +36,7 @@ PLACEHOLDER_SERIALS = {"????????", "0123456789ABCDEF"}
 HEALTH_WEIGHTS = {
     "ADB Service": 25,
     "Fastboot Mode": 15,
-    "USB Connection": 25,
+    "Device Connection": 25,
     "Device Stability": 20,
     "Local Service": 15,
 }
@@ -130,17 +130,36 @@ def _category_for(action):
 class DashboardService:
     """Aggregate dashboard data without creating a parallel datastore."""
 
-    def __init__(self, db_path=None, diagnostics=None, firmware=None, security=None):
+    def __init__(self, db_path=None, diagnostics=None, firmware=None, security=None,
+                 connectivity=None):
         self.db_path = db_path
         init_db(self.db_path)
         self.diagnostics = diagnostics or DiagnosticsWorkspaceService(self.db_path)
         self.firmware = firmware or FirmwareWorkspaceService(self.db_path)
         self.security = security or SecurityWorkspaceService(self.db_path)
         self.audit = AuditService(self.db_path)
+        self.connectivity = connectivity
 
     # ------------------------------------------------------------------ device
     def _enumeration(self):
         return self.diagnostics.list_devices()
+
+    def _connectivity_evidence(self):
+        """Count real connected endpoints reported by the Phase 13 service."""
+        if not self.connectivity:
+            return {"available": False, "count": 0, "transports": []}
+        devices = self.connectivity.devices(None, include_target=False) or []
+        connected_states = {"authorized", "connected", "paired"}
+        connected = [
+            item for item in devices
+            if item.get("connection_state") in connected_states
+            and str(item.get("transport") or "").startswith(("usb_", "wifi_"))
+        ]
+        return {
+            "available": True,
+            "count": len(connected),
+            "transports": sorted({item.get("transport") for item in connected}),
+        }
 
     def device_status(self, enumeration=None):
         """Return real connection state; never show stale or invented metrics."""
@@ -508,6 +527,26 @@ class DashboardService:
                 HEALTH_WEIGHTS["Device Stability"],
             )
         readiness_status = readiness.get("status")
+        connectivity = self._connectivity_evidence()
+        if connectivity["count"]:
+            device_check = mapped(
+                "Device Connection", "healthy",
+                f"{connectivity['count']} endpoint(s) observed by connectivity discovery "
+                f"({', '.join(connectivity['transports'])}).",
+                HEALTH_WEIGHTS["Device Connection"],
+            )
+        elif device_state.get("connected"):
+            device_check = mapped(
+                "Device Connection", "healthy",
+                "Device enumerated by the diagnostics gateway over USB.",
+                HEALTH_WEIGHTS["Device Connection"],
+            )
+        else:
+            device_check = mapped(
+                "Device Connection", "unavailable",
+                "No device is connected over USB ADB/Fastboot or Wi-Fi ADB.",
+                HEALTH_WEIGHTS["Device Connection"],
+            )
         checks = [
             mapped(
                 "ADB Service",
@@ -521,13 +560,7 @@ class DashboardService:
                 fastboot.get("detail") or "Fastboot availability was not checked.",
                 HEALTH_WEIGHTS["Fastboot Mode"],
             ),
-            mapped(
-                "USB Connection",
-                "healthy" if device_state.get("connected") else "unavailable",
-                "Device enumerated." if device_state.get("connected")
-                else "No device is connected.",
-                HEALTH_WEIGHTS["USB Connection"],
-            ),
+            device_check,
             stability,
             mapped(
                 "Local Service",

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "penrose-mobile-service-lab"
-version = "0.11.0"
+version = "0.11.0-rc1"
 description = "Android diagnostics, firmware intelligence and controlled repair workflows for the Penrose Mobile Service Lab"
 requires-python = ">=3.12"
 dependencies = [
@@ -25,6 +25,9 @@ penrose-lab = "app.main:main"
 
 [tool.setuptools.packages.find]
 include = ["app*"]
+
+[tool.setuptools.package-data]
+"app.api" = ["static/*.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

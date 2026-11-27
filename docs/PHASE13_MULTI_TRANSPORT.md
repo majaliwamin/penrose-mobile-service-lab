@@ -1,0 +1,53 @@
+# Multi-transport device connectivity
+
+This increment extends the Phase 8 diagnostics gateway with explicit, audited
+connectivity controls. It does not introduce a second application or change the
+application version/Alembic head (`0.11.0-rc1`, `007_hardening`).
+
+## Transports
+
+| Transport | Behaviour |
+| --- | --- |
+| USB ADB | `adb devices -l` is parsed into one endpoint per authorized, unauthorized, offline, recovery or sideload device. Multiple ports/hubs/cables remain distinct endpoints. |
+| USB Fastboot | `fastboot devices` is parsed into separate fastboot endpoints. No partition writes or flashing are exposed. |
+| Wi-Fi ADB | Explicit `adb connect`, `adb disconnect`, `adb tcpip` and Android 11+ `adb pair`. Actions are technician-initiated only. |
+| mDNS ADB | `adb mdns services` runs only when Scan mDNS is selected. Advertised pairing/connect services are shown as unconfirmed endpoints. |
+| Bluetooth | Reported `unsupported`. Stock ADB/Fastboot do not provide a Bluetooth diagnostic transport; none is simulated. |
+
+Cable brands and models are never claimed. “Multiple cables” means multiple
+simultaneous, independently enumerated USB endpoints, not a cable whitelist.
+
+## Safety and security
+
+- No automatic connection, pairing, flashing, reboot, partition write or device modification.
+- `CommandRunner` still uses argument arrays and `shell=False`; all new ADB actions pass a separate narrow allowlist in `app/services/diagnostics/adapters.py`.
+- Endpoints, ports and serials are strictly validated before an allowlisted command is accepted.
+- Pairing codes are six digits, supplied on stdin, masked immediately, and excluded from arguments, logs, audit details, database records, API responses and reports.
+- Rate limiting is applied per actor/action/target; blocked actions are appended to the audit chain.
+- Existing RBAC permissions are reused: `diagnostics.view` for reads, `diagnostics.run` for discovery/connect/mdns/pair/tcpip/disconnect, `settings.write` for settings, and `audit.view` for the connectivity audit feed.
+- Every discovery, mDNS, connect, disconnect, tcpip, pair, settings and blocked event is appended to the Phase 11 SHA-256 hash-chained `security_audit_events` table. No schema migration is required.
+
+## API
+
+Reads: `GET /api/connectivity`, `/transports`, `/devices`, `/settings`, `/audit`.
+
+Actions: `POST /api/connectivity/refresh`, `/mdns`, `/connect`, `/disconnect`,
+`/tcpip`, `/pair`, `/settings`.
+
+All endpoints bind to loopback by default and accept session tokens through
+`X-Session-Token` or `Authorization: Bearer`. Request-body `role` values are
+ignored after local user bootstrap.
+
+## Windows and network notes
+
+- Tool paths resolve from `ADB_PATH`/`FASTBOOT_PATH`, explicit file paths, then `PATH` (including `.exe`).
+- Same-network reachability is required for Wi-Fi ADB. Guest Wi-Fi, client isolation, MiFi routing and local firewall rules can block it; failures are reported explicitly.
+- mDNS support depends on the installed ADB version; older versions return `unsupported`.
+- No Bluetooth adapter is required or queried.
+
+## Known gaps
+
+- No physical Android device, Wi-Fi target or Bluetooth adapter was available for hardware validation; automated coverage uses mocks.
+- Fastboot over Wi-Fi/Bluetooth and ADB over Bluetooth remain unsupported by stock tooling.
+- Connectivity settings are process-local and intentionally reset on restart; they are audited but not persisted.
+- mDNS service names are not correlated to a physical device identity until a connection is explicitly attempted.

@@ -1,0 +1,8 @@
+include README.md
+include pyproject.toml
+include alembic.ini
+recursive-include app/api/static *.html
+recursive-include docs *.md *.json
+recursive-include scripts *.ps1 *.cmd
+recursive-include tools *.py
+recursive-include tests *.py
