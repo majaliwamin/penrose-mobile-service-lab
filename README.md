@@ -1,0 +1,173 @@
+# Penrose Mobile Service Lab
+
+Android diagnostics, firmware intelligence and controlled repair workflows. This
+project combines:
+
+- **Phase 6** — read-only Android diagnostics through ADB/Fastboot.
+- **Phase 7** — local firmware repository, integrity checks, conservative metadata
+  extraction and explainable compatibility assessment, with a PySide6 workspace.
+- **Phase 8** — modular, evidence-based Android hardware diagnostics with advisory
+  fault correlation, redaction, repair-record association and HTML/PDF reports.
+- **Phase 9** — controlled, technician-initiated Android repair workflows with
+  preflight gates, typed confirmations, bounded rollback, advisory verification
+  and auditable reports.
+- **Phase 10** — evidence-based QA workflows, case intelligence, compliance
+  reporting and operational analytics built from stored Phase 8/9 records.
+- **Phase 11** — local authentication, role-based access control, audited user
+  administration, secure settings and explicit backup/restore.
+
+Phase 6–8 analysis is read-only. Phase 9 modifying actions are disabled by
+default and require `PENROSE_REPAIR_ALLOW_MODIFYING=1` for the local process.
+Phase 10 is always read-only with respect to devices. Phase 11 never modifies a
+device and adds no IMEI, carrier or network tracking. No FRP, screen-lock,
+bootloader, MDM, ownership or account bypass work is included, and no
+mismatched firmware is flashed.
+
+## Quick start (PowerShell, from this directory)
+
+```powershell
+python -m pip install -e ".[test]"
+python -m pytest -q
+ruff check .
+python -m compileall -q app alembic tests tools
+```
+
+Phase 6 diagnostics CLI:
+
+```powershell
+python -m app.engines.android_diagnostics --list
+python -m app.engines.android_diagnostics --all --logs 150 --output report.json
+```
+
+Phase 7/8/9 desktop workspace (requires the optional UI dependency):
+
+```powershell
+python -m pip install -e ".[ui]"
+python -m app.main
+```
+
+Optional external instrument drivers:
+
+```powershell
+python -m pip install -e ".[instruments]"
+```
+
+Without those drivers, instrument discovery reports explicit `unsupported`
+states; no simulated readings are produced.
+
+Local browser workspace + JSON API (loopback only):
+
+```powershell
+python -m app.api.server --host 127.0.0.1 --port 8765
+```
+
+Then open `http://127.0.0.1:8765/` (or `/ui`) in a browser. The workspace
+includes Firmware, Hardware Diagnostics, Technician Workspace, QA & Compliance
+and Administration tabs. Non-browser clients receive the JSON API index at `/`,
+including the `/api/diagnostics/*`, `/api/repair/*`, `/api/quality/*`,
+`/api/auth/*` and `/api/admin/*` routes.
+
+Controlled repair workflows stay blocked unless explicitly enabled for the
+local process, after reviewing the warnings and confirming authorisation:
+
+```powershell
+$env:PENROSE_REPAIR_ALLOW_MODIFYING = "1"
+python -m app.api.server --host 127.0.0.1 --port 8765
+```
+
+Use the Technician Workspace in this order: create plan → run preflight → type
+`CONFIRM REPAIR <plan id>` and acknowledge warnings → confirm → execute →
+verify → export report. Remove the environment variable and restart when
+finished:
+
+```powershell
+Remove-Item Env:PENROSE_REPAIR_ALLOW_MODIFYING
+```
+
+Database migrations:
+
+```powershell
+alembic upgrade head
+alembic current
+```
+
+Phase 10 QA/compliance manual check:
+
+```powershell
+python -m app.api.server --host 127.0.0.1 --port 8765
+```
+
+Open `http://127.0.0.1:8765/ui`, select **QA & Compliance**, then refresh the
+QA queue. With an empty database the workspace reports `no_eligible_cases` and
+`insufficient_data`; it never invents sample findings. QA reviews require a
+stored verification or an explicit ready-for-QA state. Compliance exports are
+permission-aware and require the redaction acknowledgement checkbox. Historical
+similar-case results are labelled evidence-linked patterns, not diagnoses or
+guaranteed fixes.
+
+Phase 11 security/bootstrap manual check:
+
+```powershell
+python -m app.api.server --host 127.0.0.1 --port 8765
+```
+
+Open `http://127.0.0.1:8765/ui`, select **Administration**, and on first run
+create the local administrator with a strong password (minimum 12 characters).
+Store that password securely — it is never displayed again and there is no
+recovery key. Sign out, sign in as a created technician, and confirm that user,
+settings and backup actions are refused. Sign back in as administrator, create
+a backup, validate it, verify restore is blocked without explicit confirmation,
+then restore with confirmation. Use **Verify hash chain** to check the
+append-only audit trail, and export a redacted support bundle to inspect
+masked secret status. Scripted clients can call `POST /api/auth/bootstrap` or
+`POST /api/auth/login` and send the returned token as `X-Session-Token` (or
+`Authorization: Bearer <token>`) on protected requests. `GET /api/auth/permissions`
+returns the signed-in role and effective permissions; the browser and desktop
+Administration tabs use it to disable unauthorized actions while the server
+remains authoritative. Startup runs a preflight and exits with a clear error
+before binding if a blocking check such as an unwritable data directory fails.
+
+## Documentation
+
+- [Phase 6 diagnostics](README_PHASE6.md)
+- [Phase 7 firmware subsystem](docs/PHASE7_IMPLEMENTATION.md)
+- [Phase 8 hardware diagnostics](docs/PHASE8_IMPLEMENTATION.md)
+- [Phase 9 controlled repair workflows](docs/PHASE9_IMPLEMENTATION.md)
+- [Phase 10 QA, case intelligence and compliance](docs/PHASE10_IMPLEMENTATION.md)
+- [Phase 11 security, administration and backup](docs/PHASE11_IMPLEMENTATION.md)
+- [Third-party components and SBOM](docs/SBOM.md)
+
+## Data location
+
+By default, SQLite data and logs are written under `%LOCALAPPDATA%\Penrose\MobileServiceLab`.
+Set `PENROSE_DATA_DIR` to use another directory.
+
+## Safety
+
+- Diagnostics and firmware analysis are read-only; the Phase 8 safe command
+  runner uses a strict allowlist and never modifies a device.
+- Firmware hashes are calculated for integrity comparison only; a calculated
+  SHA-256 is **not** proof of authenticity.
+- Cryptographic signature verification is reported separately and is unavailable
+  unless trusted OEM signature data is supplied.
+- Compatibility results are advisory only and never override missing or
+  contradictory identity information.
+- Phase 9 uses named operations only. API/UI clients cannot supply executables
+  or arguments. Every modifying step requires a passed preflight, a typed
+  confirmation, a matching serial and a redacted audit record.
+- No automatic retry is performed. Rollback is a bounded safe reboot action,
+  not a restore of overwritten partitions or user data.
+- Phase 10 never invokes device-modifying commands. QA, case intelligence,
+  compliance and analytics read stored evidence only; missing evidence is
+  shown explicitly. Similar-case results are not diagnoses or guarantees.
+- Sensitive identifiers are masked/redacted in displays and exports. Compliance
+  packages include a privacy/redaction note and a SHA-256 integrity manifest.
+- Phase 11 stores only PBKDF2-HMAC-SHA256 password hashes and SHA-256 session
+  token digests; no plaintext password or raw token is persisted. Secrets are
+  environment-variable references only. Security actions are recorded in a
+  separate append-only SHA-256 audit chain.
+- Backups are local-only packages with manifests and checksums. Restore requires
+  a permission, explicit confirmation, validation and a pre-restore safety
+  backup; it never modifies a device.
+- No automatic retry, flashing, partition write or silent restore overwrite is
+  performed.

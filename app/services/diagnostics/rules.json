@@ -1,0 +1,151 @@
+[
+  {
+    "finding_id": "BATTERY_TEMP_INDICATOR",
+    "title": "Repeated abnormal battery temperature indicators",
+    "category": "battery",
+    "severity": "warning",
+    "all_conditions": [
+      {"type": "value_above", "field": "tests.battery.reported_state.battery_temperature_c", "threshold": "battery_temperature_warning_c"},
+      {"type": "log_repeat_min", "category": "thermal", "contains": "temperature", "threshold": "log_repeat_warning_count"}
+    ],
+    "possible_causes": [
+      "High ambient temperature or heavy charging load",
+      "Battery or charging circuitry problem",
+      "Thermal sensor calibration or reporting issue"
+    ],
+    "confidence_level": "low",
+    "confidence_rationale": "Two independent redacted indicators agree, but no instrument reading or definitive component test was performed.",
+    "recommended_inspection_steps": [
+      "Repeat measurement after the device cools using the same read-only interface.",
+      "Verify charging current and voltage with a connected, identified USB power analyser.",
+      "Inspect battery connector and charging port physically."
+    ],
+    "required_tools": ["Redacted log collection", "USB power analyser", "Insulated probe set"],
+    "physical_inspection_required": "yes",
+    "limitations": [
+      "Android temperature fields are device-dependent and are not a laboratory measurement.",
+      "No claim of confirmed battery failure is made."
+    ]
+  },
+  {
+    "finding_id": "CHARGING_DISCONNECT_INDICATOR",
+    "title": "Repeated charging connection disconnect indicators",
+    "category": "charging",
+    "severity": "warning",
+    "all_conditions": [
+      {"type": "log_repeat_min", "category": "charging", "contains": "disconnect", "threshold": "charging_disconnect_warning_count"}
+    ],
+    "any_conditions": [
+      {"type": "value_equals", "field": "tests.battery.reported_state.charging_status", "value": "discharging"},
+      {"type": "value_equals", "field": "tests.battery.reported_state.charging_status", "value": "not charging"}
+    ],
+    "possible_causes": [
+      "Loose or damaged USB cable or connector",
+      "Contaminated or worn charging port",
+      "Charging circuit or power management fault"
+    ],
+    "confidence_level": "medium",
+    "confidence_rationale": "Repeated redacted charging events were observed with a compatible battery state; physical cause remains unproven.",
+    "recommended_inspection_steps": [
+      "Retry with a known-good cable and charger.",
+      "Inspect the charging port for debris, bent pins or movement.",
+      "Measure connection stability using a connected USB-C power analyser."
+    ],
+    "required_tools": ["Known-good cable and charger", "USB-C power analyser", "Macro inspection light"],
+    "physical_inspection_required": "yes",
+    "limitations": ["Accessory faults cannot be distinguished from device faults from software logs alone."]
+  },
+  {
+    "finding_id": "STORAGE_CRASH_CORRELATION",
+    "title": "Storage errors observed with application crashes",
+    "category": "storage",
+    "severity": "warning",
+    "all_conditions": [
+      {"type": "log_category_min", "category": "storage", "threshold": "storage_error_warning_count"},
+      {"type": "log_category_min", "category": "app_crash", "threshold": "app_crash_warning_count"}
+    ],
+    "possible_causes": [
+      "Application-level fault coinciding with storage warnings",
+      "Filesystem pressure or read-only remount",
+      "Storage media reliability problem"
+    ],
+    "confidence_level": "low",
+    "confidence_rationale": "Two log categories co-occur; correlation is not causation and no media scan was performed.",
+    "recommended_inspection_steps": [
+      "Review redacted event ordering and timestamps.",
+      "Check free space and mount state from the existing storage results.",
+      "Back up user data before any service action."
+    ],
+    "required_tools": ["Redacted log collection"],
+    "physical_inspection_required": "unknown",
+    "limitations": ["No destructive storage test or bad-block scan was run."]
+  },
+  {
+    "finding_id": "THERMAL_CPU_THROTTLE",
+    "title": "High CPU utilisation with thermal indicators",
+    "category": "thermal",
+    "severity": "warning",
+    "all_conditions": [
+      {"type": "value_above", "field": "tests.cpu_performance.state.cpu_utilisation_percent_since_boot", "threshold": "thermal_throttle_cpu_warning_percent"},
+      {"type": "test_status", "test": "thermal.state", "statuses": ["warning"]}
+    ],
+    "possible_causes": [
+      "Sustained workload or background process activity",
+      "Thermal management response to high ambient temperature",
+      "Cooling path or thermal interface issue"
+    ],
+    "confidence_level": "low",
+    "confidence_rationale": "Cumulative CPU utilisation and thermal warnings agree, but no live load test or thermal imaging was performed.",
+    "recommended_inspection_steps": [
+      "Reproduce under the reported workload with redacted logging.",
+      "Inspect thermal indicators and device casing temperature with an approved instrument.",
+      "Review background process summary without retaining app or personal data."
+    ],
+    "required_tools": ["Redacted log collection", "Thermal camera (optional)"],
+    "physical_inspection_required": "unknown",
+    "limitations": ["/proc/stat provides cumulative utilisation since boot, not an instantaneous spike."]
+  },
+  {
+    "finding_id": "CAMERA_SERVICE_FAILURES",
+    "title": "Repeated camera service failures",
+    "category": "camera",
+    "severity": "warning",
+    "all_conditions": [
+      {"type": "log_repeat_min", "category": "camera", "contains": "fail", "threshold": "camera_failure_warning_count"}
+    ],
+    "possible_causes": [
+      "Camera permission or application misconfiguration",
+      "Camera service/software fault",
+      "Camera module or flex connection problem"
+    ],
+    "confidence_level": "low",
+    "confidence_rationale": "Repeated redacted camera-service errors were observed; no image capture or definitive module test was performed.",
+    "recommended_inspection_steps": [
+      "Confirm the fault in the stock camera application.",
+      "Check app permissions without reading personal media.",
+      "Inspect camera module connection if the fault remains reproducible."
+    ],
+    "required_tools": ["Redacted log collection", "Device-specific service documentation"],
+    "physical_inspection_required": "unknown",
+    "limitations": ["No personal images were captured or retained."]
+  },
+  {
+    "finding_id": "LOW_BATTERY_LEVEL",
+    "title": "Low reported battery level",
+    "category": "battery",
+    "severity": "info",
+    "all_conditions": [
+      {"type": "value_below", "field": "tests.battery.reported_state.battery_level_percent", "threshold": "battery_level_low_percent"}
+    ],
+    "possible_causes": [
+      "Normal discharge",
+      "Charging accessory problem if charging was expected"
+    ],
+    "confidence_level": "high",
+    "confidence_rationale": "A single reported value was compared directly with the configured threshold.",
+    "recommended_inspection_steps": ["Charge with a known-good charger before lengthy diagnostics."],
+    "required_tools": ["Known-good charger"],
+    "physical_inspection_required": "no",
+    "limitations": ["Charge level does not establish battery health or capacity."]
+  }
+]

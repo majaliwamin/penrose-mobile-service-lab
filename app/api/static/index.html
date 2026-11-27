@@ -1,0 +1,2116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Penrose Firmware Workspace</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f6f8;
+      --panel: #ffffff;
+      --ink: #1b2430;
+      --muted: #617082;
+      --line: #d9e0e8;
+      --accent: #155e75;
+      --accent-soft: #e0f2fe;
+      --warn: #8a5a00;
+      --danger: #b42318;
+      --ok: #067647;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 14px/1.5 Segoe UI, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+    header { padding: 18px 28px 14px; background: #102a43; color: #fff; }
+    header h1 { margin: 0; font-size: 20px; font-weight: 650; }
+    header p { margin: 4px 0 0; color: #cbd5e1; font-size: 13px; }
+    .safety {
+      margin: 0; padding: 10px 28px; background: #fff7e6; color: var(--warn);
+      border-bottom: 1px solid #f3d9a4; font-weight: 600;
+    }
+    nav.tabs { display: flex; gap: 4px; padding: 0 28px; background: var(--panel); border-bottom: 1px solid var(--line); }
+    .tab-button {
+      appearance: none; border: 0; background: transparent; padding: 13px 16px;
+      cursor: pointer; color: var(--muted); font: inherit; font-weight: 600;
+      border-bottom: 3px solid transparent;
+    }
+    .tab-button:hover { color: var(--ink); }
+    .tab-button.active { color: var(--accent); border-bottom-color: var(--accent); }
+    main { padding: 22px 28px 40px; max-width: 1500px; margin: 0 auto; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+    .card span { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+    .card strong { display: block; margin-top: 6px; font-size: 24px; }
+    .grid { display: grid; gap: 16px; margin-bottom: 16px; }
+    .grid.two { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+    .panel h2, .panel h3 { margin: 0 0 12px; font-size: 15px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+    input, select, textarea, button { font: inherit; }
+    input, select, textarea {
+      border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
+      background: #fff; color: var(--ink);
+    }
+    input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+    button {
+      border: 1px solid var(--accent); border-radius: 6px; padding: 8px 14px;
+      background: var(--accent); color: #fff; cursor: pointer; font-weight: 600;
+    }
+    button.secondary { background: #fff; color: var(--accent); }
+    button.danger { background: var(--danger); border-color: var(--danger); }
+    button.danger.secondary { background: #fff; color: var(--danger); }
+    button:disabled { opacity: .6; cursor: wait; }
+    .actions { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+    textarea { width: 100%; min-height: 130px; font-family: Consolas, monospace; }
+    pre {
+      background: #0f172a; color: #dbeafe; padding: 14px; border-radius: 8px;
+      overflow: auto; max-height: 420px; font: 12px/1.55 Consolas, monospace;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: #f1f5f9; }
+    tbody tr.selected { background: var(--accent-soft); }
+    .table-wrap { overflow: auto; max-height: 460px; border: 1px solid var(--line); border-radius: 8px; }
+    .table-wrap table { border: 0; }
+    .muted { color: var(--muted); }
+    .status-ok { color: var(--ok); font-weight: 700; }
+    .status-bad { color: var(--danger); font-weight: 700; }
+    label { display: block; margin-bottom: 12px; font-weight: 600; }
+    label input, label select { display: block; width: 100%; max-width: 720px; margin-top: 4px; font-weight: 400; }
+    .checkline { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+    .checkline input { width: auto; margin: 0; }
+    code { background: #edf2f7; padding: 1px 5px; border-radius: 4px; }
+
+    /* Phase 8: restrained dark diagnostic workspace. */
+    .diagnostics { background: #0b1220; color: #e2e8f0; border-radius: 10px; padding: 18px; }
+    .diagnostics h2, .diagnostics h3 { color: #f8fafc; }
+    .diagnostics .muted { color: #94a3b8; }
+    .diagnostics .panel { background: #111c2e; border-color: #263449; }
+    .diagnostics input, .diagnostics select, .diagnostics textarea {
+      background: #0f172a; color: #e2e8f0; border-color: #334155;
+    }
+    .diagnostics label { color: #cbd5e1; }
+    .diagnostics button { background: #0e7490; border-color: #0e7490; }
+    .diagnostics button.secondary { background: transparent; color: #67e8f9; }
+    .diagnostics table { color: #e2e8f0; }
+    .diagnostics th { color: #94a3b8; }
+    .diagnostics th, .diagnostics td { border-bottom-color: #263449; }
+    .diagnostics tbody tr:hover { background: #17243a; }
+    .diagnostics tbody tr.selected { background: #164e63; }
+    .diagnostics pre { background: #070d18; color: #bae6fd; border: 1px solid #263449; }
+    .diagnostics .safety-inline {
+      background: #3b2f0a; color: #fde68a; border: 1px solid #78500c;
+      border-radius: 6px; padding: 9px 12px; margin-bottom: 14px; font-weight: 600;
+    }
+    .diag-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+    .badge { display: inline-block; border-radius: 10px; padding: 1px 7px; font-size: 11px; font-weight: 700; }
+    .badge.detected, .badge.passed { background: #14532d; color: #bbf7d0; }
+    .badge.manual { background: #713f12; color: #fde68a; }
+    .badge.inferred { background: #581c87; color: #e9d5ff; }
+    .badge.unavailable, .badge.unsupported, .badge.skipped { background: #334155; color: #cbd5e1; }
+    .badge.error, .badge.failed { background: #7f1d1d; color: #fecaca; }
+    .badge.warning { background: #78350f; color: #fed7aa; }
+    .badge.instrument { background: #075985; color: #bae6fd; }
+    .module-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 6px 14px; }
+    .module-grid label { display: flex; align-items: center; gap: 7px; font-weight: 500; margin: 0; }
+    .module-grid input { width: auto; margin: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Penrose Firmware Workspace</h1>
+    <p>Read-only firmware intelligence, diagnostics and controlled repair workflows</p>
+  </header>
+  <p class="safety">Safety: analysis is read-only by default. Repair execution is opt-in, preflight-gated and confirmation-bound; no bootloader, FRP, MDM or ownership bypass is supported. A calculated SHA-256 does not prove authenticity.</p>
+
+  <nav class="tabs">
+    <button class="tab-button active" data-tab="overview">Overview</button>
+    <button class="tab-button" data-tab="repository">Repository</button>
+    <button class="tab-button" data-tab="inspector">Firmware Inspector</button>
+    <button class="tab-button" data-tab="import">Import Firmware</button>
+    <button class="tab-button" data-tab="diagnostics">Hardware Diagnostics</button>
+    <button class="tab-button" data-tab="repair">Technician Workspace</button>
+    <button class="tab-button" data-tab="quality">QA &amp; Compliance</button>
+    <button class="tab-button" data-tab="admin">Administration</button>
+  </nav>
+
+  <main>
+    <section class="tab active" id="overview">
+      <div class="cards">
+        <div class="card"><span>Total packages</span><strong id="ov-total">0</strong></div>
+        <div class="card"><span>Verified signatures</span><strong id="ov-verified">0</strong></div>
+        <div class="card"><span>Unverified</span><strong id="ov-unverified">0</strong></div>
+        <div class="card"><span>Corrupt / incomplete</span><strong id="ov-problems">0</strong></div>
+        <div class="card"><span>Duplicate packages</span><strong id="ov-duplicates">0</strong></div>
+        <div class="card"><span>Recent imports</span><strong id="ov-recent-count">0</strong></div>
+      </div>
+      <div class="grid two">
+        <div class="panel">
+          <h2>Manufacturers</h2>
+          <table><thead><tr><th>Manufacturer</th><th>Packages</th></tr></thead><tbody id="ov-manufacturers"></tbody></table>
+        </div>
+        <div class="panel">
+          <h2>Compatibility assessments</h2>
+          <table><thead><tr><th>Status</th><th>Packages</th></tr></thead><tbody id="ov-assessments"></tbody></table>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Recently imported</h2>
+        <table>
+          <thead><tr><th>Imported</th><th>Manufacturer</th><th>Model</th><th>Format</th><th>Archive</th></tr></thead>
+          <tbody id="ov-recent"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="tab" id="repository">
+      <div class="filters">
+        <input id="repo-search" placeholder="Search model, codename, chipset or build">
+        <select id="repo-manufacturer" aria-label="Manufacturer">
+          <option value="">All manufacturers</option>
+          <option>Samsung</option><option>Tecno</option><option>Infinix</option>
+          <option>Xiaomi</option><option>Redmi</option><option>Oppo</option><option>Vivo</option>
+        </select>
+        <select id="repo-android" aria-label="Android version"><option value="">All Android versions</option></select>
+        <select id="repo-region" aria-label="Region"><option value="">All regions</option></select>
+        <select id="repo-format" aria-label="Format">
+          <option value="">All formats</option>
+          <option>ZIP</option><option>TAR</option><option>TAR.MD5</option><option>TGZ</option>
+          <option>GZ</option><option>IMG</option><option>SPARSE_IMG</option><option>PAYLOAD.BIN</option>
+          <option>OTA</option><option>SAMSUNG</option><option>PARTITION_IMAGE</option><option>UNSUPPORTED</option>
+        </select>
+        <button id="repo-search-button" class="secondary">Search</button>
+        <button id="repo-refresh" class="secondary">Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID</th><th>Manufacturer</th><th>Model</th><th>Codename</th><th>Chipset</th><th>Android</th><th>Build</th><th>Region</th><th>Format</th><th>Size</th><th>Archive</th><th>SHA-256</th></tr></thead>
+          <tbody id="repo-table"></tbody>
+        </table>
+      </div>
+      <div class="actions">
+        <button id="repo-inspect">Inspect selected</button>
+        <button id="repo-compare" class="secondary">Compare with device JSON</button>
+      </div>
+      <div class="panel">
+        <h3>Device JSON for comparison</h3>
+        <p class="muted">Paste a Phase 6 report object or a direct device object. Compatibility is advisory only.</p>
+        <textarea id="device-json" spellcheck="false">{
+  "device": {
+    "serial": "TEST123",
+    "manufacturer": "Tecno",
+    "model": "CK8",
+    "device": "ck8",
+    "android_release": "13",
+    "hardware_platform": "mt6789",
+    "build_fingerprint": "TECNO/CK8/GL:13/ABC:user/release-keys"
+  }
+}</textarea>
+        <pre id="compare-result">No comparison run yet.</pre>
+      </div>
+    </section>
+
+    <section class="tab" id="inspector">
+      <div class="panel" style="margin-bottom:16px"><h2 id="inspector-title">Select a package in Repository to inspect it.</h2></div>
+      <div class="grid two">
+        <div class="panel"><h3>Metadata</h3><pre id="inspector-metadata">{}</pre></div>
+        <div class="panel"><h3>Integrity</h3><pre id="inspector-integrity">{}</pre></div>
+        <div class="panel"><h3>Source and verification</h3><pre id="inspector-verification">{}</pre></div>
+        <div class="panel"><h3>Compatibility</h3><pre id="inspector-compatibility">Not assessed.</pre></div>
+      </div>
+      <div class="panel">
+        <h3>Package contents / detected partitions</h3>
+        <table><thead><tr><th>Entry</th></tr></thead><tbody id="inspector-contents"></tbody></table>
+      </div>
+    </section>
+
+    <section class="tab" id="import">
+      <div class="panel">
+        <h2>Guided import</h2>
+        <label>Firmware file path
+          <input id="import-path" placeholder="C:\firmware\SM-A125F_OXA.tar.md5" spellcheck="false">
+        </label>
+        <label>Source URL (optional)
+          <input id="import-source" placeholder="https://example.invalid/firmware.zip" spellcheck="false">
+        </label>
+        <label>Source classification
+          <select id="import-classification">
+            <option value="unknown">unknown</option>
+            <option value="official">official</option>
+            <option value="oem">oem</option>
+            <option value="carrier">carrier</option>
+            <option value="community">community</option>
+            <option value="untrusted">untrusted</option>
+          </select>
+        </label>
+        <label>Trusted SHA-256 reference (optional)
+          <input id="import-hash" placeholder="64 hex characters" spellcheck="false">
+        </label>
+        <label>Notes (optional)
+          <input id="import-notes" placeholder="Internal reference, ticket number, etc.">
+        </label>
+        <label class="checkline"><input type="checkbox" id="import-dry-run"> Dry run — analyse but do not save</label>
+        <div class="actions"><button id="import-run">Run guided import</button></div>
+        <pre id="import-report">No import run yet.</pre>
+      </div>
+    </section>
+
+    <section class="tab diagnostics" id="diagnostics">
+      <div class="safety-inline">Non-destructive diagnostics only. No flashing, unlocking, device writes, destructive storage tests, audio recording or personal image capture. Unavailable data remains explicit.</div>
+      <div class="panel">
+        <h2>Session controls</h2>
+        <div class="filters">
+          <select id="diag-device"><option value="">No device connected</option></select>
+          <button id="diag-refresh-devices" class="secondary">Refresh devices</button>
+          <button id="diag-run">Run non-destructive suite</button>
+          <button id="diag-cancel" class="secondary" disabled>Cancel after current step</button>
+        </div>
+        <progress id="diag-progress" max="100" value="0" style="width:100%;height:12px"></progress>
+        <div class="filters" style="margin-top:10px">
+          <label class="checkline"><input type="checkbox" id="diag-include-logs" checked> Include redacted log analysis</label>
+          <label class="checkline"><input type="checkbox" id="diag-audio-consent"> Explicit permission granted for recording-related test</label>
+        </div>
+        <h3>Modules</h3>
+        <div class="module-grid" id="diag-modules"></div>
+        <pre id="diag-status">Ready. Connect an owned Android device with ADB authorisation, or use no-device mode to inspect explicit unavailable states.</pre>
+      </div>
+
+      <div class="diag-grid" style="margin-top:14px">
+        <div class="panel">
+          <h3>Diagnostic history</h3>
+          <div class="table-wrap"><table><thead><tr><th>ID</th><th>Time</th><th>Device</th><th>Mode</th><th>Status</th></tr></thead><tbody id="diag-history"></tbody></table></div>
+        </div>
+        <div class="panel">
+          <h3>Test results</h3>
+          <div class="table-wrap"><table><thead><tr><th>Module</th><th>Test</th><th>Status</th><th>Evidence</th></tr></thead><tbody id="diag-results"></tbody></table></div>
+        </div>
+        <div class="panel">
+          <h3>Findings and warnings</h3>
+          <pre id="diag-findings">No session selected.</pre>
+        </div>
+        <div class="panel">
+          <h3>Instrument integration</h3>
+          <pre id="diag-instruments">Not refreshed.</pre>
+        </div>
+      </div>
+
+      <div class="diag-grid" style="margin-top:14px">
+        <div class="panel">
+          <h3>Technician observations / recommendations</h3>
+          <select id="diag-observation-kind"><option value="observation">Observation</option><option value="recommendation">Recommendation</option></select>
+          <textarea id="diag-observation-text" placeholder="Redacted before storage. Do not enter credentials, private messages or personal data."></textarea>
+          <div class="actions"><button id="diag-add-observation">Add to selected session</button></div>
+          <pre id="diag-observations">No observations.</pre>
+        </div>
+        <div class="panel">
+          <h3>Repair record association</h3>
+          <input id="diag-repair-reference" placeholder="Repair reference, e.g. R-1042">
+          <input id="diag-repair-device" placeholder="Device identifier (masked when stored)">
+          <div class="actions"><button id="diag-create-repair" class="secondary">Create record</button><button id="diag-link-repair" class="secondary">Link selected session</button></div>
+          <pre id="diag-repair-records">No repair records.</pre>
+        </div>
+        <div class="panel">
+          <h3>Export report</h3>
+          <div class="actions"><button id="diag-export-html">Export HTML</button><button id="diag-export-pdf">Export PDF</button></div>
+          <pre id="diag-reports">No report artifacts.</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab diagnostics" id="repair">
+      <div class="safety-inline">Controlled repair workspace. Modifying actions are blocked unless the local service is started with PENROSE_REPAIR_ALLOW_MODIFYING=1. Preflight, typed confirmation and audit evidence are mandatory. No lock/FRP/MDM/ownership bypass and no automatic retry.</div>
+      <div class="panel">
+        <h2>Repair plan</h2>
+        <div class="filters">
+          <select id="repair-record" aria-label="Repair record"><option value="">No repair record</option></select>
+          <select id="repair-session" aria-label="Diagnostic session"><option value="">No diagnostic session</option></select>
+          <input id="repair-serial" placeholder="ADB/Fastboot serial (not persisted)" spellcheck="false">
+          <select id="repair-firmware" aria-label="Firmware package"><option value="">No firmware package</option></select>
+          <input id="repair-partition" placeholder="Partition, e.g. boot" spellcheck="false">
+        </div>
+        <h3>Allowed operations</h3>
+        <div class="module-grid" id="repair-actions"></div>
+        <div class="actions">
+          <button id="repair-load" class="secondary">Load state</button>
+          <button id="repair-create-plan">Create plan</button>
+          <button id="repair-preflight">Run preflight</button>
+        </div>
+        <pre id="repair-capabilities">Not loaded.</pre>
+      </div>
+
+      <div class="diag-grid" style="margin-top:14px">
+        <div class="panel">
+          <h3>Technician assertions</h3>
+          <label class="checkline"><input type="checkbox" id="repair-assert-owner"> Owner authorisation confirmed</label>
+          <label class="checkline"><input type="checkbox" id="repair-assert-mdm"> Device is not managed by another organisation</label>
+          <label class="checkline"><input type="checkbox" id="repair-assert-frp"> No FRP/ownership lock is being bypassed</label>
+          <label class="checkline"><input type="checkbox" id="repair-assert-backup"> Backup or data-loss acceptance acknowledged</label>
+          <label class="checkline"><input type="checkbox" id="repair-assert-identity"> Device identity matches the plan</label>
+          <p class="muted">These are explicit attestations, not automatic detections.</p>
+        </div>
+        <div class="panel">
+          <h3>Explicit confirmation</h3>
+          <label>Type the exact phrase shown below
+            <input id="repair-confirm-text" placeholder="CONFIRM REPAIR 1" spellcheck="false">
+          </label>
+          <label class="checkline"><input type="checkbox" id="repair-warnings-ack"> I have read all warnings and accept the risk</label>
+          <label>Actor
+            <input id="repair-actor" value="local-technician">
+          </label>
+          <div class="actions">
+            <button id="repair-confirm">Record confirmation</button>
+            <button id="repair-execute">Execute confirmed plan</button>
+          </div>
+          <pre id="repair-confirmation">No confirmation recorded.</pre>
+        </div>
+        <div class="panel">
+          <h3>Plan detail</h3>
+          <pre id="repair-plan">No plan selected.</pre>
+        </div>
+        <div class="panel">
+          <h3>Preflight result</h3>
+          <pre id="repair-preflight-result">No preflight run.</pre>
+        </div>
+      </div>
+
+      <div class="diag-grid" style="margin-top:14px">
+        <div class="panel">
+          <h3>Executed steps</h3>
+          <div class="table-wrap"><table><thead><tr><th>#</th><th>Operation</th><th>Status</th><th>Actor</th></tr></thead><tbody id="repair-steps"></tbody></table></div>
+          <div class="actions"><button id="repair-rollback" class="secondary" disabled>Attempt rollback for selected step</button></div>
+        </div>
+        <div class="panel">
+          <h3>Post-repair verification</h3>
+          <select id="repair-after-session" aria-label="After session"><option value="">No after session</option></select>
+          <div class="actions"><button id="repair-verify">Run advisory verification</button></div>
+          <pre id="repair-verification">No verification recorded.</pre>
+        </div>
+        <div class="panel">
+          <h3>Repair report</h3>
+          <div class="actions"><button id="repair-report-html">Export HTML</button><button id="repair-report-pdf">Export PDF</button></div>
+          <pre id="repair-reports">No repair reports.</pre>
+        </div>
+        <div class="panel">
+          <h3>Status</h3>
+          <pre id="repair-status">Ready. Load state to inspect policy and available records.</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab" id="quality">
+      <div class="diagnostics">
+        <p class="safety-inline">Phase 10 is read-only QA, evidence search, compliance reporting and analytics. No device is modified. Historical patterns are evidence-linked cases, not diagnoses or guaranteed fixes.</p>
+        <div class="grid two">
+          <div class="panel">
+            <h3>QA queue</h3>
+            <div class="filters">
+              <label class="checkline"><input type="checkbox" id="qa-include-completed"> Include completed</label>
+              <button id="qa-refresh" class="secondary">Refresh queue</button>
+            </div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Case</th><th>Device</th><th>Verification</th><th>QA</th></tr></thead>
+              <tbody id="qa-queue"><tr><td colspan="4">Loading…</td></tr></tbody>
+            </table></div>
+          </div>
+          <div class="panel">
+            <h3>QA review and checklist</h3>
+            <div class="filters">
+              <input id="qa-record-id" placeholder="Repair record ID" style="max-width:150px">
+              <input id="qa-review-id" placeholder="Review ID" style="max-width:120px">
+              <button id="qa-create-review" class="secondary">Create review</button>
+              <button id="qa-load-review" class="secondary">Load review</button>
+              <button id="qa-start-review" class="secondary">Start review</button>
+            </div>
+            <div id="qa-checklist"><p class="muted">No QA review loaded.</p></div>
+            <pre id="qa-review">No QA review loaded.</pre>
+          </div>
+        </div>
+        <div class="grid two">
+          <div class="panel">
+            <h3>Signoff, defect, reopen and override</h3>
+            <label>Actor<input id="qa-actor" value="local-technician"></label>
+            <label>Role<select id="qa-role"><option>technician</option><option selected>qa_reviewer</option><option>qa_lead</option><option>compliance</option></select></label>
+            <label>Decision<select id="qa-decision"><option value="">Select decision</option><option value="qa_passed">qa_passed</option><option value="qa_failed">qa_failed</option><option value="qa_conditional">qa_conditional</option></select></label>
+            <label>Justification / reason<input id="qa-justification"></label>
+            <label>Evidence reference<input id="qa-evidence"></label>
+            <label>Severity<select id="qa-severity"><option>low</option><option selected>medium</option><option>high</option><option>critical</option></select></label>
+            <label>Corrective action<input id="qa-corrective"></label>
+            <label>Override target status<select id="qa-override-status"><option value="">Select status</option><option>pending_qa</option><option>in_review</option><option>qa_passed</option><option>qa_failed</option><option>qa_conditional</option><option>reopened</option></select></label>
+            <div class="actions">
+              <button id="qa-signoff">Record signoff</button>
+              <button id="qa-defect" class="secondary">Create defect</button>
+              <button id="qa-reopen" class="secondary">Reopen case</button>
+              <button id="qa-override" class="secondary">Override (qa_lead)</button>
+              <button id="qa-report" class="secondary">Export QA report</button>
+            </div>
+          </div>
+          <div class="panel">
+            <h3>Defect / reopen tracking</h3>
+            <div class="actions"><button id="qa-defects-refresh" class="secondary">Refresh defects</button></div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>ID</th><th>Case</th><th>Severity</th><th>Status</th><th>Reason</th><th>Action</th></tr></thead>
+              <tbody id="qa-defects"><tr><td colspan="6">No defects recorded.</td></tr></tbody>
+            </table></div>
+          </div>
+        </div>
+        <div class="grid two">
+          <div class="panel">
+            <h3>Case intelligence search</h3>
+            <div class="filters">
+              <input id="ci-device" placeholder="Device / model">
+              <input id="ci-category" placeholder="Fault category">
+              <input id="ci-symptom" placeholder="Symptom token">
+              <input id="ci-finding" placeholder="Finding token">
+              <input id="ci-action" placeholder="Action token">
+              <input id="ci-date-from" placeholder="YYYY-MM-DD" style="max-width:130px">
+              <input id="ci-date-to" placeholder="YYYY-MM-DD" style="max-width:130px">
+              <button id="ci-search">Search cases</button>
+            </div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Case</th><th>Device</th><th>Category</th><th>Verification</th><th>QA</th></tr></thead>
+              <tbody id="ci-results"><tr><td colspan="5">No cases indexed yet.</td></tr></tbody>
+            </table></div>
+          </div>
+          <div class="panel">
+            <h3>Case detail and historical patterns</h3>
+            <div class="filters">
+              <input id="ci-index-record" placeholder="Repair record ID to index" style="max-width:200px">
+              <button id="ci-index" class="secondary">Index case</button>
+              <button id="ci-similar" class="secondary">Find similar cases</button>
+            </div>
+            <pre id="ci-detail">No case selected.</pre>
+            <div id="ci-similar-list"><p class="muted">No similar cases shown.</p></div>
+          </div>
+        </div>
+        <div class="grid two">
+          <div class="panel">
+            <h3>Compliance completeness and audit timeline</h3>
+            <div class="filters">
+              <input id="co-record" placeholder="Repair record ID" style="max-width:180px">
+              <button id="co-load">Load case</button>
+            </div>
+            <pre id="co-completeness">No compliance case loaded.</pre>
+            <pre id="co-timeline">No audit timeline loaded.</pre>
+          </div>
+          <div class="panel">
+            <h3>Compliance export builder</h3>
+            <label>Scope<select id="co-scope"><option value="case">Case</option><option value="range">Date range</option></select></label>
+            <label>Scope value (case ID or range label)<input id="co-scope-value"></label>
+            <label>Date from<input id="co-date-from" placeholder="YYYY-MM-DD"></label>
+            <label>Date to<input id="co-date-to" placeholder="YYYY-MM-DD"></label>
+            <label class="checkline"><input type="checkbox" id="co-html" checked> HTML</label>
+            <label class="checkline"><input type="checkbox" id="co-pdf" checked> PDF</label>
+            <label class="checkline"><input type="checkbox" id="co-json" checked> JSON</label>
+            <label class="checkline"><input type="checkbox" id="co-csv" checked> CSV</label>
+            <label class="checkline"><input type="checkbox" id="co-redaction"> I confirm evidence is redacted for export</label>
+            <div class="actions"><button id="co-export">Generate compliance package</button></div>
+            <pre id="co-exports">No compliance exports recorded.</pre>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>Operational analytics</h3>
+          <div class="filters">
+            <input id="an-date-from" placeholder="YYYY-MM-DD">
+            <input id="an-date-to" placeholder="YYYY-MM-DD">
+            <input id="an-device" placeholder="Device digest">
+            <input id="an-category" placeholder="Category">
+            <select id="an-outcome"><option value="">All verification outcomes</option><option>resolved</option><option>improved</option><option>unchanged</option><option>worsened</option><option>inconclusive</option><option>not_run</option><option>passed</option><option>failed</option></select>
+            <select id="an-qa"><option value="">All QA states</option><option>pending_qa</option><option>in_review</option><option>qa_passed</option><option>qa_failed</option><option>qa_conditional</option><option>reopened</option></select>
+            <button id="an-load">Load metrics</button>
+          </div>
+          <pre id="an-metrics">No analytics loaded.</pre>
+          <div class="filters">
+            <select id="an-drill-metric"><option value="case_volume">case_volume</option><option value="qa_rates">qa_rates</option><option value="fault_categories">fault_categories</option><option value="frequent_actions">frequent_actions</option><option value="verification_outcomes">verification_outcomes</option><option value="repeat_indicators">repeat_indicators</option><option value="workflow_actions">workflow_actions</option></select>
+            <input id="an-drill-value" placeholder="Optional metric value">
+            <button id="an-drill" class="secondary">Drill down</button>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Case</th><th>Device</th><th>Status</th><th>Created</th></tr></thead>
+            <tbody id="an-drill-results"><tr><td colspan="4">No drill-down performed.</td></tr></tbody>
+          </table></div>
+        </div>
+        <div class="panel">
+          <h3>Quality workspace status</h3>
+          <pre id="qa-status">Ready. Refresh to load evidence-derived records.</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab" id="admin">
+      <p class="safety-inline" style="background:#fff7e6;color:#8a5a00;border:1px solid #f3d9a4;border-radius:6px;padding:9px 12px;margin-bottom:14px;font-weight:600">Phase 11 administration is local-only. Authentication, RBAC and an append-only audit chain protect security actions. Backups and restores never modify a device; no IMEI or carrier tracking exists.</p>
+      <div class="grid two">
+        <div class="panel">
+          <h3>Local session</h3>
+          <pre id="sec-auth-status">Loading authentication status…</pre>
+          <pre id="sec-identity">Session: not authenticated</pre>
+          <div id="sec-bootstrap" style="display:none">
+            <label>Administrator username<input id="sec-boot-user" autocomplete="username"></label>
+            <label>Initial password (min 12 characters)<input id="sec-boot-pass" type="password" autocomplete="new-password"></label>
+            <div class="actions"><button id="sec-boot">Create local administrator</button></div>
+            <p class="muted">First-run only. This creates the local administrator and signs you in. Store the password securely — it is never shown again.</p>
+          </div>
+          <div id="sec-login-box" style="display:none">
+            <label>Username<input id="sec-login-user" autocomplete="username"></label>
+            <label>Password<input id="sec-login-pass" type="password" autocomplete="current-password"></label>
+            <div class="actions"><button id="sec-login">Sign in</button><button id="sec-logout" class="secondary">Sign out</button></div>
+          </div>
+          <div id="sec-password-box" style="display:none">
+            <label>Current password<input id="sec-pw-current" type="password" autocomplete="current-password"></label>
+            <label>New password (min 12 characters)<input id="sec-pw-new" type="password" autocomplete="new-password"></label>
+            <div class="actions"><button id="sec-pw-change" class="secondary">Change password</button></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>Administration status</h3>
+          <pre id="sec-status">Load to inspect capabilities.</pre>
+          <div class="actions">
+            <button id="sec-load" class="secondary">Load administration</button>
+            <button id="sec-support" data-permission="support.bundle">Export redacted support bundle</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid two">
+        <div class="panel">
+          <h3>Local users</h3>
+          <div class="table-wrap"><table>
+            <thead><tr><th>ID</th><th>Username</th><th>Role</th><th>Active</th><th>Last login</th></tr></thead>
+            <tbody id="sec-users"><tr><td colspan="5">Sign in to load users.</td></tr></tbody>
+          </table></div>
+          <label>New username<input id="sec-new-user" autocomplete="off"></label>
+          <label>New password (min 12 characters)<input id="sec-new-pass" type="password" autocomplete="new-password"></label>
+          <label>Role<select id="sec-new-role"></select></label>
+          <div class="actions"><button id="sec-user-create" data-permission="user.manage">Create user</button></div>
+          <div class="filters">
+            <input id="sec-target-user" placeholder="User ID" style="max-width:120px">
+            <select id="sec-new-user-role"></select>
+            <button id="sec-user-role" class="secondary" data-permission="user.manage">Set role</button>
+            <button id="sec-user-disable" class="secondary" data-permission="user.manage">Disable</button>
+            <button id="sec-user-enable" class="secondary" data-permission="user.manage">Enable</button>
+          </div>
+          <label>Reset password for user ID<input id="sec-reset-user" style="max-width:120px" autocomplete="off"></label>
+          <label>New password<input id="sec-reset-pass" type="password" autocomplete="new-password"></label>
+          <div class="actions"><button id="sec-user-reset" class="secondary" data-permission="user.manage">Reset password</button></div>
+        </div>
+        <div class="panel">
+          <h3>Roles and permissions</h3>
+          <pre id="sec-roles">Sign in to load roles.</pre>
+          <div class="filters">
+            <input id="sec-perm-role" placeholder="Role" style="max-width:150px">
+            <input id="sec-perm-name" placeholder="Permission" style="max-width:210px">
+            <label class="checkline"><input type="checkbox" id="sec-perm-enabled" checked> Enabled</label>
+            <button id="sec-perm-set" class="secondary" data-permission="user.manage">Update permission</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid two">
+        <div class="panel">
+          <h3>Secure settings</h3>
+          <pre id="sec-settings">Sign in to load settings.</pre>
+          <div class="filters">
+            <input id="sec-setting-key" placeholder="Setting key" style="max-width:250px">
+            <input id="sec-setting-value" placeholder="Value" style="max-width:180px">
+            <button id="sec-setting-set" class="secondary" data-permission="settings.write">Update setting</button>
+          </div>
+          <pre id="sec-secrets">Secret references are masked.</pre>
+        </div>
+        <div class="panel">
+          <h3>Deployment readiness</h3>
+          <pre id="sec-health">Load administration to run checks.</pre>
+        </div>
+      </div>
+
+      <div class="grid two">
+        <div class="panel">
+          <h3>Backups</h3>
+          <div class="filters"><input id="sec-backup-label" placeholder="Optional label"><button id="sec-backup-create" data-permission="backup.create">Create backup</button></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>ID</th><th>Created</th><th>Status</th><th>DB version</th></tr></thead>
+            <tbody id="sec-backups"><tr><td colspan="4">Sign in to load backups.</td></tr></tbody>
+          </table></div>
+          <div class="actions">
+            <button id="sec-backup-validate" class="secondary" data-permission="backup.validate">Validate selected</button>
+            <button id="sec-backup-restore" class="danger" data-permission="backup.restore">Restore selected</button>
+          </div>
+          <label class="checkline"><input type="checkbox" id="sec-backup-confirm"> I explicitly confirm restoring the selected backup</label>
+          <p class="muted">Restore requires permission, explicit confirmation, manifest/checksum validation and a pre-restore safety backup. It overwrites local application data only — never a device.</p>
+          <pre id="sec-backup-status">No backup action performed.</pre>
+        </div>
+        <div class="panel">
+          <h3>Security audit</h3>
+          <div class="filters">
+            <button id="sec-audit-load" class="secondary" data-permission="audit.view">Load recent events</button>
+            <button id="sec-audit-verify" class="secondary" data-permission="audit.view">Verify hash chain</button>
+          </div>
+          <pre id="sec-audit">Sign in to load audit events.</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const $ = (selector) => document.querySelector(selector);
+    const state = {
+      rows: [], diagSelected: null, diagModules: {}, diagCancelToken: null,
+      repair: { planId: null, confirmationId: null, selectedStep: null, capabilities: null, reports: [] },
+      quality: { reviewId: null, caseId: null, sourceCaseId: null, capabilities: null },
+      security: { selectedBackup: null, permissions: new Set() },
+    };
+
+    const SESSION_KEY = "penrose_session_token";
+    function sessionToken() { return sessionStorage.getItem(SESSION_KEY) || ""; }
+    function setSessionToken(token) {
+      if (token) sessionStorage.setItem(SESSION_KEY, token);
+      else sessionStorage.removeItem(SESSION_KEY);
+    }
+
+    function pretty(value) {
+      return typeof value === "string" ? value : JSON.stringify(value, null, 2);
+    }
+
+    async function api(path, options = {}) {
+      const token = sessionToken();
+      const response = await fetch(path, {
+        ...options,
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { "X-Session-Token": token } : {}),
+          ...(options.headers || {}),
+        },
+      });
+      const data = await response.json().catch(() => ({}));
+      const message = data.error || `HTTP ${response.status}`;
+      if (response.status === 401 || (response.status === 403 && /session is invalid|authentication is required/i.test(message))) {
+        setSessionToken(null);
+        throw new Error("Session expired or signed out; sign in again.");
+      }
+      if (!response.ok) throw new Error(message);
+      return data;
+    }
+
+    function showTab(name) {
+      document.querySelectorAll(".tab").forEach((tab) => tab.classList.toggle("active", tab.id === name));
+      document.querySelectorAll(".tab-button").forEach((button) => button.classList.toggle("active", button.dataset.tab === name));
+    }
+
+    function fillTable(table, rows) {
+      const body = table.querySelector("tbody");
+      body.replaceChildren();
+      rows.forEach((values) => {
+        const tr = document.createElement("tr");
+        values.forEach((value) => {
+          const td = document.createElement("td");
+          td.textContent = value === null || value === undefined || value === "" ? "-" : String(value);
+          tr.appendChild(td);
+        });
+        body.appendChild(tr);
+      });
+    }
+
+    function setText(id, value) {
+      const element = document.getElementById(id);
+      element.textContent = value === null || value === undefined ? "0" : String(value);
+    }
+
+    function selectedRow() {
+      const tr = $("#repo-table tbody tr.selected");
+      if (!tr) return null;
+      const index = Array.from(tr.parentElement.rows).indexOf(tr);
+      return state.rows[index] || null;
+    }
+
+    async function refreshOverview() {
+      const data = await api("/api/overview");
+      setText("ov-total", data.total);
+      setText("ov-verified", data.verified);
+      setText("ov-unverified", data.unverified);
+      setText("ov-problems", data.corrupted_or_incomplete);
+      setText("ov-duplicates", data.duplicate_packages);
+      setText("ov-recent-count", (data.recent || []).length);
+      fillTable($("#ov-manufacturers"), Object.entries(data.by_manufacturer || {}).map(([key, value]) => [key, value]));
+      fillTable($("#ov-assessments"), Object.entries(data.assessments || {}).map(([key, value]) => [key, value]));
+      fillTable($("#ov-recent"), (data.recent || []).map((row) => [
+        row.imported_at, row.manufacturer, row.exact_model, row.package_format, row.archive_status,
+      ]));
+    }
+
+    async function refreshRepository() {
+      const params = new URLSearchParams();
+      const search = $("#repo-search").value.trim();
+      const manufacturer = $("#repo-manufacturer").value;
+      const android = $("#repo-android").value;
+      const region = $("#repo-region").value;
+      const format = $("#repo-format").value;
+      if (search) params.set("search", search);
+      if (manufacturer) params.set("manufacturer", manufacturer);
+      if (android) params.set("android_version", android);
+      if (region) params.set("region", region);
+      if (format) params.set("package_format", format);
+      state.rows = await api(`/api/firmware?${params.toString()}`);
+      fillTable($("#repo-table"), state.rows.map((row) => [
+        row.id, row.manufacturer, row.exact_model, row.codename, row.chipset_model,
+        row.android_version, row.build_number, row.region, row.package_format,
+        Number(row.file_size || 0).toLocaleString(), row.archive_status, row.sha256,
+      ]));
+
+      const androidValues = [...new Set(state.rows.map((row) => row.android_version).filter(Boolean))].sort();
+      const regionValues = [...new Set(state.rows.map((row) => row.region).filter(Boolean))].sort();
+      for (const [selector, values] of [["#repo-android", androidValues], ["#repo-region", regionValues]]) {
+        const select = $(selector);
+        const current = select.value;
+        select.replaceChildren(new Option(selector.includes("android") ? "All Android versions" : "All regions", ""));
+        values.forEach((value) => select.appendChild(new Option(value, value)));
+        select.value = values.includes(current) ? current : "";
+      }
+    }
+
+    async function inspectPackage(id) {
+      const data = await api(`/api/firmware/${id}`);
+      $("#inspector-title").textContent = `Record #${data.id} — ${data.filename}`;
+      $("#inspector-metadata").textContent = pretty(data.metadata);
+      $("#inspector-integrity").textContent = pretty(data.integrity);
+      $("#inspector-verification").textContent = pretty(data.verification);
+      $("#inspector-compatibility").textContent = data.compatibility ? pretty(data.compatibility) : "Not assessed.";
+      fillTable($("#inspector-contents"), [...(data.contents || []), ...(data.partitions || [])].map((entry) => [entry]));
+      showTab("inspector");
+    }
+
+    async function refreshAll() {
+      await refreshOverview();
+      await refreshRepository();
+    }
+
+    document.querySelectorAll(".tab-button").forEach((button) => {
+      button.addEventListener("click", () => showTab(button.dataset.tab));
+    });
+    $("#repo-table").addEventListener("click", (event) => {
+      const tr = event.target.closest("tbody tr");
+      if (!tr) return;
+      tr.parentElement.querySelectorAll("tr").forEach((row) => row.classList.remove("selected"));
+      tr.classList.add("selected");
+    });
+    $("#repo-search-button").addEventListener("click", () => refreshRepository().catch(showError));
+    $("#repo-refresh").addEventListener("click", () => refreshAll().catch(showError));
+    $("#repo-search").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") refreshRepository().catch(showError);
+    });
+    $("#repo-inspect").addEventListener("click", () => {
+      const row = selectedRow();
+      if (row) inspectPackage(row.id).catch(showError);
+    });
+    $("#repo-compare").addEventListener("click", async () => {
+      const row = selectedRow();
+      if (!row) return showError(new Error("Select a firmware row first."));
+      let device;
+      try {
+        device = JSON.parse($("#device-json").value);
+      } catch (error) {
+        return showError(new Error(`Device JSON is invalid: ${error.message}`));
+      }
+      try {
+        const result = await api("/api/compare", {
+          method: "POST",
+          body: JSON.stringify({ package_id: row.id, device_report: device }),
+        });
+        $("#compare-result").textContent = pretty(result);
+        await refreshAll();
+        await inspectPackage(row.id);
+      } catch (error) {
+        showError(error);
+      }
+    });
+    $("#import-run").addEventListener("click", async () => {
+      const button = $("#import-run");
+      const path = $("#import-path").value.trim();
+      if (!path) return showError(new Error("Enter a firmware file path first."));
+      const payload = {
+        path,
+        source_url: $("#import-source").value.trim() || null,
+        source_classification: $("#import-classification").value,
+        expected_sha256: $("#import-hash").value.trim() || null,
+        notes: $("#import-notes").value.trim() || null,
+        save: !$("#import-dry-run").checked,
+      };
+      button.disabled = true;
+      button.textContent = "Importing…";
+      $("#import-report").textContent = "Running guided import…";
+      try {
+        const report = await api("/api/import", { method: "POST", body: JSON.stringify(payload) });
+        $("#import-report").textContent = pretty(report);
+        await refreshAll();
+      } catch (error) {
+        showError(error);
+        $("#import-report").textContent = `Import failed: ${error.message}`;
+      } finally {
+        button.disabled = false;
+        button.textContent = "Run guided import";
+      }
+    });
+
+    function showError(error) {
+      console.error(error);
+      alert(error.message || String(error));
+    }
+
+    function diagStatus(text) {
+      $("#diag-status").textContent = text;
+    }
+
+    function diagEvidenceSummary(test) {
+      return (test.observed_evidence || []).map((item) => {
+        const value = item.value === null || item.value === undefined ? "unavailable" : item.value;
+        return `${item.name}=${typeof value === "object" ? JSON.stringify(value) : value} [${item.status}/${item.source}]`;
+      }).join("\n") || "No evidence";
+    }
+
+    function renderDiagSession(data) {
+      state.diagSelected = data;
+      fillTable($("#diag-results"), (data.tests || []).map((test) => [
+        test.module, test.title, test.status, diagEvidenceSummary(test),
+      ]));
+      $("#diag-findings").textContent = pretty(data.findings || []);
+      $("#diag-observations").textContent = pretty(data.observations || []);
+      $("#diag-reports").textContent = pretty(data.report_artifacts || []);
+      $("#diag-status").textContent = `Session ${data.id} · ${data.status} · ${(data.tests || []).length} tests · ${(data.findings || []).length} findings`;
+      $("#diag-progress").value = data.status === "cancelled" ? 50 : 100;
+      if (data.repair_record) $("#diag-repair-records").textContent = pretty(data.repair_record);
+    }
+
+    async function refreshDiagDevices() {
+      const data = await api("/api/diagnostics/devices");
+      const select = $("#diag-device");
+      const current = select.value;
+      select.replaceChildren(new Option("No device connected", ""));
+      (data.devices || []).forEach((device) => {
+        select.appendChild(new Option(`${device.serial} — ${device.mode} (${device.interface})`, device.serial));
+      });
+      select.value = (data.devices || []).some((device) => device.serial === current) ? current : "";
+      $("#diag-status").textContent = `${(data.devices || []).length} device(s) detected. ADB: ${data.capabilities.adb}, Fastboot: ${data.capabilities.fastboot}.`;
+      return data;
+    }
+
+    async function refreshDiagModules() {
+      const modules = await api("/api/diagnostics/modules");
+      const container = $("#diag-modules");
+      container.replaceChildren();
+      Object.entries(modules).forEach(([key, label]) => {
+        const wrapper = document.createElement("label");
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = true;
+        checkbox.dataset.module = key;
+        wrapper.appendChild(checkbox);
+        wrapper.appendChild(document.createTextNode(label));
+        container.appendChild(wrapper);
+        state.diagModules[key] = checkbox;
+      });
+    }
+
+    async function refreshDiagHistory() {
+      const rows = await api("/api/diagnostics/sessions?limit=30");
+      fillTable($("#diag-history"), rows.map((row) => [
+        row.id, row.created_at, row.device_serial_masked, row.connection_mode, row.status,
+      ]));
+      if (rows.length && !state.diagSelected) await loadDiagSession(rows[0].id);
+    }
+
+    async function loadDiagSession(id) {
+      renderDiagSession(await api(`/api/diagnostics/session/${id}`));
+    }
+
+    async function refreshDiagInstruments() {
+      const rows = await api("/api/diagnostics/instruments");
+      $("#diag-instruments").textContent = pretty(rows);
+    }
+
+    async function refreshDiagRepairRecords() {
+      const rows = await api("/api/diagnostics/repair-records");
+      $("#diag-repair-records").textContent = pretty(rows);
+    }
+
+    $("#diag-refresh-devices").addEventListener("click", () => {
+      refreshDiagDevices().then(refreshDiagInstruments).catch(showError);
+    });
+    $("#diag-history").addEventListener("click", (event) => {
+      const tr = event.target.closest("tbody tr");
+      if (!tr) return;
+      const id = tr.querySelector("td")?.textContent;
+      if (id) loadDiagSession(Number(id)).catch(showError);
+    });
+    $("#diag-run").addEventListener("click", async () => {
+      const button = $("#diag-run");
+      const cancelButton = $("#diag-cancel");
+      const modules = Object.entries(state.diagModules).filter(([, checkbox]) => checkbox.checked).map(([key]) => key);
+      const token = globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+      state.diagCancelToken = token;
+      const payload = {
+        serial: $("#diag-device").value || null,
+        modules,
+        include_logs: $("#diag-include-logs").checked,
+        audio_consent: $("#diag-audio-consent").checked,
+        cancel_token: token,
+      };
+      button.disabled = true;
+      cancelButton.disabled = false;
+      $("#diag-progress").value = 15;
+      diagStatus("Diagnostic suite running on the local API. Results appear when the read-only collection completes.");
+      try {
+        const data = await api("/api/diagnostics/session", { method: "POST", body: JSON.stringify(payload) });
+        renderDiagSession(data);
+        await refreshDiagHistory();
+      } catch (error) {
+        showError(error);
+        diagStatus(`Diagnostic run failed: ${error.message}`);
+      } finally {
+        button.disabled = false;
+        cancelButton.disabled = true;
+        state.diagCancelToken = null;
+      }
+    });
+    $("#diag-cancel").addEventListener("click", async () => {
+      if (!state.diagCancelToken) return;
+      try {
+        await api("/api/diagnostics/cancel", { method: "POST", body: JSON.stringify({ token: state.diagCancelToken }) });
+        diagStatus("Cancellation requested. The active read-only step will finish before the session is saved.");
+      } catch (error) {
+        showError(error);
+      }
+    });
+    $("#diag-add-observation").addEventListener("click", async () => {
+      if (!state.diagSelected) return showError(new Error("Run or select a diagnostic session first."));
+      const text = $("#diag-observation-text").value;
+      if (!text.trim()) return showError(new Error("Enter an observation first."));
+      try {
+        await api(`/api/diagnostics/session/${state.diagSelected.id}/observation`, {
+          method: "POST",
+          body: JSON.stringify({ text, kind: $("#diag-observation-kind").value }),
+        });
+        $("#diag-observation-text").value = "";
+        await loadDiagSession(state.diagSelected.id);
+      } catch (error) {
+        showError(error);
+      }
+    });
+    $("#diag-create-repair").addEventListener("click", async () => {
+      const reference = $("#diag-repair-reference").value.trim();
+      if (!reference) return showError(new Error("Enter a repair reference first."));
+      try {
+        await api("/api/diagnostics/repair-record", {
+          method: "POST",
+          body: JSON.stringify({ reference, device_identifier: $("#diag-repair-device").value || null }),
+        });
+        await refreshDiagRepairRecords();
+      } catch (error) {
+        showError(error);
+      }
+    });
+    $("#diag-link-repair").addEventListener("click", async () => {
+      if (!state.diagSelected) return showError(new Error("Run or select a diagnostic session first."));
+      const reference = $("#diag-repair-reference").value.trim();
+      if (!reference) return showError(new Error("Enter an existing repair reference first."));
+      try {
+        const records = await api("/api/diagnostics/repair-records");
+        const record = records.find((item) => item.reference === reference);
+        if (!record) return showError(new Error("Repair record not found. Create it first."));
+        await api(`/api/diagnostics/session/${state.diagSelected.id}/link`, {
+          method: "POST", body: JSON.stringify({ repair_record_id: record.id }),
+        });
+        await loadDiagSession(state.diagSelected.id);
+      } catch (error) {
+        showError(error);
+      }
+    });
+    $("#diag-export-html").addEventListener("click", () => exportDiagReport("html"));
+    $("#diag-export-pdf").addEventListener("click", () => exportDiagReport("pdf"));
+    async function exportDiagReport(format) {
+      if (!state.diagSelected) return showError(new Error("Run or select a diagnostic session first."));
+      try {
+        const artifact = await api("/api/diagnostics/report", {
+          method: "POST",
+          body: JSON.stringify({ session_id: state.diagSelected.id, format }),
+        });
+        $("#diag-reports").textContent = pretty(artifact);
+        await loadDiagSession(state.diagSelected.id);
+      } catch (error) {
+        showError(error);
+      }
+    }
+
+    async function refreshDiagnostics() {
+      await refreshDiagModules();
+      await refreshDiagDevices();
+      await refreshDiagHistory();
+      await refreshDiagInstruments();
+      await refreshDiagRepairRecords();
+    }
+
+    // Phase 9: controlled technician workspace. The browser never supplies an
+    // executable or argument list; it only selects catalog operation IDs.
+    function repairStatus(text) {
+      $("#repair-status").textContent = text;
+    }
+
+    function repairAssertions() {
+      return {
+        owner_authorised: $("#repair-assert-owner").checked,
+        mdm_not_managed: $("#repair-assert-mdm").checked,
+        frp_clear: $("#repair-assert-frp").checked,
+        backup_complete: $("#repair-assert-backup").checked,
+        device_identity_verified: $("#repair-assert-identity").checked,
+      };
+    }
+
+    function repairOperationIds() {
+      return Array.from(document.querySelectorAll("#repair-actions input[data-operation]:checked"))
+        .map((checkbox) => ({ operation_id: checkbox.dataset.operation }));
+    }
+
+    function repairActor() {
+      return $("#repair-actor").value.trim() || "local-technician";
+    }
+
+    function repairSerial() {
+      return $("#repair-serial").value.trim();
+    }
+
+    function requireRepairPlan() {
+      if (!state.repair.planId) {
+        showError(new Error("Create or select a repair plan first."));
+        return null;
+      }
+      return state.repair.planId;
+    }
+
+    function fillRepairSelect(selector, rows, valueKey, labelFn, placeholder, preferred) {
+      const select = $(selector);
+      const current = preferred || select.value;
+      select.replaceChildren(new Option(placeholder, ""));
+      rows.forEach((row) => select.appendChild(new Option(labelFn(row), String(row[valueKey]))));
+      const values = rows.map((row) => String(row[valueKey]));
+      select.value = values.includes(String(current)) ? String(current) : "";
+    }
+
+    function renderRepairActions(operations) {
+      const container = $("#repair-actions");
+      container.replaceChildren();
+      operations.filter((item) => item.category === "modifying").forEach((item) => {
+        const label = document.createElement("label");
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.dataset.operation = item.id;
+        label.appendChild(checkbox);
+        label.appendChild(document.createTextNode(`${item.title} [${item.risk}]`));
+        container.appendChild(label);
+      });
+    }
+
+    function syncRepairButtons() {
+      const allowed = Boolean(state.repair.capabilities && state.repair.capabilities.modifying_allowed);
+      const planId = state.repair.planId;
+      const confirmationId = state.repair.confirmationId;
+      $("#repair-confirm").disabled = !planId;
+      $("#repair-execute").disabled = !allowed || !planId || !confirmationId;
+      $("#repair-rollback").disabled = !allowed || !confirmationId || !state.repair.selectedStep;
+      $("#repair-verify").disabled = !planId;
+      $("#repair-report-html").disabled = !planId;
+      $("#repair-report-pdf").disabled = !planId;
+      if (!allowed) {
+        repairStatus("Modifying repair actions are blocked. Start the service with PENROSE_REPAIR_ALLOW_MODIFYING=1 only after reviewing the warnings.");
+      }
+    }
+
+    function renderRepairCapabilities(data) {
+      state.repair.capabilities = data;
+      const tools = data.tools || {};
+      const ops = (data.operations || []).filter((item) => item.category === "modifying");
+      $("#repair-capabilities").textContent = pretty({
+        modifying_allowed: data.modifying_allowed,
+        environment_flag: data.environment_flag,
+        tools: tools,
+        operations: ops.map((item) => ({
+          id: item.id, title: item.title, risk: item.risk,
+          allowed_modes: item.allowed_modes, requires_firmware: item.requires_firmware,
+          warnings: item.warnings,
+        })),
+        required_assertions: data.required_assertions,
+        minimum_battery_percent: data.minimum_battery_percent,
+        safety: data.safety,
+      });
+      renderRepairActions(data.operations || []);
+      syncRepairButtons();
+    }
+
+    function renderRepairDetail(detail) {
+      state.repair.planId = detail.plan.id;
+      const active = (detail.confirmations || []).find((item) => item.status === "active");
+      state.repair.confirmationId = active ? active.id : null;
+      $("#repair-confirm-text").placeholder = `CONFIRM REPAIR ${detail.plan.id}`;
+      $("#repair-plan").textContent = pretty(detail);
+      $("#repair-preflight-result").textContent = pretty((detail.preflights || [])[0] || { status: "not run" });
+      $("#repair-confirmation").textContent = pretty(active || (detail.confirmations || [])[0] || {});
+      $("#repair-reports").textContent = pretty(detail.reports || []);
+      const body = $("#repair-steps");
+      body.replaceChildren();
+      (detail.steps || []).forEach((step) => {
+        const tr = document.createElement("tr");
+        [step.sequence, step.operation_id, step.status, step.actor].forEach((value) => {
+          const td = document.createElement("td");
+          td.textContent = value === undefined || value === null ? "-" : String(value);
+          tr.appendChild(td);
+        });
+        tr.addEventListener("click", () => {
+          body.querySelectorAll("tr").forEach((row) => row.classList.remove("selected"));
+          tr.classList.add("selected");
+          state.repair.selectedStep = step.id;
+          syncRepairButtons();
+        });
+        body.appendChild(tr);
+      });
+      state.repair.selectedStep = state.repair.selectedStep || ((detail.steps || [])[0] || {}).id || null;
+      syncRepairButtons();
+    }
+
+    async function loadRepairPlan(planId) {
+      const detail = await api(`/api/repair/plan/${planId}`);
+      renderRepairDetail(detail);
+      return detail;
+    }
+
+    async function refreshRepairSelects() {
+      const [records, sessions, firmware] = await Promise.all([
+        api("/api/diagnostics/repair-records?limit=100"),
+        api("/api/diagnostics/sessions?limit=100"),
+        api("/api/firmware?limit=100"),
+      ]);
+      fillRepairSelect("#repair-record", records, "id", (row) => `${row.reference} (#${row.id})`, "No repair record");
+      fillRepairSelect("#repair-session", sessions, "id",
+        (row) => `#${row.id} · ${row.device_serial_masked || "masked"} · ${row.status}`, "No diagnostic session");
+      fillRepairSelect("#repair-after-session", sessions, "id",
+        (row) => `#${row.id} · ${row.device_serial_masked || "masked"} · ${row.status}`, "No after session");
+      fillRepairSelect("#repair-firmware", firmware, "id",
+        (row) => `#${row.id} · ${row.exact_model || "unknown model"} · ${row.package_format}`, "No firmware package");
+    }
+
+    async function refreshRepair() {
+      const [capabilities, plans] = await Promise.all([
+        api("/api/repair/capabilities"),
+        api("/api/repair/plans?limit=20"),
+      ]);
+      renderRepairCapabilities(capabilities);
+      await refreshRepairSelects();
+      const preferred = state.repair.planId || (plans[0] || {}).id;
+      if (preferred) await loadRepairPlan(preferred);
+    }
+
+    async function repairAction(label, work) {
+      try {
+        repairStatus(`${label}…`);
+        const result = await work();
+        repairStatus(`${label} completed. Confirmation-bound records are stored in the local audit trail.`);
+        return result;
+      } catch (error) {
+        repairStatus(`${label} failed: ${error.message}`);
+        showError(error);
+        return null;
+      }
+    }
+
+    $("#repair-load").addEventListener("click", () => refreshRepair().catch(showError));
+    $("#repair-create-plan").addEventListener("click", async () => {
+      const actions = repairOperationIds();
+      if (!actions.length) return showError(new Error("Select at least one allowed operation."));
+      if (!repairSerial()) return showError(new Error("Enter the bench device serial; it is stored only as a mask and digest."));
+      const result = await repairAction("Create plan", () => api("/api/repair/plan", {
+        method: "POST",
+        body: JSON.stringify({
+          repair_record_id: Number($("#repair-record").value),
+          diagnostic_session_id: Number($("#repair-session").value),
+          serial: repairSerial(),
+          actions,
+          firmware_package_id: $("#repair-firmware").value ? Number($("#repair-firmware").value) : null,
+          actor: repairActor(),
+        }),
+      }));
+      if (result) {
+        state.repair.planId = result.id;
+        $("#repair-confirm-text").value = `CONFIRM REPAIR ${result.id}`;
+        await loadRepairPlan(result.id);
+      }
+    });
+    $("#repair-preflight").addEventListener("click", async () => {
+      const planId = requireRepairPlan();
+      if (!planId) return;
+      const result = await repairAction("Preflight", () => api("/api/repair/preflight", {
+        method: "POST",
+        body: JSON.stringify({ plan_id: planId, serial: repairSerial(), assertions: repairAssertions(), actor: repairActor() }),
+      }));
+      if (result) {
+        $("#repair-preflight-result").textContent = pretty(result);
+        repairStatus(result.status === "pass"
+          ? "Preflight passed. Review warnings, acknowledge them and type the exact confirmation phrase."
+          : `Preflight blocked: ${(result.blockers || []).join("; ")}`);
+        await loadRepairPlan(planId);
+      }
+    });
+    $("#repair-confirm").addEventListener("click", async () => {
+      const planId = requireRepairPlan();
+      if (!planId) return;
+      const result = await repairAction("Record confirmation", () => api("/api/repair/confirm", {
+        method: "POST",
+        body: JSON.stringify({
+          plan_id: planId,
+          confirmation_text: $("#repair-confirm-text").value,
+          warnings_acknowledged: $("#repair-warnings-ack").checked,
+          assertions: repairAssertions(),
+          actor: repairActor(),
+        }),
+      }));
+      if (result) await loadRepairPlan(planId);
+    });
+    $("#repair-execute").addEventListener("click", async () => {
+      const planId = requireRepairPlan();
+      if (!planId) return;
+      if (!state.repair.confirmationId) return showError(new Error("Record an explicit confirmation first."));
+      const result = await repairAction("Execute confirmed plan", () => api("/api/repair/execute", {
+        method: "POST",
+        body: JSON.stringify({
+          plan_id: planId,
+          confirmation_id: state.repair.confirmationId,
+          serial: repairSerial(),
+          actor: repairActor(),
+        }),
+      }));
+      if (result) {
+        renderRepairDetail(result);
+        repairStatus(`Execution finished with status ${result.plan.status}. Review steps, rollback records and verification.`);
+      }
+    });
+    $("#repair-rollback").addEventListener("click", async () => {
+      const planId = requireRepairPlan();
+      if (!planId) return;
+      if (!state.repair.selectedStep) return showError(new Error("Select an executed step first."));
+      const result = await repairAction("Attempt rollback", () => api("/api/repair/rollback", {
+        method: "POST",
+        body: JSON.stringify({
+          step_id: state.repair.selectedStep,
+          confirmation_id: state.repair.confirmationId,
+          serial: repairSerial(),
+          actor: repairActor(),
+          reason: "Manual rollback requested from Technician Workspace.",
+        }),
+      }));
+      if (result) await loadRepairPlan(planId);
+    });
+    $("#repair-verify").addEventListener("click", async () => {
+      const planId = requireRepairPlan();
+      if (!planId) return;
+      const afterSessionId = Number($("#repair-after-session").value);
+      if (!afterSessionId) return showError(new Error("Select an after-repair diagnostic session first."));
+      const result = await repairAction("Advisory verification", () => api("/api/repair/verify", {
+        method: "POST",
+        body: JSON.stringify({ plan_id: planId, after_session_id: afterSessionId, actor: repairActor() }),
+      }));
+      if (result) {
+        $("#repair-verification").textContent = pretty(result);
+        await loadRepairPlan(planId);
+      }
+    });
+    async function exportRepairReport(format) {
+      const planId = requireRepairPlan();
+      if (!planId) return;
+      const artifact = await repairAction(`Export ${format.toUpperCase()} report`, () => api("/api/repair/report", {
+        method: "POST",
+        body: JSON.stringify({ plan_id: planId, format, actor: repairActor() }),
+      }));
+      if (artifact) {
+        $("#repair-reports").textContent = pretty(artifact);
+        await loadRepairPlan(planId);
+      }
+    }
+    $("#repair-report-html").addEventListener("click", () => exportRepairReport("html"));
+    $("#repair-report-pdf").addEventListener("click", () => exportRepairReport("pdf"));
+
+    // ---------------------------------------------------------------- Phase 10
+    function qaStatus(message) {
+      $("#qa-status").textContent = message;
+    }
+
+    function fillTableWithIds(selector, rows, ids, idKey = "id") {
+      const table = $(selector);
+      fillTable(table, rows);
+      const trs = table.querySelectorAll("tbody tr");
+      trs.forEach((tr, index) => {
+        if (ids[index] !== undefined && ids[index] !== null) tr.dataset.id = String(ids[index]);
+      });
+      return trs;
+    }
+
+    function qaPayload(extra = {}) {
+      return {
+        actor: $("#qa-actor").value || "local-technician",
+        role: $("#qa-role").value,
+        ...extra,
+      };
+    }
+
+    async function qaAction(label, path, payload) {
+      try {
+        qaStatus(`${label}…`);
+        const result = await api(path, { method: "POST", body: JSON.stringify(payload) });
+        qaStatus(`${label} completed.`);
+        return result;
+      } catch (error) {
+        qaStatus(`${label} failed: ${error.message}`);
+        showError(error);
+        return null;
+      }
+    }
+
+    async function loadQAQueue() {
+      const data = await api(`/api/quality/qa/queue?include_completed=${$("#qa-include-completed").checked}`);
+      const rows = data.cases || [];
+      const tableRows = fillTableWithIds("#qa-queue", rows.map((row) => [
+        `${row.reference} (#${row.repair_record_id})`, row.device || "unidentified",
+        row.verification_verdict || "not_run", row.qa_status,
+      ]), rows.map((row) => row.qa_review_id || row.repair_record_id));
+      tableRows.forEach((tr, index) => {
+        tr.dataset.recordId = String(rows[index].repair_record_id);
+      });
+      qaStatus(data.status === "no_eligible_cases"
+        ? "No eligible cases: QA requires a recorded verification or a technician-ready repair record."
+        : `QA queue loaded: ${data.count} case(s).`);
+      return data;
+    }
+
+    function renderChecklist(detail) {
+      const host = $("#qa-checklist");
+      host.replaceChildren();
+      const items = detail.checklist || [];
+      if (!items.length) {
+        host.textContent = "No checklist was rendered for this review.";
+        return;
+      }
+      const table = document.createElement("table");
+      const head = document.createElement("thead");
+      head.innerHTML = "<tr><th>Check</th><th>Status</th><th>Evidence</th><th>Notes</th><th></th></tr>";
+      const body = document.createElement("tbody");
+      items.forEach((item) => {
+        const tr = document.createElement("tr");
+        tr.dataset.itemId = String(item.id);
+        const label = document.createElement("td");
+        label.textContent = `${item.key} (${item.category})${item.required ? " *" : ""}`;
+        const statusCell = document.createElement("td");
+        const select = document.createElement("select");
+        ["needs_review", "pass", "fail", "n/a"].forEach((value) => {
+          select.appendChild(new Option(value, value, false, item.status === value));
+        });
+        statusCell.appendChild(select);
+        const evidenceCell = document.createElement("td");
+        const evidence = document.createElement("input");
+        evidence.value = item.evidence_ref || "";
+        evidence.placeholder = "evidence reference";
+        evidenceCell.appendChild(evidence);
+        const notesCell = document.createElement("td");
+        const notes = document.createElement("input");
+        notes.value = item.notes || "";
+        notes.placeholder = "redacted note";
+        notesCell.appendChild(notes);
+        const actionCell = document.createElement("td");
+        const save = document.createElement("button");
+        save.textContent = "Save";
+        save.className = "secondary";
+        save.dataset.saveItem = String(item.id);
+        actionCell.appendChild(save);
+        tr.append(label, statusCell, evidenceCell, notesCell, actionCell);
+        body.appendChild(tr);
+      });
+      table.append(head, body);
+      host.appendChild(table);
+      const checklist = detail.checklist_status || {};
+      const summary = document.createElement("p");
+      summary.className = "muted";
+      summary.textContent = `Checklist: ${checklist.status || "unknown"} · score ${checklist.score_percent ?? "n/a"}% · ${checklist.message || "ready for review"}`;
+      host.appendChild(summary);
+    }
+
+    async function loadQAReview(reviewId) {
+      const detail = await api(`/api/quality/qa/review/${reviewId}`);
+      state.quality.reviewId = Number(reviewId);
+      $("#qa-review-id").value = String(reviewId);
+      $("#qa-review").textContent = pretty(detail);
+      renderChecklist(detail);
+      qaStatus(`QA review #${reviewId} loaded. Checklist evidence is required before a pass signoff.`);
+      return detail;
+    }
+
+    async function refreshDefects() {
+      const defects = await api("/api/quality/defects?limit=50");
+      const rows = defects || [];
+      const tableRows = fillTableWithIds("#qa-defects", rows.map((row) => [
+        row.id, row.repair_record_id, row.severity, row.status, row.reason, "",
+      ]), rows.map((row) => row.id));
+      tableRows.forEach((tr, index) => {
+        if (rows[index].status === "resolved") return;
+        const button = document.createElement("button");
+        button.textContent = "Resolve";
+        button.className = "secondary";
+        button.dataset.resolveDefect = String(rows[index].id);
+        tr.lastElementChild.appendChild(button);
+      });
+      if (!rows.length) {
+        $("#qa-defects").innerHTML = '<tr><td colspan="6">No defects recorded.</td></tr>';
+      }
+    }
+
+    function qaReviewId() {
+      if (!state.quality.reviewId) {
+        showError(new Error("Load or select a QA review first."));
+        return null;
+      }
+      return state.quality.reviewId;
+    }
+
+    async function refreshQuality() {
+      const capabilities = await api("/api/quality/capabilities");
+      state.quality.capabilities = capabilities;
+      await loadQAQueue();
+      await loadCases();
+      await loadExports();
+      await loadMetrics();
+      await refreshDefects();
+      qaStatus(`Quality workspace ready. Audit chain: ${(capabilities.audit_chain || {}).status || "unknown"}. ${capabilities.safety || ""}`);
+    }
+
+    function qaDefectPayload() {
+      return {
+        reason: $("#qa-justification").value,
+        severity: $("#qa-severity").value,
+        corrective_action: $("#qa-corrective").value,
+        evidence_ref: $("#qa-evidence").value || null,
+      };
+    }
+
+    async function loadCases() {
+      const query = new URLSearchParams();
+      [["device", "#ci-device"], ["category", "#ci-category"], ["symptom", "#ci-symptom"],
+       ["finding", "#ci-finding"], ["action", "#ci-action"],
+       ["date_from", "#ci-date-from"], ["date_to", "#ci-date-to"]].forEach(([key, selector]) => {
+        const value = $(selector).value.trim();
+        if (value) query.set(key, value);
+      });
+      const data = await api(`/api/quality/cases?${query.toString()}`);
+      fillTableWithIds("#ci-results", (data.cases || []).map((row) => [
+        `${row.reference || row.id} (#${row.id})`, row.model || row.manufacturer || "unidentified",
+        row.category, row.verification_outcome, row.qa_outcome,
+      ]), (data.cases || []).map((row) => row.id));
+      if (!data.cases || !data.cases.length) {
+        $("#ci-results").innerHTML = '<tr><td colspan="5">No indexed cases match the filters.</td></tr>';
+      }
+      qaStatus(data.status === "no_cases_found"
+        ? "No indexed cases found. Index a completed repair record from stored evidence."
+        : `Case search loaded: ${data.scope.record_count} case(s).`);
+    }
+
+    async function loadCase(caseId) {
+      const data = await api(`/api/quality/case/${caseId}`);
+      state.quality.caseId = Number(caseId);
+      state.quality.sourceCaseId = Number(caseId);
+      $("#ci-detail").textContent = pretty(data);
+      qaStatus(`Case #${caseId} loaded. Select “Find similar cases” to inspect transparent match reasons.`);
+    }
+
+    async function loadSimilar() {
+      if (!state.quality.sourceCaseId) {
+        showError(new Error("Select a case first."));
+        return;
+      }
+      const data = await api(`/api/quality/case/${state.quality.sourceCaseId}/similar`);
+      const host = $("#ci-similar-list");
+      host.replaceChildren();
+      if (data.status === "insufficient_evidence") {
+        host.textContent = data.message;
+        return;
+      }
+      if (!data.suggestions || !data.suggestions.length) {
+        host.textContent = data.message || "No similar cases found.";
+        return;
+      }
+      const table = document.createElement("table");
+      const head = document.createElement("thead");
+      head.innerHTML = "<tr><th>Case</th><th>Score</th><th>Match reasons</th><th>Feedback</th></tr>";
+      const body = document.createElement("tbody");
+      data.suggestions.forEach((item) => {
+        const tr = document.createElement("tr");
+        const caseCell = document.createElement("td");
+        caseCell.textContent = `${item.reference || item.id} (#${item.id})`;
+        const scoreCell = document.createElement("td");
+        scoreCell.textContent = `${item.score}%`;
+        const reasonsCell = document.createElement("td");
+        reasonsCell.textContent = (item.match_reasons || []).join(" · ");
+        const feedbackCell = document.createElement("td");
+        ["helpful", "not_helpful", "relevant"].forEach((rating) => {
+          const button = document.createElement("button");
+          button.textContent = rating;
+          button.className = "secondary";
+          button.dataset.feedbackCase = String(item.id);
+          button.dataset.feedbackRating = rating;
+          feedbackCell.appendChild(button);
+        });
+        tr.append(caseCell, scoreCell, reasonsCell, feedbackCell);
+        body.appendChild(tr);
+      });
+      table.append(head, body);
+      host.appendChild(table);
+      const label = document.createElement("p");
+      label.className = "muted";
+      label.textContent = data.label || "Historical patterns only; not confirmed diagnoses.";
+      host.appendChild(label);
+      qaStatus(`Similar cases loaded: ${data.suggestions.length} evidence-linked pattern(s).`);
+    }
+
+    async function loadCompliance() {
+      const record = Number($("#co-record").value);
+      if (!record) {
+        showError(new Error("Enter a repair record ID."));
+        return;
+      }
+      const [completeness, timeline] = await Promise.all([
+        api(`/api/quality/compliance/completeness/${record}`),
+        api(`/api/quality/compliance/timeline/${record}`),
+      ]);
+      $("#co-completeness").textContent = pretty(completeness);
+      $("#co-timeline").textContent = pretty(timeline);
+      qaStatus(`Compliance loaded: ${completeness.overall} · ${timeline.record_count} timeline event(s).`);
+    }
+
+    async function loadExports() {
+      const exports = await api("/api/quality/compliance/exports?limit=20");
+      $("#co-exports").textContent = exports.length ? pretty(exports) : "No compliance exports recorded.";
+    }
+
+    function analyticsFilters() {
+      const params = new URLSearchParams();
+      [["date_from", "#an-date-from"], ["date_to", "#an-date-to"], ["device", "#an-device"],
+       ["category", "#an-category"], ["outcome", "#an-outcome"], ["qa_status", "#an-qa"]]
+        .forEach(([key, selector]) => {
+          const value = $(selector).value.trim();
+          if (value) params.set(key, value);
+        });
+      return params;
+    }
+
+    async function loadMetrics() {
+      const data = await api(`/api/quality/analytics?${analyticsFilters().toString()}`);
+      $("#an-metrics").textContent = pretty(data);
+      qaStatus(data.status === "insufficient_data"
+        ? "Insufficient analytics data for the current filters; no values were inferred."
+        : `Analytics loaded from ${data.scope.record_count} case record(s).`);
+      return data;
+    }
+
+    $("#qa-refresh").addEventListener("click", () => loadQAQueue().catch(showError));
+    $("#qa-create-review").addEventListener("click", async () => {
+      const recordId = Number($("#qa-record-id").value);
+      if (!recordId) return showError(new Error("Enter a repair record ID or select a QA queue row."));
+      const result = await qaAction("Create review", "/api/quality/qa/review",
+        qaPayload({ repair_record_id: recordId, notes: $("#qa-justification").value || null }));
+      if (result) {
+        await loadQAQueue().catch(() => {});
+        await loadQAReview(result.id);
+      }
+    });
+    $("#qa-load-review").addEventListener("click", () => {
+      const value = Number($("#qa-review-id").value);
+      if (!value) return showError(new Error("Enter a QA review ID."));
+      loadQAReview(value).catch(showError);
+    });
+    $("#qa-queue").addEventListener("click", (event) => {
+      const tr = event.target.closest("tbody tr");
+      if (!tr || !tr.dataset.id) return;
+      if (tr.dataset.recordId) $("#qa-record-id").value = tr.dataset.recordId;
+      loadQAReview(tr.dataset.id).catch(showError);
+    });
+    $("#qa-start-review").addEventListener("click", async () => {
+      const id = qaReviewId();
+      if (id) {
+        const result = await qaAction("Start review", `/api/quality/qa/review/${id}/start`, qaPayload());
+        if (result) await loadQAReview(id);
+      }
+    });
+    $("#qa-checklist").addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-save-item]");
+      if (!button || !state.quality.reviewId) return;
+      const tr = button.closest("tr");
+      const selects = tr.querySelectorAll("select, input");
+      const result = await qaAction("Save checklist item",
+        `/api/quality/qa/review/${state.quality.reviewId}/item`,
+        qaPayload({
+          item_id: Number(button.dataset.saveItem),
+          status: selects[0].value,
+          evidence_ref: selects[1].value || null,
+          notes: selects[2].value || null,
+        }));
+      if (result) await loadQAReview(state.quality.reviewId);
+    });
+    $("#qa-signoff").addEventListener("click", async () => {
+      const id = qaReviewId();
+      if (!id) return;
+      const decision = $("#qa-decision").value;
+      if (!decision) return showError(new Error("Select a QA decision."));
+      const payload = qaPayload({
+        decision,
+        justification: $("#qa-justification").value,
+        evidence_ref: $("#qa-evidence").value || null,
+      });
+      if (decision === "qa_failed" || decision === "qa_conditional") payload.defect = qaDefectPayload();
+      const result = await qaAction("Record signoff", `/api/quality/qa/review/${id}/signoff`, payload);
+      if (result) {
+        await loadQAReview(id);
+        await loadQAQueue().catch(() => {});
+        await refreshDefects().catch(() => {});
+      }
+    });
+    $("#qa-defect").addEventListener("click", async () => {
+      const id = qaReviewId();
+      if (!id) return;
+      const result = await qaAction("Create defect", `/api/quality/qa/review/${id}/defect`,
+        qaPayload(qaDefectPayload()));
+      if (result) await refreshDefects().catch(() => {});
+    });
+    $("#qa-reopen").addEventListener("click", async () => {
+      const id = qaReviewId();
+      if (!id) return;
+      const result = await qaAction("Reopen case", `/api/quality/qa/review/${id}/reopen`,
+        qaPayload(qaDefectPayload()));
+      if (result) {
+        await loadQAReview(id);
+        await refreshDefects().catch(() => {});
+      }
+    });
+    $("#qa-override").addEventListener("click", async () => {
+      const id = qaReviewId();
+      if (!id) return;
+      const newStatus = $("#qa-override-status").value;
+      if (!newStatus) return showError(new Error("Select an override target status."));
+      const result = await qaAction("Record override", `/api/quality/qa/review/${id}/override`,
+        qaPayload({ new_status: newStatus, justification: $("#qa-justification").value,
+                    evidence_ref: $("#qa-evidence").value || null, role: "qa_lead" }));
+      if (result) await loadQAReview(id);
+    });
+    $("#qa-report").addEventListener("click", async () => {
+      const id = qaReviewId();
+      if (!id) return;
+      await qaAction("Export QA report", `/api/quality/qa/review/${id}/report`,
+        qaPayload({ format: "html", role: "qa_lead" }));
+    });
+    $("#qa-defects").addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-resolve-defect]");
+      if (!button) return;
+      const result = await qaAction("Resolve defect",
+        `/api/quality/qa/defect/${button.dataset.resolveDefect}/resolve`,
+        qaPayload({ note: "Resolved from QA workspace." }));
+      if (result) await refreshDefects().catch(() => {});
+    });
+    $("#qa-defects-refresh").addEventListener("click", () => refreshDefects().catch(showError));
+
+    $("#ci-search").addEventListener("click", () => loadCases().catch(showError));
+    $("#ci-results").addEventListener("click", (event) => {
+      const tr = event.target.closest("tbody tr");
+      if (!tr || !tr.dataset.id) return;
+      loadCase(tr.dataset.id).catch(showError);
+    });
+    $("#ci-index").addEventListener("click", async () => {
+      const record = Number($("#ci-index-record").value);
+      if (!record) return showError(new Error("Enter a repair record ID to index."));
+      const result = await qaAction("Index case", "/api/quality/case/index", qaPayload({ repair_record_id: record }));
+      if (result) {
+        await loadCases().catch(() => {});
+        await loadCase(result.id).catch(() => {});
+      }
+    });
+    $("#ci-similar").addEventListener("click", () => loadSimilar().catch(showError));
+    $("#ci-similar-list").addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-feedback-case]");
+      if (!button || !state.quality.sourceCaseId) return;
+      await qaAction("Record feedback", `/api/quality/case/${button.dataset.feedbackCase}/feedback`,
+        qaPayload({ source_case_id: state.quality.sourceCaseId, rating: button.dataset.feedbackRating,
+                    note: "Feedback recorded from QA workspace." }));
+      await loadSimilar().catch(() => {});
+    });
+
+    $("#co-load").addEventListener("click", () => loadCompliance().catch(showError));
+    $("#co-export").addEventListener("click", async () => {
+      if (!$("#co-redaction").checked) {
+        return showError(new Error("Confirm redaction acknowledgement before exporting."));
+      }
+      const formats = ["html", "pdf", "json", "csv"].filter((format) => $(`#co-${format}`).checked);
+      if (!formats.length) return showError(new Error("Select at least one export format."));
+      const scopeType = $("#co-scope").value;
+      const payload = qaPayload({
+        scope_type: scopeType,
+        scope_value: $("#co-scope-value").value || (scopeType === "case" ? $("#co-record").value : "range"),
+        formats,
+        redaction_acknowledged: true,
+        date_from: $("#co-date-from").value || null,
+        date_to: $("#co-date-to").value || null,
+        role: "compliance",
+      });
+      const result = await qaAction("Generate compliance package", "/api/quality/compliance/export", payload);
+      if (result) await loadExports().catch(() => {});
+    });
+    $("#an-load").addEventListener("click", () => loadMetrics().catch(showError));
+    $("#an-drill").addEventListener("click", async () => {
+      const payload = qaPayload({
+        metric_key: $("#an-drill-metric").value,
+        value: $("#an-drill-value").value || null,
+      });
+      try {
+        const data = await api("/api/quality/analytics/drilldown", {
+          method: "POST", body: JSON.stringify(payload),
+        });
+        fillTableWithIds("#an-drill-results", (data.cases || []).map((row) => [
+          `${row.reference} (#${row.repair_record_id})`, row.device || "unidentified",
+          row.status, row.created_at,
+        ]), (data.cases || []).map((row) => row.repair_record_id));
+        if (!data.cases || !data.cases.length) {
+          $("#an-drill-results").innerHTML = '<tr><td colspan="4">No underlying case records available.</td></tr>';
+        }
+        qaStatus(`Drill-down loaded: ${data.cases?.length || 0} case(s).`);
+      } catch (error) {
+        qaStatus(`Drill-down unavailable: ${error.message}`);
+        showError(error);
+      }
+    });
+
+    // ---------------------------------------------------------------- Phase 11
+    function secStatus(text) { $("#sec-status").textContent = text; }
+    function secBackupStatus(text) { $("#sec-backup-status").textContent = text; }
+
+    function applyAdminPermissions(identity) {
+      const perms = new Set((identity && identity.permissions) || []);
+      state.security.permissions = perms;
+      $("#sec-identity").textContent = identity && identity.actor
+        ? `Signed in as ${identity.actor} (${identity.role}); auth: ${identity.auth_mode}.`
+        : "Session: not authenticated";
+      $("#tab-admin").querySelectorAll("[data-permission]").forEach((button) => {
+        const permission = button.dataset.permission;
+        const allowed = perms.has(permission);
+        button.disabled = !allowed;
+        button.title = allowed ? "" : `Requires ${permission} permission`;
+      });
+      return perms;
+    }
+
+    async function refreshAuth() {
+      const data = await api("/api/auth/status");
+      $("#sec-auth-status").textContent = pretty(data);
+      const boot = data.bootstrap_allowed === true;
+      $("#sec-bootstrap").style.display = boot ? "block" : "none";
+      $("#sec-login-box").style.display = boot ? "none" : "block";
+      $("#sec-password-box").style.display = (!boot && sessionToken()) ? "block" : "none";
+      return data;
+    }
+
+    async function refreshUsers() {
+      const rows = await api("/api/admin/users");
+      fillTable($("#sec-users"), rows.map((row) => [
+        row.id, row.username, row.role, row.is_active ? "yes" : "no", row.last_login_at || "never",
+      ]));
+      return rows;
+    }
+
+    async function refreshBackups() {
+      const rows = await api("/api/admin/backups");
+      const ids = rows.map((row) => row.id);
+      fillTableWithIds("#sec-backups", rows.map((row) => [
+        row.id, row.created_at, row.status, row.db_version,
+      ]), ids);
+      if (state.security.selectedBackup && !ids.includes(state.security.selectedBackup)) {
+        state.security.selectedBackup = null;
+      }
+      return rows;
+    }
+
+    async function refreshAdmin() {
+      applyAdminPermissions(null);
+      await refreshAuth();
+      try {
+        const caps = await api("/api/security/capabilities");
+        secStatus(pretty({
+          service: caps.service, version: caps.version, app_version: caps.app_version,
+          auth_mode: caps.auth_mode, bootstrap_required: caps.bootstrap_required,
+          roles: caps.roles, device_modification: caps.device_modification,
+          imei_tracking: caps.imei_tracking, password_algorithm: caps.password_algorithm,
+          session_token_storage: caps.session_token_storage,
+        }));
+      } catch (error) {
+        secStatus(`Capabilities unavailable: ${error.message}`);
+      }
+      if (!sessionToken()) {
+        secStatus(`${$("#sec-status").textContent}\n\nSign in or bootstrap to load administrative data.`);
+        $("#sec-roles").textContent = "Sign in to load roles.";
+        $("#sec-settings").textContent = "Sign in to load settings.";
+        $("#sec-secrets").textContent = "Sign in to load secret status.";
+        $("#sec-health").textContent = "Sign in to run readiness checks.";
+        $("#sec-audit").textContent = "Sign in to load audit events.";
+        $("#sec-users").innerHTML = '<tr><td colspan="5">Sign in to load users.</td></tr>';
+        $("#sec-backups").innerHTML = '<tr><td colspan="4">Sign in to load backups.</td></tr>';
+        return;
+      }
+      try {
+        applyAdminPermissions(await api("/api/auth/permissions"));
+      } catch (error) {
+        secStatus(`${$("#sec-status").textContent}\n\nSession unavailable: ${error.message}`);
+        return;
+      }
+      try {
+        const [roles, settings, secrets, health] = await Promise.all([
+          api("/api/admin/roles"), api("/api/admin/settings"),
+          api("/api/admin/secrets"), api("/api/admin/health"),
+        ]);
+        $("#sec-roles").textContent = pretty(roles);
+        $("#sec-settings").textContent = pretty(settings);
+        $("#sec-secrets").textContent = pretty(secrets);
+        $("#sec-health").textContent = pretty(health);
+        const names = roles.map((item) => item.role);
+        for (const selector of ["#sec-new-role", "#sec-new-user-role"]) {
+          const el = $(selector);
+          const current = el.value;
+          el.replaceChildren(...names.map((name) => new Option(name, name)));
+          if (names.includes(current)) el.value = current;
+        }
+        await refreshUsers();
+        await refreshBackups();
+      } catch (error) {
+        secStatus(`${$("#sec-status").textContent}\n\nAdministrative data unavailable: ${error.message}`);
+      }
+    }
+
+    function adminLoadError(error) {
+      secStatus(`Unable to load administration: ${error.message}`);
+      showError(error);
+    }
+
+    document.querySelector('[data-tab="admin"]').addEventListener("click", () => refreshAdmin().catch(adminLoadError));
+    $("#sec-load").addEventListener("click", () => refreshAdmin().catch(adminLoadError));
+
+    $("#sec-boot").addEventListener("click", async () => {
+      try {
+        const result = await api("/api/auth/bootstrap", {
+          method: "POST",
+          body: JSON.stringify({
+            username: $("#sec-boot-user").value.trim(),
+            password: $("#sec-boot-pass").value,
+            display_name: "Local Administrator",
+          }),
+        });
+        setSessionToken(result.token);
+        $("#sec-boot-pass").value = "";
+        $("#sec-boot-user").value = "";
+        await refreshAdmin();
+        secStatus("Local administrator created and signed in. Store the password securely.");
+      } catch (error) { showError(error); }
+    });
+
+    $("#sec-login").addEventListener("click", async () => {
+      try {
+        const result = await api("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            username: $("#sec-login-user").value.trim(),
+            password: $("#sec-login-pass").value,
+          }),
+        });
+        setSessionToken(result.token);
+        $("#sec-login-pass").value = "";
+        await refreshAdmin();
+      } catch (error) { showError(error); }
+    });
+
+    $("#sec-logout").addEventListener("click", async () => {
+      try { await api("/api/auth/logout", { method: "POST", body: "{}" }); } catch (error) { /* local cleanup still applies */ }
+      setSessionToken(null);
+      state.security.selectedBackup = null;
+      await refreshAdmin().catch(() => {});
+    });
+
+    $("#sec-pw-change").addEventListener("click", async () => {
+      try {
+        const result = await api("/api/auth/password", {
+          method: "POST",
+          body: JSON.stringify({
+            current_password: $("#sec-pw-current").value,
+            new_password: $("#sec-pw-new").value,
+          }),
+        });
+        $("#sec-pw-current").value = "";
+        $("#sec-pw-new").value = "";
+        setSessionToken(null);
+        secStatus(`Password changed. ${result.sessions_invalidated} session(s) invalidated; sign in again.`);
+        await refreshAuth();
+      } catch (error) { showError(error); }
+    });
+
+    $("#sec-user-create").addEventListener("click", async () => {
+      try {
+        await api("/api/admin/users", {
+          method: "POST",
+          body: JSON.stringify({
+            username: $("#sec-new-user").value.trim(),
+            password: $("#sec-new-pass").value,
+            role: $("#sec-new-role").value,
+          }),
+        });
+        $("#sec-new-user").value = "";
+        $("#sec-new-pass").value = "";
+        await refreshUsers();
+      } catch (error) { showError(error); }
+    });
+
+    $("#sec-user-role").addEventListener("click", async () => {
+      const id = Number($("#sec-target-user").value);
+      if (!id) return showError(new Error("Enter a user ID."));
+      try {
+        await api(`/api/admin/users/${id}/role`, {
+          method: "POST",
+          body: JSON.stringify({ new_role: $("#sec-new-user-role").value }),
+        });
+        await refreshUsers();
+      } catch (error) { showError(error); }
+    });
+
+    async function setUserActive(active) {
+      const id = Number($("#sec-target-user").value);
+      if (!id) return showError(new Error("Enter a user ID."));
+      try {
+        await api(`/api/admin/users/${id}/status`, {
+          method: "POST",
+          body: JSON.stringify({ is_active: active }),
+        });
+        await refreshUsers();
+      } catch (error) { showError(error); }
+    }
+    $("#sec-user-disable").addEventListener("click", () => setUserActive(false));
+    $("#sec-user-enable").addEventListener("click", () => setUserActive(true));
+
+    $("#sec-user-reset").addEventListener("click", async () => {
+      const id = Number($("#sec-reset-user").value);
+      if (!id) return showError(new Error("Enter a user ID."));
+      try {
+        const result = await api(`/api/admin/users/${id}/reset-password`, {
+          method: "POST",
+          body: JSON.stringify({ new_password: $("#sec-reset-pass").value }),
+        });
+        $("#sec-reset-pass").value = "";
+        secStatus(`Password reset for user #${id}; ${result.sessions_invalidated} session(s) invalidated.`);
+      } catch (error) { showError(error); }
+    });
+
+    $("#sec-perm-set").addEventListener("click", async () => {
+      try {
+        await api(`/api/admin/roles/${encodeURIComponent($("#sec-perm-role").value.trim())}/permission`, {
+          method: "POST",
+          body: JSON.stringify({
+            permission: $("#sec-perm-name").value.trim(),
+            enabled: $("#sec-perm-enabled").checked,
+          }),
+        });
+        $("#sec-roles").textContent = pretty(await api("/api/admin/roles"));
+      } catch (error) { showError(error); }
+    });
+
+    $("#sec-setting-set").addEventListener("click", async () => {
+      const key = $("#sec-setting-key").value.trim();
+      const raw = $("#sec-setting-value").value;
+      let value = raw;
+      if (raw.toLowerCase() === "true") value = true;
+      else if (raw.toLowerCase() === "false") value = false;
+      else if (raw !== "" && Number.isFinite(Number(raw))) value = Number(raw);
+      try {
+        await api("/api/admin/settings", {
+          method: "POST",
+          body: JSON.stringify({ key, value }),
+        });
+        $("#sec-setting-value").value = "";
+        $("#sec-settings").textContent = pretty(await api("/api/admin/settings"));
+      } catch (error) { showError(error); }
+    });
+
+    $("#sec-support").addEventListener("click", async () => {
+      try {
+        const result = await api("/api/admin/support-bundle", { method: "POST", body: "{}" });
+        secStatus(`${$("#sec-status").textContent}\n\nSupport bundle: ${result.path}`);
+      } catch (error) { showError(error); }
+    });
+
+    $("#sec-backup-create").addEventListener("click", async () => {
+      try {
+        secBackupStatus("Creating backup…");
+        const result = await api("/api/admin/backups", {
+          method: "POST",
+          body: JSON.stringify({ label: $("#sec-backup-label").value }),
+        });
+        $("#sec-backup-label").value = "";
+        secBackupStatus(`Backup #${result.id} created.`);
+        await refreshBackups();
+      } catch (error) { secBackupStatus(`Backup failed: ${error.message}`); showError(error); }
+    });
+
+    $("#sec-backups").addEventListener("click", (event) => {
+      const tr = event.target.closest("tbody tr");
+      if (!tr || !tr.dataset.id) return;
+      $("#sec-backups").querySelectorAll("tbody tr").forEach((row) => row.classList.remove("selected"));
+      tr.classList.add("selected");
+      state.security.selectedBackup = Number(tr.dataset.id);
+      secBackupStatus(`Selected backup #${state.security.selectedBackup}.`);
+    });
+
+    $("#sec-backup-validate").addEventListener("click", async () => {
+      if (!state.security.selectedBackup) return secBackupStatus("Select a backup first.");
+      try {
+        const result = await api(`/api/admin/backups/${state.security.selectedBackup}/validate`, {
+          method: "POST", body: "{}",
+        });
+        secBackupStatus(`Validation: ${result.status}; ${result.checked_files}/${result.expected_files} files checked.${result.issues?.length ? `\nIssues: ${result.issues.join("; ")}` : ""}`);
+      } catch (error) { secBackupStatus(`Validation failed: ${error.message}`); showError(error); }
+    });
+
+    $("#sec-backup-restore").addEventListener("click", async () => {
+      if (!state.security.selectedBackup) return secBackupStatus("Select a backup first.");
+      if (!$("#sec-backup-confirm").checked) {
+        return secBackupStatus("Restore blocked: explicit confirmation is required.");
+      }
+      try {
+        secBackupStatus("Restoring…");
+        const result = await api(`/api/admin/backups/${state.security.selectedBackup}/restore`, {
+          method: "POST", body: JSON.stringify({ confirm: true }),
+        });
+        secBackupStatus(`Restore ${result.status}: ${pretty(result)}`);
+        $("#sec-backup-confirm").checked = false;
+        await refreshAdmin();
+      } catch (error) { secBackupStatus(`Restore failed: ${error.message}`); showError(error); }
+    });
+
+    $("#sec-audit-load").addEventListener("click", async () => {
+      try { $("#sec-audit").textContent = pretty(await api("/api/admin/audit")); }
+      catch (error) { $("#sec-audit").textContent = `Unavailable: ${error.message}`; showError(error); }
+    });
+
+    $("#sec-audit-verify").addEventListener("click", async () => {
+      try { $("#sec-audit").textContent = pretty(await api("/api/admin/audit/verify")); }
+      catch (error) { $("#sec-audit").textContent = `Unavailable: ${error.message}`; showError(error); }
+    });
+
+    refreshAuth().catch(() => {});
+    refreshAll().catch(showError);
+    refreshDiagnostics().catch(showError);
+    refreshRepair().catch(showError);
+    refreshQuality().catch(showError);
+  </script>
+</body>
+</html>
