@@ -15,6 +15,8 @@ project combines:
   reporting and operational analytics built from stored Phase 8/9 records.
 - **Phase 11** — local authentication, role-based access control, audited user
   administration, secure settings and explicit backup/restore.
+- **Phase 12** — integrated dark service-lab dashboard backed by live,
+  read-only aggregation of existing firmware, diagnostic, QA and security data.
 
 Phase 6–8 analysis is read-only. Phase 9 modifying actions are disabled by
 default and require `PENROSE_REPAIR_ALLOW_MODIFYING=1` for the local process.
@@ -61,10 +63,11 @@ Local browser workspace + JSON API (loopback only):
 python -m app.api.server --host 127.0.0.1 --port 8765
 ```
 
-Then open `http://127.0.0.1:8765/` (or `/ui`) in a browser. The workspace
-includes Firmware, Hardware Diagnostics, Technician Workspace, QA & Compliance
-and Administration tabs. Non-browser clients receive the JSON API index at `/`,
-including the `/api/diagnostics/*`, `/api/repair/*`, `/api/quality/*`,
+Then open `http://127.0.0.1:8765/` (or `/ui`) in a browser. The workspace opens
+on the integrated **Dashboard** tab and also includes Firmware, Hardware
+Diagnostics, Technician Workspace, QA & Compliance and Administration tabs.
+Non-browser clients receive the JSON API index at `/`, including the
+`/api/dashboard*`, `/api/diagnostics/*`, `/api/repair/*`, `/api/quality/*`,
 `/api/auth/*` and `/api/admin/*` routes.
 
 Controlled repair workflows stay blocked unless explicitly enabled for the
@@ -135,6 +138,7 @@ before binding if a blocking check such as an unwritable data directory fails.
 - [Phase 9 controlled repair workflows](docs/PHASE9_IMPLEMENTATION.md)
 - [Phase 10 QA, case intelligence and compliance](docs/PHASE10_IMPLEMENTATION.md)
 - [Phase 11 security, administration and backup](docs/PHASE11_IMPLEMENTATION.md)
+- [Phase 12 integrated service lab dashboard](docs/PHASE12_DASHBOARD.md)
 - [Third-party components and SBOM](docs/SBOM.md)
 
 ## Data location
@@ -169,5 +173,9 @@ Set `PENROSE_DATA_DIR` to use another directory.
 - Backups are local-only packages with manifests and checksums. Restore requires
   a permission, explicit confirmation, validation and a pre-restore safety
   backup; it never modifies a device.
+- The dashboard never invents device state, activity, telemetry or health.
+  Empty and unavailable sources are shown explicitly. Its health score is a
+  weighted local readiness indicator with a published formula, not a device
+  safety certification.
 - No automatic retry, flashing, partition write or silent restore overwrite is
   performed.

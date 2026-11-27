@@ -21,6 +21,7 @@ from app import __version__
 from app.core.audit import AuditService
 from app.core.logging import get_logger
 from app.models.firmware import SourceClassification
+from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.firmware.schemas import DeviceContext
 from app.services.firmware.workspace import FirmwareWorkspaceService
@@ -63,6 +64,10 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
     @property
     def security(self):
         return self.server.security
+
+    @property
+    def dashboard(self):
+        return self.server.dashboard
 
     def log_message(self, fmt, *args):
         _log.info("http %s - %s", self.address_string(), fmt % args)
@@ -139,6 +144,62 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             return "repair.workflow"
         return None
 
+    @staticmethod
+    def _dashboard_days(query, key="days", default=30):
+        value = FirmwareAPIHandler._query_value(query, key)
+        if not value:
+            return default
+        days = FirmwareAPIHandler._as_int(value, key)
+        if days not in (7, 30, 90, 0):
+            raise ValueError(f"{key} must be one of 7, 30, 90 or 0")
+        return days
+
+    def _dashboard_response(self, path, query):
+        """Validate and dispatch read-only dashboard aggregation requests."""
+        self._identity(query=query, permission="analytics.view")
+        dashboard = self.dashboard
+        if path == "/api/dashboard":
+            page = self._as_int(self._query_value(query, "page") or "1", "page")
+            page_size = self._as_int(self._query_value(query, "page_size") or "5", "page_size")
+            return dashboard.snapshot(
+                analytics_days=self._dashboard_days(query, "days"),
+                performance_days=self._dashboard_days(query, "performance_days"),
+                diagnostic_days=self._dashboard_days(query, "diagnostic_days"),
+                activity_limit=self._as_int(self._query_value(query, "limit") or "8", "limit"),
+                table_page=page,
+                table_size=page_size,
+                table_sort=self._query_value(query, "sort_by") or "imported_at",
+                table_order=(self._query_value(query, "order") or "desc").lower() != "asc",
+            )
+        if path == "/api/dashboard/kpis":
+            return dashboard.kpis()
+        if path == "/api/dashboard/device":
+            return dashboard.device_status()
+        if path == "/api/dashboard/firmware-analytics":
+            return dashboard.firmware_analytics(self._dashboard_days(query))
+        if path == "/api/dashboard/activity":
+            limit = self._as_int(self._query_value(query, "limit") or "8", "limit")
+            return dashboard.activity(limit)
+        if path == "/api/dashboard/health":
+            return dashboard.health()
+        if path == "/api/dashboard/firmware":
+            page = self._as_int(self._query_value(query, "page") or "1", "page")
+            page_size = self._as_int(self._query_value(query, "page_size") or "5", "page_size")
+            return dashboard.firmware_table(
+                search=self._query_value(query, "search") or "",
+                manufacturer=self._query_value(query, "manufacturer") or "",
+                android_version=self._query_value(query, "android_version") or "",
+                page=page,
+                page_size=page_size,
+                sort_by=self._query_value(query, "sort_by") or "imported_at",
+                descending=(self._query_value(query, "order") or "desc").lower() != "asc",
+            )
+        if path == "/api/dashboard/performance":
+            return dashboard.performance(self._dashboard_days(query))
+        if path == "/api/dashboard/diagnostic-summary":
+            return dashboard.diagnostic_summary(self._dashboard_days(query))
+        raise APIError(404, f"unknown dashboard endpoint: {path}")
+
     def _get(self, path, query):
         workspace = self.workspace
         if path == "/":
@@ -148,6 +209,10 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 "endpoints": [
                     "GET /", "GET /ui", "GET /health", "GET /api/overview", "GET /api/firmware",
                     "GET /api/firmware/{id}", "GET /api/audit",
+                    "GET /api/dashboard", "GET /api/dashboard/kpis", "GET /api/dashboard/device",
+                    "GET /api/dashboard/firmware-analytics", "GET /api/dashboard/activity",
+                    "GET /api/dashboard/health", "GET /api/dashboard/firmware",
+                    "GET /api/dashboard/performance", "GET /api/dashboard/diagnostic-summary",
                     "POST /api/import", "POST /api/compare",
                     "GET /api/diagnostics/devices", "GET /api/diagnostics/modules",
                     "GET /api/diagnostics/settings", "GET /api/diagnostics/sessions",
@@ -208,6 +273,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             }
         if path == "/health":
             return 200, {"status": "ok", "service": "penrose-mobile-service-lab", "version": __version__}
+        if path.startswith("/api/dashboard"):
+            return 200, self._dashboard_response(path, query)
         if path == "/api/overview":
             return 200, workspace.overview()
         if path == "/api/firmware":
@@ -932,17 +999,23 @@ class FirmwareAPIServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, workspace, diagnostics, repair, quality, security):
+    def __init__(self, address, workspace, diagnostics, repair, quality, security,
+                 dashboard=None):
         self.workspace = workspace
         self.diagnostics = diagnostics
         self.repair = repair
         self.quality = quality
         self.security = security
+        self.dashboard = dashboard or DashboardService(
+            db_path=getattr(workspace, "db_path", None),
+            diagnostics=diagnostics,
+            security=security,
+        )
         super().__init__(address, FirmwareAPIHandler)
 
 
 def build_server(host="127.0.0.1", port=8765, db_path=None, diagnostics=None,
-                 repair=None, quality=None, security=None):
+                 repair=None, quality=None, security=None, dashboard=None):
     workspace = FirmwareWorkspaceService(db_path)
     diagnostics = diagnostics or DiagnosticsWorkspaceService(db_path)
     repair = repair or RepairWorkspaceService(
@@ -952,8 +1025,11 @@ def build_server(host="127.0.0.1", port=8765, db_path=None, diagnostics=None,
         db_path, diagnostics=diagnostics, repair=repair
     )
     security = security or SecurityWorkspaceService(db_path)
+    dashboard = dashboard or DashboardService(
+        db_path=db_path, diagnostics=diagnostics, security=security
+    )
     return FirmwareAPIServer(
-        (host, port), workspace, diagnostics, repair, quality, security
+        (host, port), workspace, diagnostics, repair, quality, security, dashboard
     )
 
 
