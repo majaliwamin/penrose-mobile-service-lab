@@ -1091,7 +1091,9 @@
     }
 
     function fillTable(table, rows) {
-      const body = table.querySelector("tbody");
+      if (!table) return;
+      const body = table.tagName === "TBODY" ? table : table.querySelector("tbody");
+      if (!body) return;
       body.replaceChildren();
       rows.forEach((values) => {
         const tr = document.createElement("tr");
@@ -2189,7 +2191,7 @@
       $("#sec-identity").textContent = identity && identity.actor
         ? `Signed in as ${identity.actor} (${identity.role}); auth: ${identity.auth_mode}.`
         : "Session: not authenticated";
-      $("#tab-admin").querySelectorAll("[data-permission]").forEach((button) => {
+      $("#admin").querySelectorAll("[data-permission]").forEach((button) => {
         const permission = button.dataset.permission;
         const allowed = perms.has(permission);
         button.disabled = !allowed;

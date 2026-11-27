@@ -428,3 +428,14 @@ def test_dashboard_ui_is_integrated_and_contains_no_screenshot_values():
     assert re.search(r">\s*(?:248|220)\s*<", html) is None
     for value in ("88.7%", "32.3%", "14:32", "SM-A14 (A145F)"):
         assert value not in html, f"screenshot value {value!r} leaked into the UI"
+
+
+def test_browser_dom_selectors_and_table_helper_are_valid():
+    html = (ROOT / "app/api/static/index.html").read_text(encoding="utf-8")
+
+    defined_ids = set(re.findall(r'\bid="([^"]+)"', html))
+    referenced_ids = set(re.findall(r'\$\("#([A-Za-z0-9_-]+)"\)', html))
+    assert not (referenced_ids - defined_ids), (
+        f"browser references missing DOM ids: {sorted(referenced_ids - defined_ids)}"
+    )
+    assert 'const body = table.tagName === "TBODY" ? table : table.querySelector("tbody");' in html
