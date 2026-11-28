@@ -12,7 +12,7 @@ application version/Alembic head (`0.11.0-rc1`, `007_hardening`).
 | USB Fastboot | `fastboot devices` is parsed into separate fastboot endpoints. No partition writes or flashing are exposed. |
 | Wi-Fi ADB | Explicit `adb connect`, `adb disconnect`, `adb tcpip` and Android 11+ `adb pair`. Actions are technician-initiated only. |
 | mDNS ADB | `adb mdns services` runs only when Scan mDNS is selected. Advertised pairing/connect services are shown as unconfirmed endpoints. |
-| Bluetooth | Reported `unsupported`. Stock ADB/Fastboot do not provide a Bluetooth diagnostic transport; none is simulated. |
+| Bluetooth | Status comes from the backend capability assessment. It is currently `unsupported` because stock ADB/Fastboot provide no Bluetooth diagnostic transport; none is simulated. |
 
 Cable brands and models are never claimed. “Multiple cables” means multiple
 simultaneous, independently enumerated USB endpoints, not a cable whitelist.
@@ -29,7 +29,8 @@ simultaneous, independently enumerated USB endpoints, not a cable whitelist.
 
 ## API
 
-Reads: `GET /api/connectivity`, `/transports`, `/devices`, `/settings`, `/audit`.
+Reads: `GET /api/connectivity`, `/transports`, `/devices`, `/settings`,
+`/toolchain`, `/audit`.
 
 Actions: `POST /api/connectivity/refresh`, `/mdns`, `/connect`, `/disconnect`,
 `/tcpip`, `/pair`, `/settings`.
@@ -38,9 +39,31 @@ All endpoints bind to loopback by default and accept session tokens through
 `X-Session-Token` or `Authorization: Bearer`. Request-body `role` values are
 ignored after local user bootstrap.
 
+## Toolchain diagnostics
+
+The **Toolchain diagnostics** panel in the Connectivity tab reports, for both
+`adb` and `fastboot`, the configured override, resolved path, resolution source
+and the first bounded version line (`adb version` / `fastboot --version`). It
+never runs a device command and never uses a shell. The same data is available
+from `GET /api/connectivity/toolchain`
+and in the `/api/connectivity` snapshot under `toolchain`.
+
+Resolution precedence is:
+
+1. Connectivity settings `adb_path` / `fastboot_path`, or
+   `PENROSE_CONNECT_ADB_PATH` / `PENROSE_CONNECT_FASTBOOT_PATH`.
+2. Legacy `ADB_PATH` / `FASTBOOT_PATH`.
+3. An explicit file path passed as the executable name (tests/bundled layouts).
+4. `PATH` (including `.exe` on Windows).
+
+A configured path is authoritative. If the file is missing, the tool is reported
+`unavailable` with `configured path is not a file`; it does not silently fall
+back to `PATH`. Tool paths set in the UI are process-local and audited with
+`connectivity.settings` events; they also apply to the diagnostics gateway while
+the process runs.
+
 ## Windows and network notes
 
-- Tool paths resolve from `ADB_PATH`/`FASTBOOT_PATH`, explicit file paths, then `PATH` (including `.exe`).
 - Same-network reachability is required for Wi-Fi ADB. Guest Wi-Fi, client isolation, MiFi routing and local firewall rules can block it; failures are reported explicitly.
 - mDNS support depends on the installed ADB version; older versions return `unsupported`.
 - No Bluetooth adapter is required or queried.

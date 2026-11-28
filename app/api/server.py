@@ -347,7 +347,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "GET /api/dashboard/performance", "GET /api/dashboard/diagnostic-summary",
                     "GET /api/connectivity", "GET /api/connectivity/transports",
                     "GET /api/connectivity/devices", "GET /api/connectivity/settings",
-                    "GET /api/connectivity/audit",
+                    "GET /api/connectivity/toolchain", "GET /api/connectivity/audit",
                     "POST /api/connectivity/refresh", "POST /api/connectivity/mdns",
                     "POST /api/connectivity/connect", "POST /api/connectivity/disconnect",
                     "POST /api/connectivity/tcpip", "POST /api/connectivity/pair",
@@ -524,6 +524,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             if path == "/api/connectivity/settings":
                 connectivity.require_view(identity)
                 return 200, connectivity.config.to_dict()
+            if path == "/api/connectivity/toolchain":
+                return 200, {"tools": connectivity.toolchain(identity)}
             if path == "/api/connectivity/audit":
                 limit = self._query_value(query, "limit")
                 return 200, {
@@ -1495,6 +1497,10 @@ class FirmwareAPIServer(ThreadingHTTPServer):
             audit=security.audit,
             rbac=security.rbac,
         )
+        gateway = getattr(self.diagnostics, "gateway", None)
+        register_paths = getattr(self.connectivity, "register_tool_path_target", None)
+        if gateway is not None and callable(register_paths):
+            register_paths(gateway)
         self.dashboard = dashboard or DashboardService(
             db_path=getattr(workspace, "db_path", None),
             diagnostics=diagnostics,

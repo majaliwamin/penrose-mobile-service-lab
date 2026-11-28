@@ -14,17 +14,19 @@ from pathlib import Path
 import pytest
 
 from app.api.server import build_server
-from app.engines.android_diagnostics.commands import CommandResult
+from app.engines.android_diagnostics.commands import CommandResult, CommandRunner
 from app.services.connectivity.bluetooth import assess_bluetooth
-from app.services.connectivity.config import ConnectivityConfig
+from app.services.connectivity.config import ConnectivityConfig, validate_setting
 from app.services.connectivity.service import (
     ConnectivityBlocked,
     ConnectivityWorkspaceService,
 )
+from app.services.connectivity.toolchain import assess_toolchain
 from app.services.connectivity.usb import USBTransport, parse_adb_devices_l
 from app.services.connectivity.validation import (
     ConnectivityValidationError,
     validate_endpoint,
+    validate_executable_path,
     validate_pairing_code,
     validate_port,
 )
@@ -69,6 +71,9 @@ class FakeRunner:
     def locate(self, executable):
         return True
 
+    def resolve(self, executable):
+        return f"mock:{executable}", "mock", ""
+
     def run(self, executable, args, timeout=None, input_text=None):
         key = (str(executable), tuple(str(arg) for arg in args))
         self.calls.append(key)
@@ -103,6 +108,12 @@ def make_runner():
             0, f"Successfully paired to {ENDPOINT} using code {PAIR_CODE}", ""
         ),
         ("adb", ("mdns", "services")): CommandResult(0, MDNS_SERVICES, ""),
+        ("adb", ("version",)): CommandResult(
+            0, "Android Debug Bridge version 1.0.41\nVersion 37.0.3", ""
+        ),
+        ("fastboot", ("--version",)): CommandResult(
+            0, "fastboot version 37.0.3", ""
+        ),
     })
 
 
@@ -133,6 +144,47 @@ def test_endpoint_port_and_pairing_validation():
         validate_port("22")
     with pytest.raises(ConnectivityValidationError):
         validate_pairing_code("abc123")
+
+
+def test_command_runner_resolution_prefers_configured_paths(tmp_path, monkeypatch):
+    adb = tmp_path / "adb-tool"
+    adb.write_text("")
+    monkeypatch.setenv("ADB_PATH", str(tmp_path / "missing-adb"))
+    runner = CommandRunner(executable_paths={
+        "adb": str(adb),
+        "fastboot": str(tmp_path / "missing-fastboot"),
+    })
+    assert runner.resolve("adb") == (str(adb), "configured", "")
+    assert runner.resolve("fastboot")[0] is None
+    assert runner.resolve("fastboot")[1] == "configured"
+    runner.set_executable_paths({})
+    assert runner.resolve("adb") == (None, "environment", "ADB_PATH is not a file")
+
+
+def test_connectivity_config_validates_tool_path_overrides(tmp_path):
+    adb = tmp_path / "adb"
+    adb.write_text("")
+    config = ConnectivityConfig.load(environ={
+        "PENROSE_CONNECT_ADB_PATH": str(adb),
+    })
+    assert config.adb_path == str(adb)
+    assert config.tool_paths() == {"adb": str(adb), "fastboot": ""}
+    assert validate_setting("fastboot_path", str(adb)) == str(adb)
+    with pytest.raises(ConnectivityValidationError):
+        validate_setting("adb_path", "tool\x00path")
+    with pytest.raises(ConnectivityValidationError):
+        validate_executable_path("x" * 1025)
+
+
+def test_toolchain_reports_missing_configured_file(tmp_path, monkeypatch):
+    monkeypatch.delenv("ADB_PATH", raising=False)
+    runner = CommandRunner(executable_paths={"adb": str(tmp_path / "missing-adb")})
+    tools = assess_toolchain(runner)
+    adb = next(item for item in tools if item["name"] == "adb")
+    assert adb["status"] == "unavailable"
+    assert adb["source"] == "configured"
+    assert "not a file" in adb["detail"]
+    assert adb["version_status"] == "not_run"
 
 
 def test_connectivity_command_allowlist_is_narrow():
@@ -268,6 +320,38 @@ def test_rate_limit_appends_blocked_event(db_path):
     )
 
 
+def test_toolchain_diagnostics_are_read_only_and_audited(db_path):
+    service, runner = make_service(db_path)
+    tools = service.toolchain(ADMIN)
+    assert [item["name"] for item in tools] == ["adb", "fastboot"]
+    assert all(item["status"] == "available" for item in tools)
+    assert tools[0]["source"] == "mock"
+    assert "1.0.41" in tools[0]["version"]
+    assert ("adb", ("version",)) in runner.calls
+    assert ("fastboot", ("--version",)) in runner.calls
+
+
+def test_tool_path_settings_publish_to_registered_runners(db_path, tmp_path):
+    class Target:
+        def __init__(self):
+            self.paths = None
+
+        def set_executable_paths(self, paths):
+            self.paths = dict(paths)
+
+    target = Target()
+    service, _ = make_service(db_path)
+    service.register_tool_path_target(target)
+    adb = tmp_path / "adb"
+    adb.write_text("")
+
+    updated = service.settings(ADMIN, values={"adb_path": str(adb)})
+    assert updated["adb_path"] == str(adb)
+    assert target.paths["adb"] == str(adb)
+    assert "adb_path" in json.dumps(service.audit_events(ADMIN))
+    assert service.audit.verify_chain()["status"] == "verified"
+
+
 # ------------------------------------------------------------------------- API
 def request(base, path, payload=None, query=""):
     headers = {"Content-Type": "application/json"}
@@ -304,7 +388,13 @@ def test_api_reports_real_state_and_masks_secrets(api):
     assert [item["transport"] for item in snapshot["transports"]] == [
         "usb", "wifi_adb", "bluetooth",
     ]
+    assert [item["name"] for item in snapshot["toolchain"]] == ["adb", "fastboot"]
+    assert snapshot["settings"]["adb_path"] == ""
     assert all("target" not in item for item in snapshot["devices"])
+
+    status, tools = request(api, "/api/connectivity/toolchain")
+    assert status == 200
+    assert [item["name"] for item in tools["tools"]] == ["adb", "fastboot"]
 
     status, refreshed = request(api, "/api/connectivity/refresh", {}, query="?role=administrator&actor=tech-admin")
     assert status == 200
@@ -336,8 +426,11 @@ def test_connectivity_ui_is_integrated_and_has_no_screenshot_values():
         'data-tab="connectivity"', 'id="connectivity"', 'id="conn-transports"',
         'id="conn-devices"', 'id="conn-details"', 'id="conn-pairing-code"',
         'id="conn-audit"', 'id="dash-connectivity-panel"',
+        'id="conn-toolchain"', 'id="conn-setting-adb-path"',
+        'id="conn-setting-fastboot-path"',
         'data-dash-permission="diagnostics.run"', 'data-dash-permission="settings.write"',
-        "No cable whitelist", "Bluetooth is unsupported by stock tooling",
+        "No cable whitelist", "Bluetooth support: not available yet",
+        "Toolchain diagnostics", "configured path is not a file",
         "/api/connectivity", "X-Session-Token",
     ):
         assert marker in html

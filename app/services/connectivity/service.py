@@ -19,6 +19,7 @@ from app.services.security.rbac_service import RBACService
 from .bluetooth import assess_bluetooth
 from .config import ConnectivityConfig, validate_setting
 from .models import DeviceEndpoint
+from .toolchain import assess_toolchain as assess_toolchain_tools
 from .usb import USBTransport
 from .validation import (
     ConnectivityValidationError,
@@ -60,8 +61,39 @@ class ConnectivityWorkspaceService:
         self.endpoints: dict[tuple[str, str], DeviceEndpoint] = {}
         self.errors: list[str] = []
         self._attempts: dict[tuple[str, str, str], list[float]] = {}
+        self._tool_path_targets: list[object] = []
+        self._publish_tool_paths()
 
     # ------------------------------------------------------------------ helpers
+    @staticmethod
+    def _raw_runner(transport):
+        """Return the underlying runner behind a transport's safe wrapper."""
+        safe_runner = getattr(transport, "runner", None)
+        return getattr(safe_runner, "runner", safe_runner)
+
+    def _publish_tool_paths(self):
+        """Apply explicit tool overrides to connectivity and registered runners."""
+        paths = self.config.tool_paths()
+        targets = [
+            self._raw_runner(self.usb),
+            self._raw_runner(self.wifi),
+            *self._tool_path_targets,
+        ]
+        seen: list[object] = []
+        for target in targets:
+            if target is None or any(target is item for item in seen):
+                continue
+            setter = getattr(target, "set_executable_paths", None)
+            if callable(setter):
+                setter(paths)
+            seen.append(target)
+
+    def register_tool_path_target(self, target):
+        """Register another CommandRunner so settings apply application-wide."""
+        if target is not None and not any(target is item for item in self._tool_path_targets):
+            self._tool_path_targets.append(target)
+        self._publish_tool_paths()
+
     @staticmethod
     def _identity(identity=None):
         identity = identity or {}
@@ -178,6 +210,17 @@ class ConnectivityWorkspaceService:
             assess_bluetooth(),
         ]
 
+    def assess_toolchain(self):
+        """Read-only ADB/Fastboot path and version diagnostics."""
+        return assess_toolchain_tools(
+            self._raw_runner(self.usb),
+            timeout=max(1, min(5, self.config.connect_timeout_seconds)),
+        )
+
+    def toolchain(self, identity=None):
+        self._require(identity, "view")
+        return self.assess_toolchain()
+
     def devices(self, identity=None, *, include_target=False):
         resolved = self._identity(identity)
         if include_target:
@@ -199,6 +242,7 @@ class ConnectivityWorkspaceService:
             "generated_at": datetime.now(UTC).isoformat(),
             "devices": self.devices(identity, include_target=include_target),
             "transports": self.assessments(identity),
+            "toolchain": self.assess_toolchain(),
             "settings": self.config.to_dict(),
             "errors": [redact_value(error) for error in self.errors],
             "safety": {
@@ -379,6 +423,7 @@ class ConnectivityWorkspaceService:
         merged = self.config.to_dict()
         merged.update(validated)
         self.config = ConnectivityConfig.from_mapping(merged)
+        self._publish_tool_paths()
         self._record(
             "settings", identity, "updated",
             target_id="connectivity_config", changed_keys=sorted(validated),

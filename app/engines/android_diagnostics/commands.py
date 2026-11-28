@@ -25,21 +25,46 @@ class CommandRunner:
     and a list of arguments; the resolved path is assembled as a list.
     """
 
-    def __init__(self, timeout=12):
+    def __init__(self, timeout=12, executable_paths=None):
         self.timeout = timeout
+        self.executable_paths = dict(executable_paths or {})
 
-    def locate(self, executable):
+    def set_executable_paths(self, paths=None):
+        """Set explicit tool overrides without mutating process environment."""
+        self.executable_paths = dict(paths or {})
+
+    def resolve(self, executable):
+        """Return ``(path, source, reason)`` without executing anything.
+
+        Explicitly configured paths are authoritative: a missing file is
+        reported as unavailable instead of silently falling back to ``PATH``.
+        """
+        configured = str(self.executable_paths.get(executable) or "").strip()
+        if configured:
+            if os.path.isfile(configured):
+                return configured, "configured", ""
+            return None, "configured", "configured path is not a file"
+
         env_key = EXECUTABLE_ENV_VARS.get(executable)
         if env_key:
-            configured = os.environ.get(env_key)
-            if configured and os.path.isfile(configured):
-                return configured
+            env_value = str(os.environ.get(env_key) or "").strip()
+            if env_value:
+                if os.path.isfile(env_value):
+                    return env_value, "environment", ""
+                return None, "environment", f"{env_key} is not a file"
 
         # An explicit path is useful for tests and bundled SDK layouts.
         if os.path.isfile(executable):
-            return executable
+            return executable, "explicit", ""
 
-        return shutil.which(executable) or shutil.which(executable + ".exe")
+        found = shutil.which(executable) or shutil.which(executable + ".exe")
+        if found:
+            return found, "path", ""
+        return None, "unavailable", "executable was not found"
+
+    def locate(self, executable):
+        path, _, _ = self.resolve(executable)
+        return path
 
     def run(self, executable, args, timeout=None, input_text=None):
         path = self.locate(executable)

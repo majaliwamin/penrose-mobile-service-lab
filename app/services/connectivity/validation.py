@@ -18,6 +18,7 @@ from app.services.diagnostics.redaction import redact_value
 _HOSTNAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
 _FORBIDDEN = re.compile(r"[\s;|&`<>$\"'\\()]")
 _PAIR_CODE = re.compile(r"^\d{6}$")
+_MAX_EXECUTABLE_PATH = 1024
 
 TRANSPORTS = {
     "usb_adb", "usb_fastboot", "wifi_adb", "wifi_adb_paired",
@@ -81,6 +82,23 @@ def validate_pairing_code(value):
     return text
 
 
+def validate_executable_path(value):
+    """Validate a local ADB/Fastboot override without shell interpretation.
+
+    Spaces and platform path separators are allowed. Control characters and
+    oversized values are rejected; the path itself is reported by toolchain
+    diagnostics and is never passed to a shell.
+    """
+    text = "" if value is None else str(value).strip()
+    if len(text) > _MAX_EXECUTABLE_PATH:
+        raise ConnectivityValidationError(
+            f"executable path must be at most {_MAX_EXECUTABLE_PATH} characters"
+        )
+    if any(ord(char) < 32 or ord(char) == 127 for char in text):
+        raise ConnectivityValidationError("executable path contains a control character")
+    return text
+
+
 def normalize_transport(value):
     transport = str(value or "unknown").strip().lower()
     if transport not in TRANSPORTS:
@@ -130,6 +148,7 @@ __all__ = [
     "redact_mapping",
     "stable_device_id",
     "validate_endpoint",
+    "validate_executable_path",
     "validate_pairing_code",
     "validate_port",
     "validate_serial",

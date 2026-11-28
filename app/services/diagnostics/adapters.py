@@ -243,6 +243,12 @@ class DeviceGateway:
         self.fastboot = FastbootAdapter(self.safe_runner)
         self.engine = AndroidDiagnosticEngine(self.safe_runner.runner)
 
+    def set_executable_paths(self, paths=None):
+        """Apply explicit ADB/Fastboot paths from connectivity settings."""
+        setter = getattr(self.safe_runner.runner, "set_executable_paths", None)
+        if callable(setter):
+            setter(paths)
+
     def enumerate(self):
         adb_devices, adb_errors = self.engine.list_adb_devices()
         fastboot_devices, fastboot_errors = self.engine.list_fastboot_devices()

@@ -745,7 +745,7 @@
           <summary>Inline help: transports and limits</summary>
           <p>USB ADB and Fastboot are enumerated directly from the local tools. Multiple devices across ports and hubs remain separate endpoints; cable brand and model are not exposed and are never guessed.</p>
           <p>Wi-Fi ADB requires same-network reachability. Guest Wi-Fi, client isolation, MiFi routing and local firewall rules may block connections. mDNS is queried only when you select Scan mDNS. Android 11+ wireless debugging pairing requires the six-digit code shown on the device; it is sent on stdin and masked everywhere.</p>
-          <p>Stock ADB and Fastboot do not provide a Bluetooth diagnostic transport. Bluetooth is reported as unsupported rather than simulated.</p>
+          <p>Bluetooth status comes from the backend transport capability. It is shown as not available yet while unsupported; no Bluetooth transport is simulated.</p>
         </details>
       </div>
 
@@ -778,13 +778,21 @@
           <p class="muted">Pairing codes are masked immediately after submission. Disconnect without an endpoint disconnects all ADB network connections.</p>
         </div>
         <div class="panel">
+          <h3>Toolchain diagnostics</h3>
+          <pre id="conn-toolchain">Loading toolchain…</pre>
+          <p class="muted">Resolved paths and the first <code>version</code> line are read-only. Configured paths take precedence over <code>ADB_PATH</code>/<code>FASTBOOT_PATH</code> and then <code>PATH</code>; a configured missing file is reported as unavailable with <code>configured path is not a file</code> rather than silently falling back.</p>
+        </div>
+        <div class="panel">
           <h3>Connectivity settings</h3>
           <div class="filters">
             <input id="conn-setting-tcpip-port" type="number" min="1024" max="65535" aria-label="Default TCP/IP port">
             <input id="conn-setting-max-attempts" type="number" min="1" max="60" aria-label="Attempts per minute">
+            <input id="conn-setting-adb-path" placeholder="Optional adb.exe path" spellcheck="false" aria-label="ADB executable path">
+            <input id="conn-setting-fastboot-path" placeholder="Optional fastboot.exe path" spellcheck="false" aria-label="Fastboot executable path">
             <button id="conn-settings-save" data-dash-permission="settings.write" class="secondary">Save settings</button>
           </div>
           <pre id="conn-settings">Settings are loaded on refresh.</pre>
+          <p class="muted">Settings are process-local and audited. Leave path fields empty to use environment variables or <code>PATH</code>.</p>
         </div>
         <div class="panel">
           <h3>Connectivity audit</h3>
@@ -1589,20 +1597,43 @@ Physical hardware and optional instrument validation are not claimed unless real
       ]));
     }
 
+    function connRenderToolchain(tools) {
+      const lines = (tools || []).map((tool) => {
+        const version = tool.version || (tool.version_status === "not_run" ? "version not checked" : "version unavailable");
+        return `${tool.name}: ${tool.status} via ${tool.source}\n  path: ${tool.resolved_path || "—"}\n  version: ${version}\n  detail: ${tool.detail || "—"}`;
+      });
+      $("#conn-toolchain").textContent = lines.join("\n\n") || "No toolchain diagnostics available.";
+    }
+
+    function connBluetoothSummary(data) {
+      const bluetooth = (data.transports || []).find(
+        (item) => item.transport === "bluetooth"
+      );
+      if (!bluetooth) {
+        return "Bluetooth status: unknown.";
+      }
+      return bluetooth.supported
+        ? `Bluetooth transport: ${bluetooth.status}.`
+        : `Bluetooth support: not available yet (${bluetooth.status}).`;
+    }
+
     async function connRefresh() {
       const data = await api("/api/connectivity");
       state.connectivity.data = data;
       connRenderTransports(data.transports || []);
       connRenderDevices(data.devices || []);
+      connRenderToolchain(data.toolchain || []);
       $("#conn-setting-tcpip-port").value = data.settings?.tcpip_port ?? "";
       $("#conn-setting-max-attempts").value = data.settings?.max_attempts_per_minute ?? "";
+      $("#conn-setting-adb-path").value = data.settings?.adb_path ?? "";
+      $("#conn-setting-fastboot-path").value = data.settings?.fastboot_path ?? "";
       $("#conn-settings").textContent = pretty(data.settings || {});
       const audit = await api("/api/connectivity/audit?limit=50");
       connRenderAudit(audit.events || []);
       await dashApplyPermissions();
       const errors = (data.errors || []).filter(Boolean);
       const suffix = errors.length ? ` Discovery errors: ${errors.join(" | ")}` : "";
-      connStatus(`${(data.devices || []).length} endpoint(s) observed. Bluetooth is unsupported by stock tooling.${suffix}`, false);
+      connStatus(`${(data.devices || []).length} endpoint(s) observed. ${connBluetoothSummary(data)}${suffix}`, false);
       return data;
     }
 
@@ -3387,6 +3418,8 @@ Physical hardware and optional instrument validation are not claimed unless real
       values: {
         tcpip_port: $("#conn-setting-tcpip-port").value,
         max_attempts_per_minute: $("#conn-setting-max-attempts").value,
+        adb_path: $("#conn-setting-adb-path").value,
+        fastboot_path: $("#conn-setting-fastboot-path").value,
       },
     }, "Settings update").catch(showError));
 

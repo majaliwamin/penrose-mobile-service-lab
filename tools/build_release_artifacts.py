@@ -23,6 +23,7 @@ from app.services.pilot.common import build_identity, now_iso
 from app.services.pilot.manifest_signing import ManifestSigningService
 
 SOURCE_ARTIFACTS = (
+    ".github/workflows/ci.yml",
     "README.md",
     "pyproject.toml",
     "MANIFEST.in",
@@ -36,6 +37,7 @@ SOURCE_ARTIFACTS = (
     "app/core/database.py",
     "app/models/maintenance.py",
     "app/models/pilot.py",
+    "app/services/connectivity/toolchain.py",
     "app/services/diagnostics/instruments.py",
     "app/services/maintenance/service.py",
     "app/services/pilot/common.py",

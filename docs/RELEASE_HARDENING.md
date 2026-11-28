@@ -1,8 +1,9 @@
 # Release-candidate hardening: hardware, signing, packaging and maintenance
 
 This document closes the remaining release gaps in the existing Phase 1–14
-workspace. It is additive: no earlier workflow is replaced, and every change is
-local, auditable and uncommitted in this working tree.
+workspace. It is additive: no earlier workflow is replaced, and the application
+never commits, tags, pushes or signs anything automatically. Git publishing is a
+separate explicit operator action.
 
 ## Version and build identity
 
@@ -119,6 +120,14 @@ deleting them. `run` with `"dry_run": false` applies deletion. Failures are
 recorded with redacted error text. `GET /api/maintenance` reports scheduler
 state, jobs and history.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on pushes to `main` and on pull requests. It
+installs the `test` extra, then checks Ruff, `compileall`, Alembic
+`upgrade head → downgrade 005_phase11 → upgrade head`, the full pytest suite, a
+wheel build and the artifact checksum tool. CI reports signing status only; it
+never supplies a key, certificate or signing command and never pushes changes.
+
 ## Verification
 
 ```powershell
@@ -146,5 +155,5 @@ The browser UI JavaScript can be extracted and checked with `node --check`.
   signing is `unsigned_local_hash_chain` and code signing is `not_configured`.
 - No OS-level scheduler was implemented or tested. Maintenance runs only while
   the app process is running.
-- PySide6 may not be installed here; the desktop GUI may be unavailable, and the
-  exact launch attempt result must be reported separately.
+- PySide6 `6.12.0` was installed and `--check` reported it available. The GUI
+  launch was a bounded process-start check, not an interactive functional test.

@@ -5,7 +5,11 @@ from __future__ import annotations
 import os
 from dataclasses import asdict, dataclass
 
-from .validation import ConnectivityValidationError, validate_port
+from .validation import (
+    ConnectivityValidationError,
+    validate_executable_path,
+    validate_port,
+)
 
 CONNECTIVITY_DEFAULTS = {
     "tcpip_port": 5555,
@@ -13,6 +17,8 @@ CONNECTIVITY_DEFAULTS = {
     "connect_timeout_seconds": 12,
     "pair_timeout_seconds": 20,
     "max_attempts_per_minute": 8,
+    "adb_path": "",
+    "fastboot_path": "",
 }
 
 _BOUNDS = {
@@ -23,6 +29,8 @@ _BOUNDS = {
     "max_attempts_per_minute": (1, 60),
 }
 
+_PATH_KEYS = {"adb_path", "fastboot_path"}
+
 
 @dataclass
 class ConnectivityConfig:
@@ -31,6 +39,8 @@ class ConnectivityConfig:
     connect_timeout_seconds: int = 12
     pair_timeout_seconds: int = 20
     max_attempts_per_minute: int = 8
+    adb_path: str = ""
+    fastboot_path: str = ""
 
     @classmethod
     def from_mapping(cls, values=None):
@@ -38,6 +48,12 @@ class ConnectivityConfig:
         result = {}
         for key, default in CONNECTIVITY_DEFAULTS.items():
             raw = values.get(key, default)
+            if key in _PATH_KEYS:
+                try:
+                    result[key] = validate_executable_path(raw)
+                except ConnectivityValidationError:
+                    result[key] = default
+                continue
             try:
                 parsed = type(default)(raw)
             except (TypeError, ValueError):
@@ -59,6 +75,10 @@ class ConnectivityConfig:
     def to_dict(self):
         return asdict(self)
 
+    def tool_paths(self):
+        """Map command names to explicit local overrides."""
+        return {"adb": self.adb_path, "fastboot": self.fastboot_path}
+
     def validated_tcpip_port(self, value=None):
         return validate_port(
             self.tcpip_port if value is None else value,
@@ -67,7 +87,9 @@ class ConnectivityConfig:
 
 
 def validate_setting(key, value):
-    if key not in CONNECTIVITY_DEFAULTS:
+    if key in _PATH_KEYS:
+        return validate_executable_path(value)
+    if key not in _BOUNDS:
         raise ConnectivityValidationError(f"unknown setting: {key}")
     default = CONNECTIVITY_DEFAULTS[key]
     try:

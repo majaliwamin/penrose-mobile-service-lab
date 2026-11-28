@@ -41,6 +41,10 @@ ruff check .
 python -m compileall -q app alembic tests tools
 ```
 
+The same checks, plus Alembic upgrade/downgrade/upgrade and a wheel build, run
+automatically in GitHub Actions on pushes and pull requests
+(`.github/workflows/ci.yml`).
+
 Phase 6 diagnostics CLI:
 
 ```powershell
@@ -139,6 +143,20 @@ returns the signed-in role and effective permissions; the browser and desktop
 Administration tabs use it to disable unauthorized actions while the server
 remains authoritative. Startup runs a preflight and exits with a clear error
 before binding if a blocking check such as an unwritable data directory fails.
+
+Phase 13 connectivity manual check:
+
+```powershell
+.\scripts\launch_api.ps1
+```
+
+Open `http://127.0.0.1:8765/ui`, sign in, and select **Connectivity**. Use
+**Toolchain diagnostics** to confirm the resolved `adb` and `fastboot` paths and
+their `version` lines before connecting a device. Optional overrides can be set
+in **Connectivity settings** or with `PENROSE_CONNECT_ADB_PATH` and
+`PENROSE_CONNECT_FASTBOOT_PATH`; legacy `ADB_PATH` and `FASTBOOT_PATH` remain
+supported. A configured missing file is reported as unavailable instead of
+silently falling back to `PATH`. These settings are process-local and audited.
 
 Phase 14 pilot/release manual check:
 
