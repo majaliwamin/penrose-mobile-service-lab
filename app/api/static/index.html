@@ -737,6 +737,7 @@
         <h2>Transport state</h2>
         <div class="filters">
           <button id="conn-refresh" data-dash-permission="diagnostics.run" class="secondary">Refresh devices</button>
+          <button id="conn-usb-check" data-dash-permission="diagnostics.view" class="secondary">Check USB detection</button>
           <button id="conn-mdns" data-dash-permission="diagnostics.run" class="secondary">Scan mDNS services</button>
         </div>
         <div id="conn-transports" class="conn-badges"><span class="muted">Loading transports…</span></div>
@@ -776,6 +777,11 @@
             <button id="conn-pair" data-dash-permission="diagnostics.run" class="secondary">Pair</button>
           </div>
           <p class="muted">Pairing codes are masked immediately after submission. Disconnect without an endpoint disconnects all ADB network connections.</p>
+        </div>
+        <div class="panel">
+          <h3>USB detection check</h3>
+          <pre id="conn-usb">Select “Check USB detection” to probe ADB and Fastboot without changing the device.</pre>
+          <p class="muted">Serials are masked. This runs <code>adb devices -l</code> and <code>fastboot devices</code> only; it does not connect, pair, flash or modify a device.</p>
         </div>
         <div class="panel">
           <h3>Toolchain diagnostics</h3>
@@ -1617,6 +1623,40 @@ Physical hardware and optional instrument validation are not claimed unless real
         : `Bluetooth support: not available yet (${bluetooth.status}).`;
     }
 
+    function connRenderUsb(data) {
+      const lines = [`Checked: ${data.generated_at || "unknown"}`];
+      const adb = data.adb || {};
+      const fastboot = data.fastboot || {};
+      lines.push(`ADB: ${adb.summary || "unknown"} — ${adb.detail || "No detail."}`);
+      (adb.devices || []).forEach((item) => {
+        const props = Object.entries(item.properties || {})
+          .map(([key, value]) => `${key}:${value}`).join(" ");
+        lines.push(`  ${item.state || "unknown"} ${item.serial_masked || ""} ${props}`.trim());
+      });
+      (adb.evidence || []).forEach((line) => lines.push(`  evidence: ${line}`));
+      if (adb.error) lines.push(`  ADB error: ${adb.error}`);
+      lines.push(`Fastboot: ${fastboot.summary || "unknown"} — ${fastboot.detail || "No detail."}`);
+      (fastboot.devices || []).forEach((item) => {
+        lines.push(`  ${item.state || "unknown"} ${item.serial_masked || ""}`.trim());
+      });
+      (fastboot.evidence || []).forEach((line) => lines.push(`  evidence: ${line}`));
+      if (fastboot.error) lines.push(`  Fastboot error: ${fastboot.error}`);
+      lines.push("Guidance:");
+      (data.guidance || []).forEach((item) => lines.push(`  - ${item}`));
+      $("#conn-usb").textContent = lines.join("\n");
+    }
+
+    async function connCheckUsb() {
+      try {
+        const data = await api("/api/connectivity/usb");
+        connRenderUsb(data);
+        return data;
+      } catch (error) {
+        $("#conn-usb").textContent = `USB detection check failed: ${error.message}`;
+        throw error;
+      }
+    }
+
     async function connRefresh() {
       const data = await api("/api/connectivity");
       state.connectivity.data = data;
@@ -1634,6 +1674,7 @@ Physical hardware and optional instrument validation are not claimed unless real
       const errors = (data.errors || []).filter(Boolean);
       const suffix = errors.length ? ` Discovery errors: ${errors.join(" | ")}` : "";
       connStatus(`${(data.devices || []).length} endpoint(s) observed. ${connBluetoothSummary(data)}${suffix}`, false);
+      connCheckUsb().catch(() => {});
       return data;
     }
 
@@ -3394,6 +3435,7 @@ Physical hardware and optional instrument validation are not claimed unless real
     $("#dash-fw-prev").addEventListener("click", () => dashRefreshFirmware(Math.max(1, state.dashboard.page - 1)).catch(showError));
     $("#dash-fw-next").addEventListener("click", () => dashRefreshFirmware(state.dashboard.page + 1).catch(showError));
     $("#conn-refresh").addEventListener("click", () => connRefresh().catch(showError));
+    $("#conn-usb-check").addEventListener("click", () => connCheckUsb().catch(showError));
     $("#conn-mdns").addEventListener("click", () => connAction("/api/connectivity/mdns", {}, "mDNS scan").catch(showError));
     $("#conn-connect").addEventListener("click", () => connAction(
       "/api/connectivity/connect", { endpoint: $("#conn-endpoint").value }, "Connect"

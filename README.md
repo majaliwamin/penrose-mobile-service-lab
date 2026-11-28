@@ -157,6 +157,9 @@ in **Connectivity settings** or with `PENROSE_CONNECT_ADB_PATH` and
 `PENROSE_CONNECT_FASTBOOT_PATH`; legacy `ADB_PATH` and `FASTBOOT_PATH` remain
 supported. A configured missing file is reported as unavailable instead of
 silently falling back to `PATH`. These settings are process-local and audited.
+Use **Check USB detection** if no device appears: it reports the real ADB and
+Fastboot state with masked serials and next steps. No device is claimed unless
+the local tools enumerate it.
 
 Phase 14 pilot/release manual check:
 

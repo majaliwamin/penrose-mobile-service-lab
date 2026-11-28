@@ -178,8 +178,10 @@ class DashboardService:
                 "errors": enumeration.get("errors", []),
                 "capabilities": enumeration.get("capabilities", {}),
                 "instructions": (
-                    "Connect an owned Android device with ADB authorisation, then "
-                    "refresh. No device metrics are shown while disconnected."
+                    "No device is visible to ADB or Fastboot. Use a data-capable cable, "
+                    "File Transfer (MTP) mode, unlock the device and accept USB debugging; "
+                    "then run Check USB detection in the Connectivity tab. No device "
+                    "metrics are shown while disconnected."
                 ),
             }
 

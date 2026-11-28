@@ -38,6 +38,7 @@ SOURCE_ARTIFACTS = (
     "app/models/maintenance.py",
     "app/models/pilot.py",
     "app/services/connectivity/toolchain.py",
+    "app/services/connectivity/usb_diagnostics.py",
     "app/services/diagnostics/instruments.py",
     "app/services/maintenance/service.py",
     "app/services/pilot/common.py",

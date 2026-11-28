@@ -21,6 +21,7 @@ from .config import ConnectivityConfig, validate_setting
 from .models import DeviceEndpoint
 from .toolchain import assess_toolchain as assess_toolchain_tools
 from .usb import USBTransport
+from .usb_diagnostics import assess_usb as assess_usb_devices
 from .validation import (
     ConnectivityValidationError,
     mask_endpoint,
@@ -31,6 +32,7 @@ from .wifi import WiFiADBTransport
 
 ACTION_PERMISSIONS = {
     "view": "diagnostics.view",
+    "usb_diagnostics": "diagnostics.view",
     "discovery": "diagnostics.run",
     "mdns": "diagnostics.run",
     "connect": "diagnostics.run",
@@ -220,6 +222,14 @@ class ConnectivityWorkspaceService:
     def toolchain(self, identity=None):
         self._require(identity, "view")
         return self.assess_toolchain()
+
+    def usb_diagnostics(self, identity=None):
+        """Read-only ADB/Fastboot enumeration probe with masked evidence."""
+        self._require(identity, "usb_diagnostics")
+        return assess_usb_devices(
+            self._raw_runner(self.usb),
+            timeout=max(1, min(30, self.config.discovery_timeout_seconds)),
+        )
 
     def devices(self, identity=None, *, include_target=False):
         resolved = self._identity(identity)

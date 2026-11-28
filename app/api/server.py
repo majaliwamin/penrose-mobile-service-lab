@@ -347,7 +347,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "GET /api/dashboard/performance", "GET /api/dashboard/diagnostic-summary",
                     "GET /api/connectivity", "GET /api/connectivity/transports",
                     "GET /api/connectivity/devices", "GET /api/connectivity/settings",
-                    "GET /api/connectivity/toolchain", "GET /api/connectivity/audit",
+                    "GET /api/connectivity/usb", "GET /api/connectivity/toolchain",
+                    "GET /api/connectivity/audit",
                     "POST /api/connectivity/refresh", "POST /api/connectivity/mdns",
                     "POST /api/connectivity/connect", "POST /api/connectivity/disconnect",
                     "POST /api/connectivity/tcpip", "POST /api/connectivity/pair",
@@ -524,6 +525,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             if path == "/api/connectivity/settings":
                 connectivity.require_view(identity)
                 return 200, connectivity.config.to_dict()
+            if path == "/api/connectivity/usb":
+                return 200, connectivity.usb_diagnostics(identity)
             if path == "/api/connectivity/toolchain":
                 return 200, {"tools": connectivity.toolchain(identity)}
             if path == "/api/connectivity/audit":

@@ -30,7 +30,7 @@ simultaneous, independently enumerated USB endpoints, not a cable whitelist.
 ## API
 
 Reads: `GET /api/connectivity`, `/transports`, `/devices`, `/settings`,
-`/toolchain`, `/audit`.
+`/usb`, `/toolchain`, `/audit`.
 
 Actions: `POST /api/connectivity/refresh`, `/mdns`, `/connect`, `/disconnect`,
 `/tcpip`, `/pair`, `/settings`.
@@ -61,6 +61,22 @@ A configured path is authoritative. If the file is missing, the tool is reported
 back to `PATH`. Tool paths set in the UI are process-local and audited with
 `connectivity.settings` events; they also apply to the diagnostics gateway while
 the process runs.
+
+## USB detection check
+
+The **USB detection check** panel runs `adb devices -l` and `fastboot devices`
+on demand, and also runs once when the Connectivity tab refreshes. It reports a
+stable summary (`no_devices`, `unauthorized`, `offline`, `permission_denied`,
+`ready`, `recovery`, `sideload`, `fastboot_mode`, `mixed` or `error`), bounded
+redacted evidence and concrete next steps. It does not connect, pair, flash or
+modify a device; serials are masked before display and the endpoint is
+`GET /api/connectivity/usb` with `diagnostics.view`.
+
+When this PC sees no Android device, the dashboard also says so instead of
+showing stale device metrics. The usual Windows causes are a charge-only cable,
+MTP/PTP rather than File Transfer mode, locked screen with an unaccepted USB
+debugging prompt, a missing OEM ADB driver, or a phone attached to a different
+computer than the one running `127.0.0.1:8765`.
 
 ## Windows and network notes
 

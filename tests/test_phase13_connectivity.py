@@ -23,6 +23,7 @@ from app.services.connectivity.service import (
 )
 from app.services.connectivity.toolchain import assess_toolchain
 from app.services.connectivity.usb import USBTransport, parse_adb_devices_l
+from app.services.connectivity.usb_diagnostics import assess_usb
 from app.services.connectivity.validation import (
     ConnectivityValidationError,
     validate_endpoint,
@@ -331,6 +332,36 @@ def test_toolchain_diagnostics_are_read_only_and_audited(db_path):
     assert ("fastboot", ("--version",)) in runner.calls
 
 
+def test_usb_diagnostics_explains_no_device_without_modifying_anything():
+    runner = FakeRunner({
+        ("adb", ("devices", "-l")): CommandResult(0, "List of devices attached\n", ""),
+        ("fastboot", ("devices",)): CommandResult(0, "", ""),
+    })
+    result = assess_usb(runner, timeout=1)
+    assert result["adb"]["summary"] == "no_devices"
+    assert result["fastboot"]["summary"] == "no_devices"
+    assert result["adb"]["count"] == 0
+    assert any("data-capable cable" in item for item in result["guidance"])
+    assert any("same machine" in item for item in result["guidance"])
+    assert ("adb", ("devices", "-l")) in runner.calls
+    assert ("fastboot", ("devices",)) in runner.calls
+    assert result["safety"]["device_modification"] == "disabled"
+
+
+def test_usb_diagnostics_masks_serials_and_reports_unauthorized_state():
+    runner = FakeRunner({
+        ("adb", ("devices", "-l")): CommandResult(
+            0, "List of devices attached\nSERIAL123\tunauthorized transport_id:1\n", ""
+        ),
+        ("fastboot", ("devices",)): CommandResult(0, "", ""),
+    })
+    result = assess_usb(runner, timeout=1)
+    assert result["adb"]["summary"] == "unauthorized"
+    assert result["adb"]["devices"][0]["state"] == "unauthorized"
+    assert any("Allow USB debugging" in item for item in result["guidance"])
+    assert "SERIAL123" not in json.dumps(result)
+
+
 def test_tool_path_settings_publish_to_registered_runners(db_path, tmp_path):
     class Target:
         def __init__(self):
@@ -396,6 +427,16 @@ def test_api_reports_real_state_and_masks_secrets(api):
     assert status == 200
     assert [item["name"] for item in tools["tools"]] == ["adb", "fastboot"]
 
+    status, usb = request(api, "/api/connectivity/usb")
+    assert status == 200
+    assert usb["adb"]["summary"] == "mixed"
+    assert usb["adb"]["count"] >= 3
+    assert usb["fastboot"]["summary"] == "ready"
+    assert any("same machine" in item for item in usb["guidance"])
+    assert "USB111" not in json.dumps(usb)
+    assert "USB222" not in json.dumps(usb)
+    assert "FAST333" not in json.dumps(usb)
+
     status, refreshed = request(api, "/api/connectivity/refresh", {}, query="?role=administrator&actor=tech-admin")
     assert status == 200
     assert len(refreshed["devices"]) >= 4
@@ -426,11 +467,12 @@ def test_connectivity_ui_is_integrated_and_has_no_screenshot_values():
         'data-tab="connectivity"', 'id="connectivity"', 'id="conn-transports"',
         'id="conn-devices"', 'id="conn-details"', 'id="conn-pairing-code"',
         'id="conn-audit"', 'id="dash-connectivity-panel"',
-        'id="conn-toolchain"', 'id="conn-setting-adb-path"',
-        'id="conn-setting-fastboot-path"',
+        'id="conn-toolchain"', 'id="conn-usb"', 'id="conn-usb-check"',
+        'id="conn-setting-adb-path"', 'id="conn-setting-fastboot-path"',
         'data-dash-permission="diagnostics.run"', 'data-dash-permission="settings.write"',
         "No cable whitelist", "Bluetooth support: not available yet",
-        "Toolchain diagnostics", "configured path is not a file",
+        "Toolchain diagnostics", "USB detection check", "Check USB detection",
+        "configured path is not a file", "/api/connectivity/usb",
         "/api/connectivity", "X-Session-Token",
     ):
         assert marker in html
