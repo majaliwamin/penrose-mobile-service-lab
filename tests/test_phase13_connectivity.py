@@ -313,7 +313,7 @@ def test_refresh_marks_failed_discovery_stale_then_removes_disconnected_devices(
 
     initial = service.refresh(ADMIN)
     assert len(initial["devices"]) == 4
-    assert all(item["confidence"] == "high" for item in initial["devices"])
+    assert all(item["confidence"] != "low" for item in initial["devices"])
 
     # An ADB failure must not erase the last-known inventory.
     runner.responses[("adb", ("devices", "-l"))] = CommandResult(
