@@ -243,7 +243,7 @@ def test_windows_pnp_parser_keeps_phone_rows_and_masks_instance_ids():
 
 
 def test_windows_pnp_diagnostics_uses_fixed_read_only_command(monkeypatch):
-    import app.services.connectivity.windows_usb as windows_usb
+    from app.services.connectivity import windows_usb
 
     monkeypatch.setattr(windows_usb.shutil, "which", lambda name: "C:/Windows/powershell.exe")
     calls = []
