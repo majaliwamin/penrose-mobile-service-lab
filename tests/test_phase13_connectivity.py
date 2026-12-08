@@ -336,6 +336,22 @@ def test_refresh_marks_failed_discovery_stale_then_removes_disconnected_devices(
     assert empty["devices"] == []
 
 
+def test_snapshot_reconciliation_is_scoped_to_selected_transport(db_path):
+    service, _ = make_service(db_path)
+    service.refresh(ADMIN)
+
+    service._mark_snapshot_stale({"usb_adb"})
+    usb_rows = [item for item in service.endpoints.values() if item.transport == "usb_adb"]
+    assert usb_rows
+    assert all(item.confidence == "low" for item in usb_rows)
+
+    service._replace_snapshot({"usb_adb"}, [])
+    remaining = {item.transport for item in service.endpoints.values()}
+    assert "usb_adb" not in remaining
+    assert "usb_fastboot" in remaining
+    assert "wifi_adb" in remaining
+
+
 # ------------------------------------------------------------------- Wi-Fi/BLE
 def test_wifi_actions_and_mdns_are_explicit_and_redacted(db_path):
     service, runner = make_service(db_path)
