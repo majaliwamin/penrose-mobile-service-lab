@@ -192,11 +192,26 @@ def assess_usb(runner, *, timeout=12):
     fastboot = _fastboot_observations(
         runner.run("fastboot", ["devices"], timeout=timeout)
     )
+    physical_usb = assess_windows_usb(timeout=min(timeout, 8))
+    guidance = _guidance(adb["summary"], fastboot["summary"])
+    if physical_usb["status"] == "detected" and adb["summary"] in {"no_devices", "error"}:
+        guidance.insert(
+            0,
+            "Windows sees a likely phone over USB, but ADB does not. Check USB mode, "
+            "OEM ADB interface driver, USB debugging authorisation and cable data capability.",
+        )
+    elif physical_usb["status"] == "no_matching_devices" and adb["summary"] == "no_devices":
+        guidance.insert(
+            0,
+            "Neither Windows Plug-and-Play nor ADB reports a likely Android device. "
+            "Check Device Manager for an unknown device and try a known data-capable cable.",
+        )
     return {
         "generated_at": datetime.now(UTC).isoformat(),
         "adb": adb,
         "fastboot": fastboot,
-        "guidance": _guidance(adb["summary"], fastboot["summary"]),
+        "physical_usb": physical_usb,
+        "guidance": guidance,
         "safety": {
             "device_modification": "disabled",
             "auto_connect": "disabled",
