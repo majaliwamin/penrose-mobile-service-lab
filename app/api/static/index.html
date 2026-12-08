@@ -744,7 +744,7 @@
         <pre id="conn-status">Ready. Connect an owned Android device with ADB authorisation.</pre>
         <details class="conn-help">
           <summary>Inline help: transports and limits</summary>
-          <p>USB ADB and Fastboot are enumerated directly from the local tools. Multiple devices across ports and hubs remain separate endpoints; cable brand and model are not exposed and are never guessed.</p>
+          <p>Windows Plug-and-Play, USB ADB and Fastboot are assessed independently. Windows may see a phone before ADB authorisation or its driver is working. Multiple devices across ports and hubs remain separate endpoints; cable brand and model are not exposed and are never guessed.</p>
           <p>Wi-Fi ADB requires same-network reachability. Guest Wi-Fi, client isolation, MiFi routing and local firewall rules may block connections. mDNS is queried only when you select Scan mDNS. Android 11+ wireless debugging pairing requires the six-digit code shown on the device; it is sent on stdin and masked everywhere.</p>
           <p>Bluetooth status comes from the backend transport capability. It is shown as not available yet while unsupported; no Bluetooth transport is simulated.</p>
         </details>
@@ -780,8 +780,8 @@
         </div>
         <div class="panel">
           <h3>USB detection check</h3>
-          <pre id="conn-usb">Select “Check USB detection” to probe ADB and Fastboot without changing the device.</pre>
-          <p class="muted">Serials are masked. This runs <code>adb devices -l</code> and <code>fastboot devices</code> only; it does not connect, pair, flash or modify a device.</p>
+          <pre id="conn-usb">Select “Check USB detection” to compare Windows Plug-and-Play, ADB and Fastboot without changing the device.</pre>
+          <p class="muted">Windows Plug-and-Play is queried read-only through PowerShell; ADB and Fastboot run their device-list commands. Device instance identifiers are masked. No driver is installed, and the check does not connect, pair, flash or modify a device.</p>
         </div>
         <div class="panel">
           <h3>Toolchain diagnostics</h3>
@@ -1641,6 +1641,11 @@ Physical hardware and optional instrument validation are not claimed unless real
       });
       (fastboot.evidence || []).forEach((line) => lines.push(`  evidence: ${line}`));
       if (fastboot.error) lines.push(`  Fastboot error: ${fastboot.error}`);
+      const physical = data.physical_usb || {};
+      lines.push(`Windows Plug-and-Play: ${physical.status || "not checked"} — ${physical.detail || "No detail."}`);
+      (physical.devices || []).forEach((item) => {
+        lines.push(`  ${item.name || "Phone USB device"} [${item.class || "unknown"} / ${item.status || "unknown"}] ${item.instance_id_masked || ""}`.trim());
+      });
       lines.push("Guidance:");
       (data.guidance || []).forEach((item) => lines.push(`  - ${item}`));
       $("#conn-usb").textContent = lines.join("\n");
