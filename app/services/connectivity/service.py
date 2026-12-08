@@ -176,6 +176,29 @@ class ConnectivityWorkspaceService:
                 continue
             del self.endpoints[key]
 
+    def _replace_snapshot(self, transports, endpoints):
+        """Replace only transports covered by a complete, successful scan.
+
+        A failed tool invocation must not make a previously observed device
+        disappear. Retained rows are explicitly marked stale so callers do not
+        mistake old evidence for a current connection.
+        """
+        transports = set(transports)
+        for key, item in list(self.endpoints.items()):
+            if item.transport not in transports:
+                continue
+            del self.endpoints[key]
+        self._merge(endpoints)
+
+    def _mark_snapshot_stale(self, transports):
+        """Retain last-known rows after a failed scan, but lower their confidence."""
+        for item in self.endpoints.values():
+            if item.transport in transports:
+                note = "Latest discovery failed; this connection state may be stale."
+                if note not in item.notes:
+                    item.notes.append(note)
+                item.confidence = "low"
+
     # ------------------------------------------------------------------- reads
     def require_view(self, identity=None):
         """Enforce read access and audit a denial."""
@@ -271,7 +294,14 @@ class ConnectivityWorkspaceService:
         endpoints, errors = self.usb.discover(
             timeout=self.config.discovery_timeout_seconds
         )
-        self._merge(endpoints)
+        # ADB and Fastboot are scanned together. Replace their prior snapshot
+        # only when both commands completed; otherwise retain last-known rows
+        # and label them stale instead of silently reporting disconnection.
+        usb_transports = {"usb_adb", "usb_fastboot", "wifi_adb"}
+        if errors:
+            self._mark_snapshot_stale(usb_transports)
+        else:
+            self._replace_snapshot(usb_transports, endpoints)
         self.errors = [redact_value(error) for error in errors]
         outcome = "completed" if not errors else "completed_with_errors"
         self._record(
@@ -285,7 +315,10 @@ class ConnectivityWorkspaceService:
         self._throttled(identity, "mdns", "all")
         result = self.wifi.mdns(timeout=self.config.discovery_timeout_seconds)
         endpoints = result.get("endpoints", [])
-        self._merge(endpoints)
+        if result["status"] == "ok":
+            self._replace_snapshot({"mdns_adb"}, endpoints)
+        else:
+            self._mark_snapshot_stale({"mdns_adb"})
         payload = {
             "status": result["status"],
             "detail": result["detail"],
