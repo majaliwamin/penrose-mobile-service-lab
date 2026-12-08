@@ -32,6 +32,7 @@ from app.services.connectivity.validation import (
     validate_port,
 )
 from app.services.connectivity.wifi import WiFiADBTransport, parse_mdns_services
+from app.services.connectivity.windows_usb import assess_windows_usb, parse_pnp_devices
 from app.services.diagnostics.adapters import (
     ReadOnlyCommandError,
     SafeCommandRunner,
@@ -216,6 +217,67 @@ def test_pairing_code_is_stdin_only_and_never_an_argument():
     assert PAIR_CODE not in " ".join(" ".join(call[1]) for call in runner.calls)
     with pytest.raises(ReadOnlyCommandError):
         safe.run("adb", ["connect", ENDPOINT], input_text=PAIR_CODE)
+
+
+# ---------------------------------------------------------- Windows PnP USB
+def test_windows_pnp_parser_keeps_phone_rows_and_masks_instance_ids():
+    output = json.dumps([
+        {
+            "Class": "USB",
+            "FriendlyName": "Samsung Android ADB Interface",
+            "InstanceId": "USB\\\\VID_04E8&PID_6860\\\\SERIAL123456",
+            "Status": "OK",
+        },
+        {
+            "Class": "USB",
+            "FriendlyName": "USB Root Hub",
+            "InstanceId": "USB\\\\ROOT_HUB30",
+            "Status": "OK",
+        },
+    ])
+    devices = parse_pnp_devices(output)
+    assert len(devices) == 1
+    assert "Samsung" in devices[0]["name"]
+    assert "SERIAL123456" not in json.dumps(devices)
+    assert devices[0]["status"] == "ok"
+
+
+def test_windows_pnp_diagnostics_uses_fixed_read_only_command(monkeypatch):
+    import app.services.connectivity.windows_usb as windows_usb
+
+    monkeypatch.setattr(windows_usb.shutil, "which", lambda name: "C:/Windows/powershell.exe")
+    calls = []
+
+    class Result:
+        returncode = 0
+        stdout = json.dumps({
+            "Class": "AndroidUsbDevice",
+            "FriendlyName": "Android Composite ADB Interface",
+            "InstanceId": "USB\\\\VID_18D1&PID_4EE7\\\\PRIVATE123",
+            "Status": "OK",
+        })
+        stderr = ""
+
+    def fake_run(args, **kwargs):
+        calls.append((args, kwargs))
+        return Result()
+
+    result = assess_windows_usb(platform_name="nt", runner=fake_run)
+    assert result["status"] == "detected"
+    assert result["count"] == 1
+    assert "PRIVATE123" not in json.dumps(result)
+    args, kwargs = calls[0]
+    assert args[0] == "C:/Windows/powershell.exe"
+    assert args[-1] == windows_usb._POWERSHELL_QUERY
+    assert kwargs["shell"] is False
+    assert kwargs["timeout"] <= 8
+
+
+def test_windows_pnp_diagnostics_reports_unsupported_off_windows():
+    result = assess_windows_usb(platform_name="posix")
+    assert result["supported"] is False
+    assert result["status"] == "unsupported"
+    assert result["devices"] == []
 
 
 # ------------------------------------------------------------------------- USB
