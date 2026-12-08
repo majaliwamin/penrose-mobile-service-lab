@@ -34,11 +34,17 @@ def _bounded(value, limit=180):
 
 
 def _looks_like_phone(item):
+    instance_id = str(item.get("InstanceId") or "").lower()
+    device_class = str(item.get("Class") or "").lower()
+    # Do not mistake an Android Bluetooth/network device for a USB attachment.
+    usb_attached = "usb\\" in instance_id or device_class in {
+        "usb", "androidusbdevice", "wpd",
+    }
     searchable = " ".join(
         str(item.get(key) or "")
         for key in ("Class", "FriendlyName", "InstanceId")
     ).lower()
-    return any(hint in searchable for hint in _ANDROID_HINTS)
+    return usb_attached and any(hint in searchable for hint in _ANDROID_HINTS)
 
 
 def parse_pnp_devices(output):
