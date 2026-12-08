@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from app.services.diagnostics.redaction import mask_identifier, redact_text
+from .windows_usb import assess_windows_usb
 
 STATE_ALIASES = {
     "device": "ready",
