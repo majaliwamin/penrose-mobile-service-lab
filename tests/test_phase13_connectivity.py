@@ -246,6 +246,34 @@ def test_usb_discovery_deduplicates_by_transport_and_identifier(db_path):
     assert ("fastboot", ("devices",)) in runner.calls
 
 
+def test_refresh_marks_failed_discovery_stale_then_removes_disconnected_devices(db_path):
+    service, runner = make_service(db_path)
+
+    initial = service.refresh(ADMIN)
+    assert len(initial["devices"]) == 4
+    assert all(item["confidence"] == "high" for item in initial["devices"])
+
+    # An ADB failure must not erase the last-known inventory.
+    runner.responses[("adb", ("devices", "-l"))] = CommandResult(
+        1, "", "ADB server unavailable"
+    )
+    failed = service.refresh(ADMIN)
+    assert len(failed["devices"]) == 4
+    assert all(item["confidence"] == "low" for item in failed["devices"])
+    assert all(
+        any("may be stale" in note for note in item["notes"])
+        for item in failed["devices"]
+    )
+
+    # A later complete scan with no devices is authoritative and clears stale rows.
+    runner.responses[("adb", ("devices", "-l"))] = CommandResult(
+        0, "List of devices attached\\n", ""
+    )
+    runner.responses[("fastboot", ("devices",))] = CommandResult(0, "", "")
+    empty = service.refresh(ADMIN)
+    assert empty["devices"] == []
+
+
 # ------------------------------------------------------------------- Wi-Fi/BLE
 def test_wifi_actions_and_mdns_are_explicit_and_redacted(db_path):
     service, runner = make_service(db_path)
