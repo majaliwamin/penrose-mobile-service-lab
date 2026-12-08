@@ -329,7 +329,7 @@ def test_refresh_marks_failed_discovery_stale_then_removes_disconnected_devices(
 
     # A later complete scan with no devices is authoritative and clears stale rows.
     runner.responses[("adb", ("devices", "-l"))] = CommandResult(
-        0, "List of devices attached\\n", ""
+        0, "List of devices attached\n", ""
     )
     runner.responses[("fastboot", ("devices",))] = CommandResult(0, "", "")
     empty = service.refresh(ADMIN)
