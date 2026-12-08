@@ -17,7 +17,9 @@ from app.services.diagnostics.redaction import mask_identifier, redact_text
 _ANDROID_HINTS = (
     "android", "adb", "mtp", "samsung", "xiaomi", "redmi", "oppo",
     "vivo", "oneplus", "motorola", "huawei", "honor", "tecno", "infinix",
-    "google", "pixel",
+    "google", "pixel", "vid_18d1", "vid_04e8", "vid_2717",
+    "vid_22d9", "vid_2a70", "vid_12d1", "vid_0e8d", "vid_22b8",
+    "vid_0fce", "vid_05c6",
 )
 _POWERSHELL_QUERY = (
     "Get-PnpDevice -PresentOnly | "
