@@ -57,6 +57,7 @@ jobs:
         run: python tools/build_release_artifacts.py
 
   # Keep USB transport regression coverage on a native Windows runner.
+  # Device enumeration is mocked; no physical handset is required for CI.
   windows-connectivity:
     runs-on: windows-latest
     steps:
