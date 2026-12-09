@@ -3149,10 +3149,15 @@ Physical hardware and optional instrument validation are not claimed unless real
         markup += `<text x="${x}" y="${height - 6}">${dashEscape(label)}</text>`;
       });
       if (!values.length) markup += `<text x="${width / 2}" y="${height / 2}" text-anchor="middle">No firmware records</text>`;
-      $("#dash-brand-bars").innerHTML = markup;
-      $("#dash-brand-bars-desc").textContent = values.length
-        ? values.map((item) => `${item.name}: ${item.count}`).join(", ")
-        : "No firmware records in the selected period.";
+      const barsChart = $("#dash-brand-bars");
+      const barsDesc = $("#dash-brand-bars-desc");
+      barsChart.innerHTML = markup;
+      if (barsDesc) {
+        barsDesc.textContent = values.length
+          ? values.map((item) => `${item.name}: ${item.count}`).join(", ")
+          : "No firmware records in the selected period.";
+        barsChart.appendChild(barsDesc);
+      }
     }
 
     function dashRenderDonut(brands) {
@@ -3168,10 +3173,15 @@ Physical hardware and optional instrument validation are not claimed unless real
       });
       markup += `<text x="80" y="78" text-anchor="middle" fill="#e7efff" font-size="15">${total}</text>`;
       markup += `<text x="80" y="90" text-anchor="middle" fill="#8f9dc4" font-size="8">PACKAGES</text>`;
-      $("#dash-brand-donut").innerHTML = markup;
-      $("#dash-brand-donut-desc").textContent = values.length
-        ? values.map((item) => `${item.name}: ${item.percent}%`).join(", ")
-        : "No firmware records in the selected period.";
+      const donutChart = $("#dash-brand-donut");
+      const donutDesc = $("#dash-brand-donut-desc");
+      donutChart.innerHTML = markup;
+      if (donutDesc) {
+        donutDesc.textContent = values.length
+          ? values.map((item) => `${item.name}: ${item.percent}%`).join(", ")
+          : "No firmware records in the selected period.";
+        donutChart.appendChild(donutDesc);
+      }
       $("#dash-brand-legend").innerHTML = values.map((brand, index) =>
         `<span><i style="background:${DASH_COLORS[index % DASH_COLORS.length]}"></i>${dashEscape(brand.name)} ${brand.percent}%</span>`
       ).join("");
@@ -3259,9 +3269,13 @@ Physical hardware and optional instrument validation are not claimed unless real
         `<span><i style="background:${color}"></i>${label}</span>`).join("")
         + "<span class=\"dash-muted\">shared axis: % / °C</span>";
       const chart = $("#dash-performance-chart");
+      const chartDesc = $("#dash-performance-desc");
       if (!populated) {
         chart.innerHTML = `<text x="450" y="100" text-anchor="middle">No recorded telemetry</text>`;
-        $("#dash-performance-desc").textContent = "No recorded telemetry samples.";
+        if (chartDesc) {
+          chartDesc.textContent = "No recorded telemetry samples.";
+          chart.appendChild(chartDesc);
+        }
         return;
       }
       const allPoints = keys.flatMap(([key]) => series[key] || []);
@@ -3307,8 +3321,11 @@ Physical hardware and optional instrument validation are not claimed unless real
       markup += `<text x="38" y="196">${dashEscape(first ? dashTime(first.timestamp) : "")}</text>`;
       markup += `<text x="890" y="196" text-anchor="end">${dashEscape(last ? dashTime(last.timestamp) : "")}</text>`;
       chart.innerHTML = markup;
-      $("#dash-performance-desc").textContent = keys.map(([key, label]) =>
-        `${label}: ${(series[key] || []).length} samples`).join(", ");
+      if (chartDesc) {
+        chartDesc.textContent = keys.map(([key, label]) =>
+          `${label}: ${(series[key] || []).length} samples`).join(", ");
+        chart.appendChild(chartDesc);
+      }
     }
 
     function dashRenderFirmware(table) {
@@ -3473,9 +3490,14 @@ Physical hardware and optional instrument validation are not claimed unless real
     $("#conn-usb-check").addEventListener("click", () => connCheckUsb().catch(showError));
     $("#conn-verification-run").addEventListener("click", () => connRunVerification().catch(showError));
     $("#conn-mdns").addEventListener("click", () => connAction("/api/connectivity/mdns", {}, "mDNS scan").catch(showError));
-    $("#conn-connect").addEventListener("click", () => connAction(
-      "/api/connectivity/connect", { endpoint: $("#conn-endpoint").value }, "Connect"
-    ).catch(showError));
+    $("#conn-connect").addEventListener("click", () => {
+      const endpoint = $("#conn-endpoint").value.trim();
+      if (!endpoint) {
+        connStatus("Enter a host:port endpoint before connecting.", true);
+        return;
+      }
+      connAction("/api/connectivity/connect", { endpoint }, "Connect").catch(showError);
+    });
     $("#conn-disconnect").addEventListener("click", () => connAction(
       "/api/connectivity/disconnect", { endpoint: $("#conn-endpoint").value || null }, "Disconnect"
     ).catch(showError));
@@ -3485,9 +3507,13 @@ Physical hardware and optional instrument validation are not claimed unless real
       }, "Enable TCP/IP"
     ).catch(showError));
     $("#conn-pair").addEventListener("click", () => {
-      const endpoint = $("#conn-endpoint").value;
+      const endpoint = $("#conn-endpoint").value.trim();
       const pairingCode = $("#conn-pairing-code").value;
       $("#conn-pairing-code").value = "";
+      if (!endpoint) {
+        connStatus("Enter a host:port endpoint before pairing.", true);
+        return;
+      }
       connAction("/api/connectivity/pair", {
         endpoint, pairing_code: pairingCode,
       }, "Pairing").catch(showError);
