@@ -33,6 +33,10 @@ from app.services.connectivity.service import (
 from app.services.connectivity.validation import ConnectivityValidationError
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
+from app.services.diagnostics.board_asset_delivery import (
+    BoardAssetUnavailable,
+    load_verified_board_asset,
+)
 from app.services.firmware.schemas import DeviceContext
 from app.services.firmware.workspace import FirmwareWorkspaceService
 from app.services.intelligence import PenroseIntelligence
@@ -391,6 +395,30 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "guessed_coordinates": False,
                 },
             }
+        if path == "/api/hardware/board-image":
+            self._identity(query=query, permission="diagnostics.view")
+            from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
+
+            board_id = self._query_value(query, "board_id") or ""
+            side = self._query_value(query, "side") or ""
+            catalogue_path = Path(__file__).resolve().parents[1] / "resources" / "hardware_intelligence" / "catalogue.json"
+            try:
+                raw_catalogue = json.loads(catalogue_path.read_text(encoding="utf-8"))
+                catalogue = validate_hardware_catalogue(raw_catalogue)
+                asset_root = (
+                    Path(__file__).resolve().parents[1] / "resources"
+                    / "hardware_intelligence" / "board_assets"
+                )
+                asset = load_verified_board_asset(
+                    catalogue, board_id, side, asset_root=asset_root
+                )
+            except BoardAssetUnavailable as exc:
+                raise APIError(404, str(exc)) from exc
+            except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+                _log.exception("hardware board image could not be loaded")
+                raise APIError(503, "hardware board image reference is unavailable or invalid") from exc
+            return 200, asset
+
         workspace = self.workspace
         if path == "/":
             return 200, {
