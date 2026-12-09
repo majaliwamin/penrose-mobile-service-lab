@@ -396,32 +396,13 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             }
         if path == "/api/hardware/board-image":
             self._identity(query=query, permission="diagnostics.view")
-            # Never let a browser-selected catalogue record choose a board image.
-            # The connectivity pipeline does not yet expose a server-verified
-            # physical PCB revision, so visual delivery remains fail-closed.
+            # Browser-selected catalogue entries are not proof of the connected phone.
+            # Until server-side detection exposes an exact physical PCB revision,
+            # never serve an image, even when a curated asset exists.
             raise APIError(
                 409,
                 "Visual localisation unavailable - exact physical board revision has not been verified by device detection.",
             )
-            board_id = self._query_value(query, "board_id") or ""
-            side = self._query_value(query, "side") or ""
-            catalogue_path = Path(__file__).resolve().parents[1] / "resources" / "hardware_intelligence" / "catalogue.json"
-            try:
-                raw_catalogue = json.loads(catalogue_path.read_text(encoding="utf-8"))
-                catalogue = validate_hardware_catalogue(raw_catalogue)
-                asset_root = (
-                    Path(__file__).resolve().parents[1] / "resources"
-                    / "hardware_intelligence" / "board_assets"
-                )
-                asset = load_verified_board_asset(
-                    catalogue, board_id, side, asset_root=asset_root
-                )
-            except BoardAssetUnavailable as exc:
-                raise APIError(404, str(exc)) from exc
-            except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
-                _log.exception("hardware board image could not be loaded")
-                raise APIError(503, "hardware board image reference is unavailable or invalid") from exc
-            return 200, asset
 
         workspace = self.workspace
         if path == "/":
