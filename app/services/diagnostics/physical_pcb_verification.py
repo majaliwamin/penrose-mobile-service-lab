@@ -233,6 +233,54 @@ class PhysicalPCBVerificationService:
             ids = [row["id"] for row in db.execute(query, params).fetchall()]
         return [self.get(record_id) for record_id in ids]
 
+    def approved_revision_for_device(
+        self, device_ref: str, *, manufacturer: str, model: str, variant: str
+    ) -> dict[str, Any] | None:
+        """Return one unambiguous, independently approved physical PCB revision.
+
+        Evidence is bound to the opaque reference of the currently connected
+        device and its exact detected manufacturer/model/variant. Conflicting
+        approved revisions or markings fail closed instead of selecting one.
+        """
+        if not isinstance(device_ref, str) or not re.fullmatch(r"[0-9a-f]{32}", device_ref):
+            raise PCBVerificationError("device_ref is invalid.")
+        identity = {
+            "manufacturer": _required_text(manufacturer, "manufacturer").casefold(),
+            "model": _required_text(model, "model").casefold(),
+            "variant": _required_text(variant, "variant").casefold(),
+        }
+        with self._connect() as db:
+            rows = db.execute(
+                """
+                SELECT id, board_revision, pcb_marking, source_url, source_title,
+                       image_sha256, verifier, reviewed_at
+                FROM physical_pcb_verifications
+                WHERE device_ref=? AND status='approved'
+                  AND lower(manufacturer)=? AND lower(model)=? AND lower(variant)=?
+                ORDER BY reviewed_at DESC, id DESC
+                """,
+                (device_ref, identity["manufacturer"], identity["model"], identity["variant"]),
+            ).fetchall()
+        if not rows:
+            return None
+        revisions = {str(row["board_revision"]).strip().casefold() for row in rows}
+        markings = {str(row["pcb_marking"]).strip().casefold() for row in rows}
+        if len(revisions) != 1 or len(markings) != 1:
+            return None
+        row = rows[0]
+        return {
+            "status": "verified",
+            "board_revision": row["board_revision"],
+            "pcb_marking": row["pcb_marking"],
+            "source_url": row["source_url"],
+            "source_title": row["source_title"],
+            "image_sha256": row["image_sha256"],
+            "verification_reference": row["source_url"],
+            "verifier": row["verifier"],
+            "reviewed_at": row["reviewed_at"],
+            "evidence_id": row["id"],
+        }
+
     def evidence_image(self, record_id: int) -> dict[str, str]:
         with self._connect() as db:
             row = db.execute(
