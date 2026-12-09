@@ -34,10 +34,13 @@ from app.services.connectivity.validation import ConnectivityValidationError
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
-from app.services.diagnostics.board_asset_delivery import (
-    BoardAssetUnavailable,
-    load_verified_board_asset,
+from app.services.diagnostics.board_reference_registry import load_board_reference_registry
+from app.services.diagnostics.board_visualization import (
+    UNAVAILABLE as BOARD_VISUAL_UNAVAILABLE,
+    resolve_board_visualization,
 )
+import base64
+import hashlib
 from app.services.diagnostics.physical_pcb_verification import (
     PCBVerificationError,
     PhysicalPCBVerificationService,
@@ -452,11 +455,10 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             }
         if path == "/api/hardware/board-image":
             identity = self._identity(query=query, permission="diagnostics.view")
-            board_id = self._query_value(query, "board_id") or ""
             side = self._query_value(query, "side") or "front"
             device_ref = self._query_value(query, "device_ref") or ""
-            if not board_id or not device_ref:
-                raise APIError(400, "board_id and a freshly detected device_ref are required.")
+            if not device_ref:
+                raise APIError(400, "A freshly detected device_ref is required.")
 
             live_match = None
             for device in self.connectivity.devices(identity, include_target=False):
@@ -504,22 +506,36 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 "verified_by": approved_pcb["verifier"],
                 "reviewed_at": approved_pcb["reviewed_at"],
             }
-            catalogue_path = Path(__file__).resolve().parents[1] / "resources" / "hardware_intelligence" / "catalogue.json"
+            resources_root = Path(__file__).resolve().parents[1] / "resources"
+            registry_path = resources_root / "board_references" / "registry.json"
             try:
-                raw_catalogue = json.loads(catalogue_path.read_text(encoding="utf-8"))
-                catalogue = validate_hardware_catalogue(raw_catalogue)
-                return 200, load_verified_board_asset(
-                    catalogue,
-                    board_id,
-                    side,
-                    detected_identity=detected_identity,
-                    asset_root=Path(__file__).resolve().parents[1] / "resources",
+                registry = load_board_reference_registry(registry_path)
+                result = resolve_board_visualization(
+                    detected_identity, (), registry=registry, asset_root=resources_root
                 )
-            except BoardAssetUnavailable as exc:
-                raise APIError(409, str(exc)) from exc
+                if result.get("status") != "available" or not result.get("image"):
+                    raise APIError(409, result.get("reason") or "No exact verified board image is available.")
+                image_path = (resources_root / result["image"]["asset_path"]).resolve()
+                content = image_path.read_bytes()
+                suffix = image_path.suffix.lower()
+                mime = {".png": "image/png", ".jpg": "image/jpeg",
+                        ".jpeg": "image/jpeg", ".webp": "image/webp"}.get(suffix)
+                if not mime:
+                    raise APIError(409, "The verified board image format is not supported.")
+                return 200, {
+                    "data_uri": f"data:{mime};base64,{base64.b64encode(content).decode('ascii')}",
+                    "source": result["image"],
+                    "side": result["image"].get("side"),
+                    "sha256": result["image"].get("sha256"),
+                    "markers": result.get("markers", []),
+                    "device": result.get("device"),
+                    "safety": result.get("safety"),
+                }
+            except APIError:
+                raise
             except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
                 _log.exception("verified board image could not be delivered")
-                raise APIError(503, "hardware reference catalogue is unavailable or invalid") from exc
+                raise APIError(503, "board reference registry is unavailable or invalid") from exc
 
         workspace = self.workspace
         if path == "/":
