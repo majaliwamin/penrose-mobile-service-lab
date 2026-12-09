@@ -72,6 +72,13 @@ that raw USB boot modes are not scanned by this endpoint, and confirms that no
 device power or state is changed. A missing enumeration is returned as limited
 evidence, never as a dead-board diagnosis.
 
+A technician-initiated `POST /api/diagnostics/dead-phone-detection` route
+also runs the existing audited connectivity refresh and returns the current
+ADB/Fastboot device snapshot, scan errors and explicit limitations. It is
+permission-gated by the existing diagnostics/connectivity controls. This is a
+fresh read-only scan, not a power-on test; it cannot see a phone whose USB
+interface never enumerates.
+
 The browser workflow, persistent dead-phone assessment history, validated live
 instrument protocols and automatic raw-USB monitoring are not yet integrated.
 The supplied starter-pack's raw USB detector is not yet connected to this route.
