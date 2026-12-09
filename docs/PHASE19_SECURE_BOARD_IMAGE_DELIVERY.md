@@ -8,3 +8,8 @@
 - The workspace renders returned data URIs and displays source provenance. Empty or uncurated catalogues remain in the unavailable state.
 - No image is included for the Samsung Galaxy M13 SM-M135FU: no independently verified, rights-cleared exact physical PCB revision reference is currently curated.
 - No device commands, probing, repair actions or hardware mutation are performed.
+
+
+## Live-device identity gate
+
+The image endpoint deliberately returns HTTP 409 until the server-side connectivity pipeline can provide the exact detected manufacturer, model, variant and physical PCB revision for the currently connected device. A browser-selected board record is not trusted identity evidence. Android boot revision hints are not accepted as physical PCB revision evidence. This means no image is currently served for the Galaxy M13 SM-M135FU; this is intentional fail-closed behavior, not a missing-image fallback.
