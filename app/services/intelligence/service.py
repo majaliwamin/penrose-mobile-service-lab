@@ -4,12 +4,12 @@ The local specialist layer is always available. An OpenAI-compatible cloud
 provider is optional and disabled unless explicitly configured with environment
 variables. This module never executes device commands or repair operations.
 """
-import collections
 import json
 import os
 import re
 import threading
 import time
+import collections
 import urllib.error
 import urllib.parse
 import urllib.request
