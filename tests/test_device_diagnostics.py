@@ -51,27 +51,27 @@ def make_service(*, adb_state="device"):
     def run(command, **kwargs):
         commands.append(command)
         if command[1:] == ["devices", "-l"]:
-            output = f"List of devices attached\\n192.168.1.118:34135 {adb_state} product:m13 model:SM_M135FU\\n"
+            output = f"List of devices attached\n192.168.1.118:34135 {adb_state} product:m13 model:SM_M135FU\n"
         elif command[-3:] == ["shell", "getprop", "ro.product.manufacturer"]:
-            output = "samsung\\n"
+            output = "samsung\n"
         elif command[-3:] == ["shell", "getprop", "ro.product.model"]:
-            output = "SM-M135FU\\n"
+            output = "SM-M135FU\n"
         elif command[-3:] == ["shell", "getprop", "ro.product.device"]:
-            output = "m13\\n"
+            output = "m13\n"
         elif command[-3:] == ["shell", "getprop", "ro.build.product"]:
-            output = "m13\\n"
+            output = "m13\n"
         elif command[-3:] == ["shell", "getprop", "ro.build.version.release"]:
-            output = "14\\n"
+            output = "14\n"
         elif command[-3:] == ["shell", "getprop", "ro.build.version.sdk"]:
-            output = "34\\n"
+            output = "34\n"
         elif command[-3:] == ["shell", "getprop", "ro.build.id"]:
-            output = "UP1A.231005.007\\n"
+            output = "UP1A.231005.007\n"
         elif command[-3:] == ["shell", "getprop", "ro.build.version.security_patch"]:
-            output = "2026-10-01\\n"
+            output = "2026-10-01\n"
         elif command[-2:] == ["dumpsys", "battery"]:
-            output = "  level: 82\\n  scale: 100\\n  status: 2\\n  health: 2\\n  plugged: 2\\n  voltage: 4200\\n  temperature: 285\\n"
+            output = "  level: 82\n  scale: 100\n  status: 2\n  health: 2\n  plugged: 2\n  voltage: 4200\n  temperature: 285\n"
         elif command[-3:] == ["df", "-k", "/data"]:
-            output = "Filesystem 1K-blocks Used Available Use% Mounted on\\n/dev/block/dm-40 5000000 2500000 2500000 50% /data\\n"
+            output = "Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/block/dm-40 5000000 2500000 2500000 50% /data\n"
         else:
             output = ""
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
