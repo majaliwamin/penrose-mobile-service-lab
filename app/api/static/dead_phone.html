@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Penrose · Dead Phone Laboratory</title>
+<style>
+:root{color-scheme:dark;--bg:#08111f;--panel:#111e31;--line:#2b3b52;--ink:#e5edf7;--muted:#9aabc0;--cyan:#43d4e8;--amber:#f6c66b;--red:#ff8585;--green:#72dfad}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0,#162b46,#08111f 55%);color:var(--ink);font:14px/1.5 system-ui,Segoe UI,sans-serif}
+header{padding:20px clamp(16px,4vw,42px);background:#0d1a2d;border-bottom:1px solid var(--line)}header h1{margin:0;font-size:22px}header p{margin:5px 0 0;color:var(--muted)}
+main{max-width:1320px;margin:auto;padding:20px;display:grid;gap:16px}.notice{padding:12px 14px;border:1px solid #805c22;background:#35280f;color:#ffe0a0;border-radius:9px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:14px}.panel{background:linear-gradient(145deg,#14233a,#0f1a2c);border:1px solid var(--line);border-radius:12px;padding:17px;min-width:0}
+h2{font-size:16px;margin:0 0 13px}h3{font-size:14px;margin:16px 0 8px;color:#c8d8eb}.muted{color:var(--muted)}label{display:grid;gap:5px;color:#c3d1e2;font-weight:600;margin-bottom:11px}
+input,select,button{font:inherit;color:var(--ink);background:#091526;border:1px solid #40536d;border-radius:7px;padding:9px 10px;min-width:0;width:100%}
+button{width:auto;background:#087e91;border-color:#16a6b6;font-weight:700;cursor:pointer}button.secondary{background:transparent;color:var(--cyan)}button:disabled{opacity:.55;cursor:wait}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.form label{margin:0}.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}.checks label{display:flex;align-items:flex-start;gap:8px;font-weight:500;margin:0}.checks input{width:auto;margin-top:4px}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:13px}.measure{display:grid;grid-template-columns:1.25fr .7fr .55fr 1.2fr auto;gap:7px;margin:8px 0;align-items:center}.measure button{padding:7px 10px;background:#592b36;border-color:#a84d5c}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#07101c;border:1px solid #293a50;border-radius:8px;padding:13px;max-height:460px;overflow:auto;color:#cde8f4;font:12px/1.55 ui-monospace,monospace}
+.result{border-left:3px solid var(--cyan);padding:10px 13px;background:#0b1a2b;border-radius:5px;margin:10px 0}.status{font-weight:700;color:var(--amber)}.small{font-size:12px}.hidden{display:none}
+@media(max-width:620px){main{padding:12px}.measure{grid-template-columns:1fr 1fr}.measure input:last-of-type{grid-column:1/-1}}
+</style></head>
+<body><header><h1>Penrose · Dead Phone Laboratory</h1><p>Evidence-led intake, USB discovery and technician-recorded electrical observations.</p></header>
+<main>
+<div class="notice">SAFETY: This workspace records observations only. It does not energise, probe, reboot, flash or modify a phone. Bench-supply work is restricted to qualified technicians following the exact manufacturer's service procedure.</div>
+<div class="grid">
+<section class="panel"><h2>1 · Device intake</h2>
+<div class="form">
+<label>Manufacturer<input id="manufacturer" maxlength="100" placeholder="e.g. Samsung"></label>
+<label>Model<input id="model" maxlength="120" placeholder="Exact model code if known"></label>
+<label>Physical PCB revision<input id="board" maxlength="120" placeholder="Only if independently verified"></label>
+<label>Reported condition<select id="mode"><option value="no_response">Completely unresponsive</option><option value="intermittent">Intermittent operation</option><option value="boot_loop">Boot loop</option><option value="usb_not_detected">USB not detected</option><option value="charging_port_damaged">Charging port damaged</option><option value="charging_port_disconnected">Charging port disconnected</option><option value="battery_disconnected">Battery disconnected</option><option value="unknown">Unknown</option></select></label>
+</div><p class="muted small">Do not guess the model or PCB revision. Leave fields blank until confirmed.</p>
+<div class="actions"><button id="scan">Run ADB / Fastboot / raw USB discovery</button></div><div id="scan-status" class="result muted">No scan has been run.</div><pre id="scan-output">USB discovery results will appear here.</pre></section>
+<section class="panel"><h2>2 · Electrical evidence</h2>
+<p class="muted small">Enter readings taken by an actual instrument or technician. No default readings are supplied.</p>
+<div id="measurements"></div><div class="actions"><button class="secondary" id="add-measurement">Add measurement</button></div>
+<h3>Bench power supply used?</h3><label><select id="bench"><option value="no">No</option><option value="yes">Yes — qualified technician only</option></select></label>
+<div id="bench-gates" class="hidden"><div class="checks">
+<label><input type="checkbox" id="qualified"> Qualified technician confirmed</label>
+<label><input type="checkbox" id="procedure"> Manufacturer procedure confirmed</label>
+<label><input type="checkbox" id="polarity"> Polarity verified</label>
+<label><input type="checkbox" id="limit"> Current limit verified</label>
+</div></div>
+<div class="actions"><button id="assess">Create evidence assessment</button></div><div id="assessment-status" class="result muted">No assessment submitted.</div><pre id="assessment-output">Assessment output will appear here.</pre></section>
+</div>
+<section class="panel"><h2>3 · Interpretation boundaries</h2><ul class="muted"><li>No USB enumeration does not prove the motherboard is dead.</li><li>USB VID/PID mode detection does not establish exact phone model or PCB revision.</li><li>Measurements are recorded, not judged against universal voltage/current/resistance thresholds.</li><li>No component-level failure is confirmed without corroborating, model-specific evidence.</li></ul><p class="small muted">This initial workspace does not save a permanent case history and does not claim live multimeter or bench-supply integration. Evidence references should identify the actual instrument record or technician note.</p></section>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const token=()=>sessionStorage.getItem("penrose_session_token")||"";
+async function api(path,options={}){const response=await fetch(path,{...options,headers:{"Content-Type":"application/json",...(token()?{"X-Session-Token":token()}:{}),...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"HTTP "+response.status);return data;}
+const metrics=[["battery_voltage","Battery voltage","V"],["usb_input_voltage","USB input voltage","V"],["usb_input_current","USB input current","A"],["bench_supply_voltage","Bench supply voltage","V"],["bench_supply_current","Bench supply current","A"],["resistance_to_ground","Resistance to ground","ohm"]];
+function addMeasurement(){const row=document.createElement("div");row.className="measure";const sel=document.createElement("select");metrics.forEach(([v,n])=>sel.add(new Option(n,v)));const value=document.createElement("input");value.type="number";value.step="any";value.min="0";value.placeholder="Reading";value.setAttribute("aria-label","Measured value");const unit=document.createElement("input");unit.readOnly=true;unit.value=metrics[0][2];sel.addEventListener("change",()=>unit.value=metrics.find(x=>x[0]===sel.value)[2]);const source=document.createElement("select");source.add(new Option("Instrument","instrument"));source.add(new Option("Technician","technician"));const ref=document.createElement("input");ref.placeholder="Evidence reference";ref.maxLength=500;ref.setAttribute("aria-label","Evidence reference");const del=document.createElement("button");del.type="button";del.textContent="Remove";del.addEventListener("click",()=>row.remove());row.append(sel,value,unit,source,ref,del);$("measurements").append(row);}
+function collectMeasurements(){return [...$("measurements").children].map(row=>({metric:row.children[0].value,value:row.children[1].value,unit:row.children[2].value,source:row.children[3].value,evidence_reference:row.children[4].value.trim()})).filter(x=>x.value!==""||x.evidence_reference!=="").map(x=>({...x,value:Number(x.value)}));}
+$("add-measurement").addEventListener("click",addMeasurement);
+$("bench").addEventListener("change",()=> $("bench-gates").classList.toggle("hidden",$("bench").value!=="yes"));
+$("scan").addEventListener("click",async()=>{const b=$("scan");b.disabled=true;$("scan-status").textContent="Scanning…";try{const data=await api("/api/diagnostics/dead-phone-detection",{method:"POST",body:JSON.stringify({})});$("scan-status").textContent=data.interpretation+" Scan status: "+data.scan_status;$("scan-output").textContent=JSON.stringify(data,null,2);}catch(e){$("scan-status").textContent=e.message;$("scan-output").textContent="";}finally{b.disabled=false;}});
+$("assess").addEventListener("click",async()=>{const b=$("assess");b.disabled=true;$("assessment-status").textContent="Validating and submitting evidence…";const bench=$("bench").value==="yes";const payload={manufacturer:$("manufacturer").value.trim(),model:$("model").value.trim(),physical_board_revision:$("board").value.trim(),reported_mode:$("mode").value,measurements:collectMeasurements(),bench_supply_used:bench,qualified_technician_confirmed:$("qualified").checked,manufacturer_procedure_confirmed:$("procedure").checked,polarity_verified:$("polarity").checked,current_limit_verified:$("limit").checked};try{const data=await api("/api/diagnostics/dead-phone-assessment",{method:"POST",body:JSON.stringify(payload)});$("assessment-status").textContent=data.diagnostic_conclusion.summary+" State: "+data.state;$("assessment-output").textContent=JSON.stringify(data,null,2);}catch(e){$("assessment-status").textContent=e.message;$("assessment-output").textContent="Assessment rejected. Correct the evidence or safety confirmations and retry.";}finally{b.disabled=false;}});
+addMeasurement();
+</script></body></html>
