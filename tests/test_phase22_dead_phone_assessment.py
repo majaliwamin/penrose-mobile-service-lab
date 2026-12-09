@@ -5,15 +5,16 @@ from app.services.diagnostics.dead_phone_assessment import assess_dead_phone
 
 def test_dead_phone_with_damaged_port_does_not_claim_dead_board():
     result = assess_dead_phone({"reported_mode": "charging_port_damaged"})
-    assert result["state"] == "usb_path_unavailable"
-    assert result["usb_path_available"] is False
+    assert result["state"] == "awaiting_qualified_measurements"
+    assert result["usb_path_available"] is None
+    assert result["usb_path_status"] == "not_independently_verified"
     assert result["diagnostic_conclusion"]["status"] == "not_confirmed"
     assert "mainboard is dead" not in result["diagnostic_conclusion"]["summary"].lower()
 
 
 def test_no_usb_and_no_measurements_requests_board_level_evidence():
     result = assess_dead_phone({"reported_mode": "usb_not_detected"})
-    assert result["state"] == "usb_path_unavailable"
+    assert result["state"] == "awaiting_qualified_measurements"
     assert result["measurements"] == []
     assert any("board-side power assessment" in step for step in result["recommended_next_steps"])
 

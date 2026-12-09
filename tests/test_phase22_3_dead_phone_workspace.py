@@ -26,7 +26,6 @@ def test_dead_phone_laboratory_page_is_served(api):
         page = response.read().decode("utf-8")
         assert response.status == 200
         assert "Penrose · Dead Phone Laboratory" in page
-        assert 'href="/dead-phone"' in page
         assert 'onclick="window.location.href' not in page
         assert "Run ADB / Fastboot / raw USB discovery" in page
         assert "/api/diagnostics/dead-phone-assessment" in page
@@ -94,3 +93,11 @@ def test_dead_phone_bench_supply_requires_every_safety_gate(missing_gate):
     payload[missing_gate] = False
     with pytest.raises(ValueError, match="bench-supply evidence requires"):
         assess_dead_phone(payload)
+
+
+def test_main_navigation_links_to_dead_phone_laboratory(api):
+    request = urllib.request.Request(api + "/", headers={"Accept": "text/html"})
+    with urllib.request.urlopen(request, timeout=5) as response:
+        page = response.read().decode("utf-8")
+        assert response.status == 200
+        assert 'href="/dead-phone"' in page
