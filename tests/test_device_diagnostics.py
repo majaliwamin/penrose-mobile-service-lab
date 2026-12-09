@@ -125,6 +125,15 @@ def test_rejects_unlisted_diagnostic_sections():
     assert commands == []
 
 
+def test_rejects_non_list_sections_payload():
+    service, _, commands = make_service()
+
+    with pytest.raises(DeviceDiagnosticsError, match="sections must be a list"):
+        service.collect("192.168.1.118:34135", sections="battery")
+
+    assert commands == []
+
+
 def test_supports_individual_sections_without_running_other_queries():
     service, _, commands = make_service()
     report = service.collect("192.168.1.118:34135", sections=["battery"])
