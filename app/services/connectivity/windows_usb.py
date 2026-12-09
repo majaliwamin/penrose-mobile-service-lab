@@ -21,7 +21,8 @@ _ANDROID_HINTS = (
     "vivo", "oneplus", "motorola", "huawei", "honor", "tecno", "infinix",
     "google", "pixel", "vid_18d1", "vid_04e8", "vid_2717",
     "vid_22d9", "vid_2a70", "vid_12d1", "vid_0e8d", "vid_22b8",
-    "vid_0fce", "vid_05c6",
+    "vid_0fce", "vid_05c6", "apple", "iphone", "vid_05ac",
+    "vid_19d2", "vid_2cb7",
 )
 _POWERSHELL_QUERY = (
     "Get-PnpDevice -PresentOnly | "
