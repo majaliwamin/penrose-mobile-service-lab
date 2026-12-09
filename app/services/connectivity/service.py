@@ -293,6 +293,57 @@ class ConnectivityWorkspaceService:
             )
         ]
 
+    def transport_reconciliation(self):
+        """Group observations only when the exact stable device identifier matches.
+
+        Different USB serials and Wi-Fi host:port values are never joined using
+        model metadata. Those weaker matches remain advisory handover candidates.
+        """
+        groups = {}
+        for item in self.endpoints.values():
+            group = groups.setdefault(item.device_id, {
+                "device_id": item.device_id,
+                "identity_basis": "same_observed_identifier",
+                "observations": [],
+                "transports": [],
+                "connection_states": {},
+                "first_seen": item.first_seen,
+                "last_seen": item.last_seen,
+            })
+            group["observations"].append({
+                "transport": item.transport,
+                "connection_state": item.connection_state,
+                "endpoint_masked": item.endpoint_masked,
+                "discovery_source": item.discovery_source,
+                "provenance": item.provenance,
+                "confidence": item.confidence,
+                "capabilities": dict(item.capabilities),
+                "last_seen": item.last_seen,
+            })
+            if item.transport not in group["transports"]:
+                group["transports"].append(item.transport)
+            group["connection_states"][item.transport] = item.connection_state
+            group["first_seen"] = min(group["first_seen"], item.first_seen)
+            group["last_seen"] = max(group["last_seen"], item.last_seen)
+
+        results = sorted(groups.values(), key=lambda group: group["device_id"])
+        for group in results:
+            group["transports"].sort()
+            group["observations"].sort(
+                key=lambda observation: (
+                    observation["transport"], observation["endpoint_masked"]
+                )
+            )
+            group["observation_count"] = len(group["observations"])
+            group["cross_transport_match"] = len(group["transports"]) > 1
+        return {
+            "group_count": len(results),
+            "groups": results,
+            "policy": (
+                "exact_identifier_only; model_metadata_candidates_are_not_merged"
+            ),
+        }
+
     def _handover_diagnostics(self):
         """Report cautious cross-transport identity candidates without merging.
 
@@ -346,6 +397,7 @@ class ConnectivityWorkspaceService:
             "generated_at": datetime.now(UTC).isoformat(),
             "devices": self.devices(identity, include_target=include_target),
             "handover_diagnostics": self._handover_diagnostics(),
+            "transport_reconciliation": self.transport_reconciliation(),
             "transports": self.assessments(identity),
             "toolchain": self.assess_toolchain(),
             "settings": self.config.to_dict(),
