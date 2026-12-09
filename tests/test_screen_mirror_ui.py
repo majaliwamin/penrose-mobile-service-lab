@@ -1,3 +1,5 @@
+"""UI and API regression checks for screen mirroring."""
+
 from pathlib import Path
 
 
