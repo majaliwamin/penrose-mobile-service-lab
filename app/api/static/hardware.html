@@ -95,13 +95,12 @@ const label=document.createElementNS("http://www.w3.org/2000/svg","text");label.
 const detail=document.createElementNS("http://www.w3.org/2000/svg","text");detail.setAttribute("x","400");detail.setAttribute("y","270");detail.setAttribute("text-anchor","middle");detail.setAttribute("fill","#94a3b8");detail.setAttribute("font-size","13");detail.textContent=message;group.append(detail);
 }
 async function loadBoardImage(){
-const board=$("#board").value,side=$("#side").value,target=selectedPcbTarget();
-if(!board){showBoardPlaceholder("No exact-revision board reference is curated.");return;}
+const side=$("#side").value,target=selectedPcbTarget();
 if(!target||target.physical_pcb_revision_status!=="independently_verified"){
 showBoardPlaceholder("Select a connected device with independently approved physical PCB revision evidence.");return;
 }
 try{
-const asset=await api("/api/hardware/board-image?board_id="+encodeURIComponent(board)+"&side="+encodeURIComponent(side)+"&device_ref="+encodeURIComponent(target.device_ref));
+const asset=await api("/api/hardware/board-image?side="+encodeURIComponent(side)+"&device_ref="+encodeURIComponent(target.device_ref));
 const group=$("#viewport");group.replaceChildren();
 const image=document.createElementNS("http://www.w3.org/2000/svg","image");
 image.setAttribute("x","35");image.setAttribute("y","30");image.setAttribute("width","730");image.setAttribute("height","460");image.setAttribute("preserveAspectRatio","xMidYMid meet");image.setAttribute("href",asset.data_uri);group.append(image);
