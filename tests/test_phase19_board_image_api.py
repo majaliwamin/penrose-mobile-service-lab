@@ -19,9 +19,9 @@ def test_board_image_route_fails_closed_for_empty_catalogue(isolated_data_dir):
         try:
             urllib.request.urlopen(url, timeout=5)
         except urllib.error.HTTPError as error:
-            assert error.code == 404
+            assert error.code == 409
             payload = json.loads(error.read().decode("utf-8"))
-            assert "No unique curated board reference" in payload["error"]
+            assert "exact physical board revision has not been verified" in payload["error"]
         else:
             raise AssertionError("An unknown board image must not be served.")
     finally:
