@@ -25,6 +25,7 @@ from .apple import assess_apple_devices
 from .bluetooth import assess_bluetooth
 from .config import ConnectivityConfig, validate_setting
 from .models import DeviceEndpoint
+from .technician_report import build_technician_report
 from .toolchain import assess_toolchain as assess_toolchain_tools
 from .usb import USBTransport
 from .usb_diagnostics import assess_usb as assess_usb_devices
@@ -564,6 +565,30 @@ class ConnectivityWorkspaceService:
                 "bluetooth_transport": "unsupported",
             },
         }
+
+    def technician_report(self, identity=None, *, usb_diagnosis=None):
+        """Build a consolidated, redacted report from already-collected evidence.
+
+        This method does not run discovery or device commands. USB diagnosis is
+        included only when the caller explicitly supplies a prior read-only
+        usb_diagnostics result.
+        """
+        self._require(identity, "view")
+        report = build_technician_report(
+            generated_at=datetime.now(UTC).isoformat(),
+            devices=self.devices(identity),
+            usb_diagnosis=usb_diagnosis,
+            transport_reconciliation=self.transport_reconciliation(),
+            session_timeline=self.session_timeline(identity),
+            errors=[redact_value(error) for error in self.errors],
+        )
+        self._record(
+            "view", identity, "completed",
+            report_type="technician_diagnostic_report",
+            device_count=report["summary"]["device_count"],
+            finding_count=report["summary"]["finding_count"],
+        )
+        return report
 
     # ----------------------------------------------------------------- actions
     def refresh(self, identity=None):
