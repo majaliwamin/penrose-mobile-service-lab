@@ -1,10 +1,9 @@
 """Tests for read-only Apple device identification."""
-from app.engines.android_diagnostics.commands import CommandResult
 from types import SimpleNamespace
 
+from app.engines.android_diagnostics.commands import CommandResult
 from app.services.connectivity.apple import assess_apple_devices
 from app.services.connectivity.service import ConnectivityWorkspaceService
-
 
 UDID = "00008030-001C195E0E91802E"
 
@@ -16,16 +15,14 @@ class FakeAppleRunner:
         self.calls = []
 
     def resolve(self, executable):
-        if executable == "idevice_id" and self.available:
-            return "idevice_id.exe", "configured", ""
+        if executable in {"idevice_id", "ideviceinfo"} and self.available:
+            return executable + ".exe", "configured", ""
         return None, "unavailable", "not installed"
 
     def run(self, executable, args, timeout=None):
         self.calls.append((executable, tuple(args), timeout))
         if args == ["-l"]:
-            return CommandResult(0, UDID + "
-invalid-id
-", "")
+            return CommandResult(0, UDID + "\\ninvalid-id\\n", "")
         key = args[-1]
         if key in self.missing_keys:
             return CommandResult(1, "", "not available")
@@ -38,8 +35,7 @@ invalid-id
             "CPUArchitecture": "arm64",
             "DeviceClass": "iPhone",
         }
-        return CommandResult(0, values.get(key, "") + "
-", "")
+        return CommandResult(0, values.get(key, "") + "\\n", "")
 
 
 def test_reads_allowlisted_metadata_and_maps_known_iphone():
@@ -63,8 +59,7 @@ def test_unknown_product_type_is_not_guessed():
 
     def run(executable, args, timeout=None):
         if args[-1:] == ["ProductType"]:
-            return CommandResult(0, "iPhone99,99
-", "")
+            return CommandResult(0, "iPhone99,99\\n", "")
         return original(executable, args, timeout)
 
     runner.run = run
@@ -91,9 +86,8 @@ def test_partial_metadata_remains_visible_and_reports_missing_fields():
 def test_no_device_identifier_is_returned_even_for_multiple_rows():
     runner = FakeAppleRunner()
     result = assess_apple_devices(runner)
-    assert "identifier" in result["devices"][0]
+    assert result["devices"][0]["identifier"] == "[REDACTED]"
     assert UDID not in repr(result)
-
 
 
 def test_connectivity_service_exposes_apple_diagnostics(tmp_path):
