@@ -34,6 +34,10 @@ from app.services.connectivity.validation import ConnectivityValidationError
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
+from app.services.diagnostics.board_asset_delivery import (
+    BoardAssetUnavailable,
+    load_verified_board_asset,
+)
 from app.services.diagnostics.physical_pcb_verification import (
     PCBVerificationError,
     PhysicalPCBVerificationService,
@@ -387,9 +391,19 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     detected[field] = value.strip()
                 if len(detected) != 3:
                     continue
+                device_ref = self.server.pcb_verification.device_reference(device_id)
+                approved_pcb = self.server.pcb_verification.approved_revision_for_device(
+                    device_ref,
+                    manufacturer=detected["manufacturer"],
+                    model=detected["model"],
+                    variant=detected["variant"],
+                )
                 targets.append({
-                    "device_ref": self.server.pcb_verification.device_reference(device_id),
+                    "device_ref": device_ref,
                     **detected,
+                    "physical_pcb_revision": approved_pcb["board_revision"] if approved_pcb else None,
+                    "physical_pcb_revision_status": "independently_verified" if approved_pcb else "not_verified",
+                    "pcb_evidence_id": approved_pcb["evidence_id"] if approved_pcb else None,
                     "freshness": "Fresh",
                     "transport": device.get("transport", "unknown"),
                 })
@@ -437,14 +451,75 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 },
             }
         if path == "/api/hardware/board-image":
-            self._identity(query=query, permission="diagnostics.view")
-            # Browser-selected catalogue entries are not proof of the connected phone.
-            # Until server-side detection exposes an exact physical PCB revision,
-            # never serve an image, even when a curated asset exists.
-            raise APIError(
-                409,
-                "Visual localisation unavailable - exact physical board revision has not been verified by device detection.",
+            identity = self._identity(query=query, permission="diagnostics.view")
+            board_id = self._query_value(query, "board_id") or ""
+            side = self._query_value(query, "side") or "front"
+            device_ref = self._query_value(query, "device_ref") or ""
+            if not board_id or not device_ref:
+                raise APIError(400, "board_id and a freshly detected device_ref are required.")
+
+            live_match = None
+            for device in self.connectivity.devices(identity, include_target=False):
+                device_id = device.get("device_id")
+                identification = device.get("identification")
+                if not isinstance(device_id, str) or not isinstance(identification, dict):
+                    continue
+                if self.server.pcb_verification.device_reference(device_id) != device_ref:
+                    continue
+                if str(device.get("freshness", "")).casefold() != "fresh":
+                    continue
+                detected = {}
+                for field in ("manufacturer", "model", "variant"):
+                    item = identification.get(field)
+                    if not isinstance(item, dict) or item.get("status") != "detected":
+                        break
+                    value = item.get("value")
+                    if not isinstance(value, str) or not value.strip():
+                        break
+                    detected[field] = value.strip()
+                if len(detected) == 3:
+                    live_match = detected
+                    break
+            if live_match is None:
+                raise APIError(409, "The selected device is no longer freshly connected with detected manufacturer, model and variant.")
+
+            approved_pcb = self.server.pcb_verification.approved_revision_for_device(
+                device_ref,
+                manufacturer=live_match["manufacturer"],
+                model=live_match["model"],
+                variant=live_match["variant"],
             )
+            if approved_pcb is None:
+                raise APIError(409, "No unambiguous independently approved physical PCB revision exists for this currently connected device.")
+
+            detected_identity = {
+                field: {"value": live_match[field], "status": "detected"}
+                for field in ("manufacturer", "model", "variant")
+            }
+            detected_identity["hardware_revision"] = {
+                "value": approved_pcb["board_revision"],
+                "status": "verified",
+                "source": "independent_physical_pcb_verification",
+                "evidence_id": approved_pcb["evidence_id"],
+                "verified_by": approved_pcb["verifier"],
+                "reviewed_at": approved_pcb["reviewed_at"],
+            }
+            catalogue_path = Path(__file__).resolve().parents[1] / "resources" / "hardware_intelligence" / "catalogue.json"
+            try:
+                raw_catalogue = json.loads(catalogue_path.read_text(encoding="utf-8"))
+                catalogue = validate_hardware_catalogue(raw_catalogue)
+                return 200, load_verified_board_asset(
+                    catalogue,
+                    board_id,
+                    side,
+                    detected_identity=detected_identity,
+                    asset_root=Path(__file__).resolve().parents[1] / "resources",
+                )
+            except BoardAssetUnavailable as exc:
+                raise APIError(409, str(exc)) from exc
+            except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+                _log.exception("verified board image could not be delivered")
+                raise APIError(503, "hardware reference catalogue is unavailable or invalid") from exc
 
         workspace = self.workspace
         if path == "/":
