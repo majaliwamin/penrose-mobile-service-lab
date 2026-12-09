@@ -104,7 +104,21 @@ const asset=await api("/api/hardware/board-image?side="+encodeURIComponent(side)
 const group=$("#viewport");group.replaceChildren();
 const image=document.createElementNS("http://www.w3.org/2000/svg","image");
 image.setAttribute("x","35");image.setAttribute("y","30");image.setAttribute("width","730");image.setAttribute("height","460");image.setAttribute("preserveAspectRatio","xMidYMid meet");image.setAttribute("href",asset.data_uri);group.append(image);
-$("#provenance").textContent=JSON.stringify({board_image:asset.source,side:asset.side,sha256:asset.sha256},null,2);
+(asset.markers||[]).forEach(marker=>{
+ const circle=document.createElementNS("http://www.w3.org/2000/svg","circle");
+ circle.setAttribute("cx",String(35+Number(marker.x)*730));
+ circle.setAttribute("cy",String(30+Number(marker.y)*460));
+ circle.setAttribute("r",String(Math.max(8,Number(marker.radius)*730)));
+ circle.setAttribute("fill","none");circle.setAttribute("stroke","#ef4444");circle.setAttribute("stroke-width","4");
+ circle.setAttribute("aria-label",String(marker.component||"Suspected inspection area"));
+ const label=document.createElementNS("http://www.w3.org/2000/svg","text");
+ label.setAttribute("x",String(35+Number(marker.x)*730));
+ label.setAttribute("y",String(30+Number(marker.y)*460-12));
+ label.setAttribute("text-anchor","middle");label.setAttribute("fill","#fecaca");label.setAttribute("font-size","13");
+ label.textContent=String(marker.component||"Suspected area")+" · inspect";
+ group.append(circle,label);
+});
+$("#provenance").textContent=JSON.stringify({board_image:asset.source,side:asset.side,sha256:asset.sha256,markers:asset.markers||[],safety:asset.safety},null,2);
 }catch(error){showBoardPlaceholder(error.message);}
 }
 async function loadDeviceEvidence(){
