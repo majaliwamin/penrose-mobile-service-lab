@@ -10,7 +10,7 @@ import re
 import subprocess
 import time
 
-from app.services.connectivity.validation import validate_serial
+from app.engines.android_diagnostics.engine import is_valid_serial
 from app.services.diagnostics.redaction import mask_identifier
 
 
@@ -144,10 +144,9 @@ class AndroidDeviceDiagnostics:
 
     def collect(self, serial, *, sections=None, identity=None):
         """Collect selected allowlisted sections from a currently authorised device."""
-        try:
-            target = validate_serial(serial)
-        except (TypeError, ValueError) as exc:
-            raise DeviceDiagnosticsError("Select a valid ADB device endpoint.") from exc
+        if not is_valid_serial(serial):
+            raise DeviceDiagnosticsError("Select a valid ADB device endpoint.")
+        target = serial
         if sections is None:
             selected = set(_ALLOWED_SECTIONS)
         elif isinstance(sections, (list, tuple, set)) and all(
