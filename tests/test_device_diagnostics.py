@@ -56,9 +56,10 @@ def make_service(*, adb_state="device"):
             output = "samsung\n"
         elif command[-3:] == ["shell", "getprop", "ro.product.model"]:
             output = "SM-M135FU\n"
-        elif command[-3:] == ["shell", "getprop", "ro.product.device"]:
-            output = "m13\n"
-        elif command[-3:] == ["shell", "getprop", "ro.build.product"]:
+        elif command[-3:] in (
+            ["shell", "getprop", "ro.product.device"],
+            ["shell", "getprop", "ro.build.product"],
+        ):
             output = "m13\n"
         elif command[-3:] == ["shell", "getprop", "ro.build.version.release"]:
             output = "14\n"
