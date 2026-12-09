@@ -72,6 +72,17 @@ that raw USB boot modes are not scanned by this endpoint, and confirms that no
 device power or state is changed. A missing enumeration is returned as limited
 evidence, never as a dead-board diagnosis.
 
+A permission-gated `GET /api/diagnostics/dead-phone-raw-usb-scan` route now
+uses the new read-only PyUSB enumerator for the starter-pack's allowlisted
+VID/PID modes: Qualcomm EDL/diagnostic, MediaTek BROM/Preloader, Apple DFU/
+Recovery/normal-mode range, Samsung Download, Unisoc/Spreadtrum and HiSilicon.
+It reads USB descriptor identifiers only; it does not read serial strings,
+claim interfaces, detach drivers, send USB transfers or flash devices. The
+result labels identity confidence as mode-only: VID/PID does not establish
+the exact phone model or PCB revision. PyUSB is optional and is included in
+the existing `instruments` extra (`pip install .[instruments]`). A missing
+backend and an empty scan are reported separately.
+
 A technician-initiated `POST /api/diagnostics/dead-phone-detection` route
 also runs the existing audited connectivity refresh and returns the current
 ADB/Fastboot device snapshot, scan errors and explicit limitations. It is
