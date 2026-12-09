@@ -137,9 +137,10 @@ TECH = {"actor": "tech", "role": "technician"}
 # ------------------------------------------------------------------ validation
 def test_endpoint_port_and_pairing_validation():
     assert validate_endpoint(" 192.168.1.20:5555 ") == ENDPOINT
+    assert validate_endpoint("[2001:0db8::1]:5555") == "[2001:db8::1]:5555"
     assert validate_port("5555") == 5555
     assert validate_pairing_code("12 34 56") == PAIR_CODE
-    for bad in ("host;5555", "bad host:5555", "host:70000", "[::1]:5555", "host"):
+    for bad in ("host;5555", "bad host:5555", "host:70000", "[bad::host]:5555", "2001:db8::1:5555", "host"):
         with pytest.raises(ConnectivityValidationError):
             validate_endpoint(bad)
     with pytest.raises(ConnectivityValidationError):
@@ -394,6 +395,26 @@ def test_mdns_parser_skips_malformed_rows():
         "adb-tls-pairing._tcp.local. bad_host 7123\n"
     )
     assert len(parse_mdns_services(output)) == 1
+
+
+def test_mdns_parser_handles_host_port_ipv6_and_deduplicates():
+    output = (
+        "List of discovered mdns services:\\n"
+        "adb-tls-connect._tcp.local. 192.168.1.40 5555\\n"
+        "adb-tls-connect._tcp.local. 192.168.1.40:5555\\n"
+        "adb-tls-pairing._tcp.local. [2001:db8::2]:7123\\n"
+        "adb-other._tcp.local. 192.168.1.41 9999\\n"
+    )
+    endpoints = parse_mdns_services(output)
+    assert len(endpoints) == 2
+    assert {item.endpoint for item in endpoints} == {
+        "192.168.1.40:5555", "[2001:db8::2]:7123",
+    }
+    pairing = next(item for item in endpoints if item.connection_state == "pairing_required")
+    assert pairing.capabilities["pair"] is True
+    assert pairing.capabilities["connect"] is False
+    assert all(item.capabilities["adb_shell"] is False for item in endpoints)
+    assert all("reachability is not confirmed" in item.notes[0] for item in endpoints)
 
 
 # --------------------------------------------------------------- RBAC and audit
