@@ -12,7 +12,7 @@ import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, func
 
 from app.core.database import init_db, session_scope
 from app.models.device_history import DeviceObservationEvent
@@ -254,7 +254,7 @@ class ConnectivityWorkspaceService:
 
     def _persist_session_event(self, event):
         """Persist only redacted identifiers and bounded diagnostic metadata."""
-        if not self.db_path:
+        if not getattr(self, "db_path", None):
             return
         try:
             observed_at = datetime.fromisoformat(event["observed_at"])
@@ -336,7 +336,7 @@ class ConnectivityWorkspaceService:
                         "freshness": row.freshness or None,
                         "detail": row.detail_redacted or None,
                     } for row in rows]
-                    count = len(events)
+                    count = session.scalar(select(func.count()).select_from(DeviceObservationEvent)) or 0
                 return {
                     "scope": "persistent_device_history",
                     "persistent": True,
