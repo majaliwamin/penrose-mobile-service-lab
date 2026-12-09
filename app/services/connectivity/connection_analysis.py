@@ -21,8 +21,18 @@ def analyze_usb_connection(report):
     pnp_problem = [
         row for row in rows
         if isinstance(row, dict)
-        and str(row.get("status") or "").lower() not in {"ok", "unknown", ""}
+        and (
+            str(row.get("status") or "").lower() not in {"ok", "unknown", ""}
+            or bool((row.get("problem") or {}).get("has_problem"))
+        )
     ]
+    problem_codes = sorted({
+        (row.get("problem") or {}).get("code")
+        for row in pnp_problem
+        if isinstance(row.get("problem"), dict)
+        and isinstance((row.get("problem") or {}).get("code"), int)
+        and (row.get("problem") or {}).get("code") > 0
+    })
     mtp_rows = [
         row for row in rows
         if isinstance(row, dict)
@@ -32,11 +42,21 @@ def analyze_usb_connection(report):
     if pnp_problem:
         code, severity = "windows_pnp_device_error", "warning"
         title = "Windows reports a USB device problem"
-        cause = "Windows Plug-and-Play returned a non-OK status for a likely phone/Android device."
+        problem_details = [
+            (row.get("problem") or {}).get("detail")
+            for row in pnp_problem
+            if isinstance(row.get("problem"), dict)
+            and (row.get("problem") or {}).get("detail")
+        ]
+        cause = (
+            "; ".join(dict.fromkeys(problem_details))
+            if problem_details else
+            "Windows Plug-and-Play returned a non-OK status for a likely phone/Android device."
+        )
         actions = [
-            "Open Device Manager and inspect the affected phone/Android USB entry and its status code.",
-            "Check the phone manufacturer's official USB/ADB driver package and Windows Update; do not change drivers automatically.",
-            "Reconnect the phone after resolving the reported Device Manager problem, then run detection again.",
+            "Open Device Manager, open the affected phone/Android USB entry, and compare its General-tab status with the reported problem code.",
+            "Use the exact model and Windows version to consult the manufacturer's official driver/support guidance; do not change drivers automatically.",
+            "If Windows reports a cable or device communication fault, test a known data cable and direct USB port before considering driver changes.",
         ]
     elif adb_state == "unauthorized":
         code, severity = "adb_authorization_required", "action"
@@ -130,6 +150,7 @@ def analyze_usb_connection(report):
             "fastboot": fastboot_state,
             "windows_pnp": physical_state,
             "pnp_problem_count": len(pnp_problem),
+            "pnp_problem_codes": problem_codes,
             "mtp_like_count": len(mtp_rows),
         },
         "read_only": True,
