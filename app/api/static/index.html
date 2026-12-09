@@ -308,6 +308,10 @@
     .dash-feed-item.warning i { background: var(--dash-amber); }
     .dash-feed-item.critical i { background: var(--dash-red); }
     .dash-feed-item b { display: block; font-weight: 600; }
+    .dash-pending-row { display: block; width: 100%; text-align: left; padding: 8px 9px; border-radius: 8px; border: 1px solid #22305a; background: #0d1734; color: inherit; cursor: pointer; }
+    .dash-pending-row:hover, .dash-pending-row:focus-visible { border-color: var(--dash-blue); background: #122045; }
+    .dash-pending-row b { display: block; font-size: 11px; font-weight: 600; }
+    .dash-pending-row small { color: var(--dash-muted); font-size: 10px; }
     .dash-feed-item small { color: var(--dash-muted); }
     .dash-table-wrap { overflow: auto; max-height: 240px; border-radius: 8px; border: 1px solid #22315c; }
     .dash-table { width: 100%; border-collapse: collapse; font-size: 11px; }
@@ -488,6 +492,15 @@
                 <div class="dash-actions">
                   <button id="dash-connectivity-open" class="secondary" type="button">Open Connectivity</button>
                   <button id="dash-connectivity-refresh" data-dash-permission="diagnostics.run" type="button">Refresh Devices</button>
+                </div>
+              </section>
+
+              <section class="dash-panel span-3" id="dash-pending-panel" aria-labelledby="dash-pending-title">
+                <div class="dash-panel-head"><h3 id="dash-pending-title">Pending Work</h3><span id="dash-pending-count" class="dash-muted">Checking…</span></div>
+                <div id="dash-pending-list" class="dash-feed"><p class="dash-skeleton">Loading open work…</p></div>
+                <div class="dash-actions">
+                  <button id="dash-pending-repair" class="secondary" type="button">Open Technician Workspace</button>
+                  <button id="dash-pending-quality" class="secondary" type="button">Open QA</button>
                 </div>
               </section>
 
@@ -3045,6 +3058,55 @@ Physical hardware and optional instrument validation are not claimed unless real
       });
     }
 
+    const DASH_OPEN_PLAN_STATUSES = new Set([
+      "planned", "preflight_passed", "blocked", "confirmed", "in_progress",
+      "awaiting_verification",
+    ]);
+
+    function dashRenderPending(plans, queue) {
+      const host = $("#dash-pending-list");
+      if (!host) return;
+      host.replaceChildren();
+      if (plans === null && queue === null) {
+        dashSetText("dash-pending-count", "Unavailable");
+        return dashPanelMessage("#dash-pending-list", "Open work is not available for your role.", true);
+      }
+      const openPlans = (plans || []).filter((plan) =>
+        DASH_OPEN_PLAN_STATUSES.has(String(plan.status || "").toLowerCase()));
+      const cases = (queue && queue.cases) || [];
+      const items = [
+        ...openPlans.map((plan) => ({
+          tab: "repair",
+          title: `Repair plan #${plan.id}`,
+          detail: `${plan.status} · ${(plan.actions || []).length} action(s) · ${dashTime(plan.created_at)}`,
+        })),
+        ...cases.map((row) => ({
+          tab: "quality",
+          title: `QA ${row.reference || `#${row.repair_record_id}`}`,
+          detail: `${row.qa_status || "not started"} · ${row.device || "unidentified device"}`,
+        })),
+      ];
+      dashSetText("dash-pending-count", items.length ? `${items.length} open` : "None open");
+      if (!items.length) {
+        return dashPanelMessage("#dash-pending-list",
+          "No open repair plan or QA case. Create a plan in the Technician Workspace.");
+      }
+      items.slice(0, 6).forEach((item) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "dash-pending-row";
+        button.innerHTML = `<b>${dashEscape(item.title)}</b><small>${dashEscape(item.detail)}</small>`;
+        button.addEventListener("click", () => showTab(item.tab));
+        host.appendChild(button);
+      });
+      if (items.length > 6) {
+        const more = document.createElement("p");
+        more.className = "dash-muted";
+        more.textContent = `${items.length - 6} more open item(s).`;
+        host.appendChild(more);
+      }
+    }
+
     function dashRenderKpis(kpis) {
       const map = {
         devices: kpis.connected_devices, firmware: kpis.firmware_packages,
@@ -3384,17 +3446,20 @@ Physical hardware and optional instrument validation are not claimed unless real
         order: $("#dash-fw-order").value,
       });
       try {
-        const [snapshot, connectivitySnapshot] = await Promise.all([
+        const [snapshot, connectivitySnapshot, , pendingPlans, pendingQueue] = await Promise.all([
           dashFetch(`/api/dashboard?${params.toString()}`),
           dashFetch("/api/connectivity").catch(() => ({
             transports: [], devices: [], errors: ["Connectivity view unavailable."],
           })),
           dashApplyPermissions(),
+          dashFetch("/api/repair/plans?limit=20").catch(() => null),
+          dashFetch("/api/quality/qa/queue?include_completed=false").catch(() => null),
         ]);
         state.dashboard.data = snapshot;
         dashRenderKpis(snapshot.kpis || {});
         dashRenderDevice(snapshot.device || {});
         dashRenderConnectivity(connectivitySnapshot);
+        dashRenderPending(pendingPlans, pendingQueue);
         dashRenderAnalytics(snapshot.firmware_analytics || {});
         dashRenderHealth(snapshot.health || {});
         dashRenderActivity(snapshot.activity || {});
@@ -3806,6 +3871,8 @@ Physical hardware and optional instrument validation are not claimed unless real
     $("#dash-device-details-button").addEventListener("click", () => showTab("diagnostics"));
     $("#dash-device-diagnostics").addEventListener("click", () => dashQuickDiagnostics().catch(showError));
     $("#dash-connectivity-open").addEventListener("click", () => showTab("connectivity"));
+    $("#dash-pending-repair").addEventListener("click", () => showTab("repair"));
+    $("#dash-pending-quality").addEventListener("click", () => showTab("quality"));
     $("#dash-connectivity-refresh").addEventListener("click", () => {
       connRefresh().then(() => dashRefresh()).catch(showError);
     });
