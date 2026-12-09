@@ -152,6 +152,8 @@ class AndroidDeviceDiagnostics:
         selected = set(sections or _ALLOWED_SECTIONS)
         if not selected or not selected.issubset(_ALLOWED_SECTIONS):
             raise DeviceDiagnosticsError("Only device_info, battery and storage diagnostics are supported.")
+        self.connectivity._require(identity, "discovery")
+        self.connectivity._throttled(identity, "device_diagnostics", mask_identifier(target))
         adb = self._adb_path()
         self._require_authorised(adb, target)
         started = self._monotonic()
