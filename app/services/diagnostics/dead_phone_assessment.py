@@ -101,6 +101,28 @@ def assess_dead_phone(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("at most 30 measurement observations may be submitted")
     measurements = [_measurement(item) for item in measurements_raw]
 
+    # USB scan observations are supporting evidence only. Empty scans never prove
+    # physical path unavailability; positive scans establish only an observed interface.
+    usb_discovery = payload.get("usb_discovery")
+    if usb_discovery is not None and not isinstance(usb_discovery, dict):
+        raise TypeError("usb_discovery must be an object")
+    usb_discovery = usb_discovery or {}
+    scan_status = str(usb_discovery.get("scan_status", "")).strip().lower()
+    detected_devices = usb_discovery.get("detected_devices", [])
+    if not isinstance(detected_devices, list):
+        raise TypeError("usb_discovery.detected_devices must be a list")
+    if len(detected_devices) > 100:
+        raise ValueError("usb_discovery may contain at most 100 detected devices")
+    if scan_status == "completed" and detected_devices:
+        usb_path_available = True
+        usb_path_status = "supported_interface_detected"
+    elif scan_status == "completed":
+        usb_path_available = None
+        usb_path_status = "no_supported_interface_detected_not_proof_of_unavailability"
+    else:
+        usb_path_available = None
+        usb_path_status = "not_independently_verified"
+
     bench_used = bool(payload.get("bench_supply_used", False))
     bench_gates = {
         "qualified_technician_confirmed": bool(payload.get("qualified_technician_confirmed", False)),
@@ -161,8 +183,14 @@ def assess_dead_phone(payload: dict[str, Any]) -> dict[str, Any]:
             "physical_board_revision": board_revision or None,
         },
         "reported_mode": mode,
-        "usb_path_available": None,
-        "usb_path_status": "not_independently_verified",
+        "usb_path_available": usb_path_available,
+        "usb_path_status": usb_path_status,
+        "usb_discovery_evidence": {
+            "scan_status": scan_status or "not_provided",
+            "detected_device_count": len(detected_devices),
+            "evidence_origin": "client_submitted_scan_observation",
+            "trusted_as_server_verified": False,
+        },
         "bench_supply_used": bench_used,
         "bench_safety_confirmations": bench_gates,
         "measurements": [item.to_dict() for item in measurements],
@@ -175,7 +203,8 @@ def assess_dead_phone(payload: dict[str, Any]) -> dict[str, Any]:
         },
         "recommended_next_steps": next_steps,
         "limitations": [
-            "USB path availability is unknown until independent USB discovery is recorded; the reported symptom alone does not establish it.",
+            "A positive supported-interface observation confirms only that interface was seen; an empty or failed scan does not prove physical USB-path unavailability.",
+            "USB discovery submitted by the browser is recorded as a client observation and is not cryptographically or server-side attested.",
             "A missing USB connection does not prove that the phone or motherboard is electrically dead.",
             "A recorded voltage, current or resistance value is not interpreted using universal thresholds.",
             "No PMIC, charging IC, CPU, RAM, storage or board fault is declared without corroborating evidence.",
