@@ -46,3 +46,14 @@ def test_hardware_workspace_is_served_and_contains_interactive_controls(api):
     assert 'id="stage"' in html
     assert "penrose_session_token" in html
     assert "Verified board image unavailable" in html
+
+
+
+def test_hardware_workspace_displays_live_device_identity_evidence_panel(api):
+    with urllib.request.urlopen(api + "/hardware", timeout=5) as response:
+        html = response.read().decode("utf-8")
+    assert 'id="deviceEvidence"' in html
+    assert 'api("/api/connectivity/devices")' in html
+    assert "hardware_revision" in html
+    assert "Not independently detected" in html
+    assert "Boot revision hints are not treated as physical PCB revision." in html

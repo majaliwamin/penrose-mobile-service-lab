@@ -22,6 +22,7 @@ a{color:var(--accent)}@media(max-width:850px){.layout{grid-template-columns:1fr}
 <header><h1>Penrose Hardware Intelligence</h1><p>Verified schematics · PCB boardviews · component intelligence</p></header>
 <main>
 <div class="warning">Reference-only workspace. Only exact-revision, rights-cleared material may be displayed. A mapped area is an inspection lead, not confirmation of a failed component. This workspace does not run device commands or repair actions.</div>
+<section class="panel"><h2>Connected device evidence</h2><p class="muted">Read-only identity evidence from the existing connectivity workspace. Boot revision hints are not treated as physical PCB revision.</p><div id="deviceEvidence" class="muted" role="status">Loading connected-device evidence…</div></section>
 <section class="panel">
 <h2>Exact board reference</h2>
 <div class="controls">
@@ -82,6 +83,33 @@ image.setAttribute("x","35");image.setAttribute("y","30");image.setAttribute("wi
 $("#provenance").textContent=JSON.stringify({board_image:asset.source,side:asset.side,sha256:asset.sha256},null,2);
 }catch(error){showBoardPlaceholder(error.message);}
 }
+async function loadDeviceEvidence(){
+const host=$("#deviceEvidence");
+host.textContent="Loading connected-device evidence…";
+try{
+const result=await api("/api/connectivity/devices");
+const devices=Array.isArray(result.devices)?result.devices:[];
+host.replaceChildren();
+if(!devices.length){host.textContent="No connected device identity is currently available. Refresh device discovery in the Connectivity workspace.";return;}
+const fields=["manufacturer","model","variant","hardware_revision"];
+devices.forEach((device,index)=>{
+const identity=device&&device.identification&&typeof device.identification==="object"?device.identification:{};
+const card=document.createElement("div");card.className="identity-card";
+const heading=document.createElement("strong");heading.textContent="Detected device "+(index+1);card.append(heading);
+const list=document.createElement("dl");
+fields.forEach(name=>{
+const item=identity[name];
+const value=item&&typeof item==="object"?item.value:item;
+const state=item&&typeof item==="object"?item.status:(value?"detected":"unavailable");
+const term=document.createElement("dt");term.textContent=name.replaceAll("_"," ");
+const detail=document.createElement("dd");
+detail.textContent=state==="detected"&&value?String(value):"Not independently detected";
+list.append(term,detail);
+});
+card.append(list);host.append(card);
+});
+}catch(error){host.textContent="Unable to read connected-device evidence: "+error.message;}
+}
 async function load(){const status=$("#status");status.textContent="Loading catalogue…";
 try{catalogue=await api("/api/hardware/catalogue");const select=$("#board");select.replaceChildren();
 if(!catalogue.boards.length){const o=document.createElement("option");o.value="";o.textContent="No verified board references available";select.append(o);}
@@ -96,6 +124,6 @@ $("#reset").addEventListener("click",()=>{scale=1;offset={x:0,y:0};view();});
 $("#stage").addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,ox:offset.x,oy:offset.y};e.currentTarget.setPointerCapture(e.pointerId);});
 $("#stage").addEventListener("pointermove",e=>{if(!drag)return;offset={x:drag.ox+e.clientX-drag.x,y:drag.oy+e.clientY-drag.y};view();});
 $("#stage").addEventListener("pointerup",()=>drag=null);$("#stage").addEventListener("pointercancel",()=>drag=null);
-load();
+load();loadDeviceEvidence();
 </script>
 </body></html>
