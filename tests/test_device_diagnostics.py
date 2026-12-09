@@ -97,11 +97,12 @@ def test_collects_read_only_device_info_battery_and_storage():
 
 
 def test_refuses_unauthorised_or_offline_device_before_shell_commands():
-    service, _, commands = make_service(adb_state="unauthorized")
+    service, connectivity, commands = make_service(adb_state="unauthorized")
 
     with pytest.raises(DeviceDiagnosticsError, match="approve this computer"):
         service.collect("192.168.1.118:34135")
 
+    assert connectivity.events[-1][2] == "blocked"
     assert len(commands) == 1
     assert commands[0][1:] == ["devices", "-l"]
 
