@@ -396,8 +396,6 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             }
         if path == "/api/hardware/board-image":
             self._identity(query=query, permission="diagnostics.view")
-            from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
-
             board_id = self._query_value(query, "board_id") or ""
             side = self._query_value(query, "side") or ""
             catalogue_path = Path(__file__).resolve().parents[1] / "resources" / "hardware_intelligence" / "catalogue.json"
