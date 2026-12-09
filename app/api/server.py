@@ -33,10 +33,6 @@ from app.services.connectivity.service import (
 from app.services.connectivity.validation import ConnectivityValidationError
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
-from app.services.diagnostics.board_asset_delivery import (
-    BoardAssetUnavailable,
-    load_verified_board_asset,
-)
 from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
 from app.services.firmware.schemas import DeviceContext
 from app.services.firmware.workspace import FirmwareWorkspaceService
