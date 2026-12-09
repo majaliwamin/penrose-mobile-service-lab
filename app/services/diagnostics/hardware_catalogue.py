@@ -140,7 +140,8 @@ def validate_hardware_catalogue(payload: Any) -> dict[str, list[dict[str, Any]]]
         endpoints = net.get("component_ids")
         if not isinstance(endpoints, list) or not endpoints:
             raise ValueError(f"{prefix}.component_ids must be a non-empty list.")
-        if any(component_id not in indexed["components"] for component_id in endpoints):
+        if any(not isinstance(component_id, str) or component_id not in indexed["components"]
+               for component_id in endpoints):
             raise ValueError(f"{prefix}.component_ids contains an unknown component.")
         if any(indexed["components"][component_id]["board_id"] != net["board_id"]
                for component_id in endpoints):
@@ -152,10 +153,18 @@ def validate_hardware_catalogue(payload: Any) -> dict[str, list[dict[str, Any]]]
             _require_text(point, key, prefix)
         if point["board_id"] not in indexed["boards"] or point["source_id"] not in indexed["sources"]:
             raise ValueError(f"{prefix} references an unknown board or source.")
-        if point.get("component_id") is not None and point["component_id"] not in indexed["components"]:
-            raise ValueError(f"{prefix}.component_id references an unknown component.")
-        if point.get("net_id") is not None and point["net_id"] not in indexed["nets"]:
-            raise ValueError(f"{prefix}.net_id references an unknown net.")
+        if point.get("component_id") is not None:
+            component_id = point["component_id"]
+            if not isinstance(component_id, str) or component_id not in indexed["components"]:
+                raise ValueError(f"{prefix}.component_id references an unknown component.")
+            if indexed["components"][component_id]["board_id"] != point["board_id"]:
+                raise ValueError(f"{prefix}.component_id belongs to another board.")
+        if point.get("net_id") is not None:
+            net_id = point["net_id"]
+            if not isinstance(net_id, str) or net_id not in indexed["nets"]:
+                raise ValueError(f"{prefix}.net_id references an unknown net.")
+            if indexed["nets"][net_id]["board_id"] != point["board_id"]:
+                raise ValueError(f"{prefix}.net_id belongs to another board.")
         if point.get("component_id") is None and point.get("net_id") is None:
             raise ValueError(f"{prefix} must reference a component or net.")
         if point.get("measurement_kinds") is not None:
@@ -196,7 +205,10 @@ def validate_hardware_catalogue(payload: Any) -> dict[str, list[dict[str, Any]]]
             raise ValueError(f"{prefix}.source_id references an unknown source.")
         if measurement["kind"] not in ALLOWED_MEASUREMENT_KINDS:
             raise ValueError(f"{prefix}.kind is unsupported.")
-        if measurement.get("value") is not None and not isinstance(measurement["value"], (int, float)):
+        if measurement.get("value") is not None and (
+            not isinstance(measurement["value"], (int, float))
+            or isinstance(measurement["value"], bool)
+        ):
             raise TypeError(f"{prefix}.value must be numeric when supplied.")
         if measurement.get("unit") is not None and not isinstance(measurement["unit"], str):
             raise TypeError(f"{prefix}.unit must be a string when supplied.")
