@@ -1,4 +1,4 @@
-""""Phase 19 secure local motherboard image delivery tests."""
+"""Phase 19 secure local motherboard image delivery tests."""
 import hashlib
 
 import pytest
@@ -13,7 +13,7 @@ from app.services.diagnostics.board_asset_delivery import (
 def curated(tmp_path):
     root = tmp_path / "board_assets"
     root.mkdir()
-    content = b"\\x89PNG\\r\\n\\x1a\\n" + b"verified-board-image"
+    content = b"\x89PNG\r\n\x1a\n" + b"verified-board-image"
     (root / "m13-front.png").write_bytes(content)
     digest = hashlib.sha256(content).hexdigest()
     catalogue = {
@@ -122,4 +122,3 @@ def test_asset_must_be_independently_verified(curated):
         load_verified_board_asset(
             catalogue, "board-m13-rev1", "front", detected_identity=identity, asset_root=root
         )
-"
