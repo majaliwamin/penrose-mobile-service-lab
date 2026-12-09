@@ -12,6 +12,8 @@ from datetime import UTC, datetime
 
 from app.services.diagnostics.redaction import mask_identifier, redact_text
 
+from .connection_analysis import analyze_usb_connection
+
 from .windows_usb import assess_windows_usb
 
 STATE_ALIASES = {
@@ -212,6 +214,11 @@ def assess_usb(runner, *, timeout=12):
         "adb": adb,
         "fastboot": fastboot,
         "physical_usb": physical_usb,
+        "diagnosis": analyze_usb_connection({
+            "adb": adb,
+            "fastboot": fastboot,
+            "physical_usb": physical_usb,
+        }),
         "guidance": guidance,
         "safety": {
             "device_modification": "disabled",
