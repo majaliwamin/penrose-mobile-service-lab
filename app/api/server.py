@@ -498,7 +498,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "GET /api/diagnostics/session/{id}", "GET /api/diagnostics/repair-records",
                     "GET /api/diagnostics/instruments", "GET /api/diagnostics/instrument-capabilities",
                     "GET /api/diagnostics/reports",
-                    "POST /api/diagnostics/dead-phone-assessment",
+                    "POST /api/diagnostics/dead-phone-assessment", "GET /api/diagnostics/dead-phone-usb-scan",
                     "POST /api/diagnostics/session", "POST /api/diagnostics/cancel",
                     "POST /api/diagnostics/report", "POST /api/diagnostics/settings",
                     "POST /api/diagnostics/repair-record",
@@ -625,6 +625,21 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         if path == "/api/admin/backups":
             self._identity(query=query, permission="backup.view", legacy_enforce=True)
             return 200, security.list_backups()
+
+        if path == "/api/diagnostics/dead-phone-usb-scan":
+            identity = self._connectivity_identity(query=query, action="usb_diagnostics")
+            evidence = self.connectivity.usb_diagnostics(identity)
+            return 200, {
+                "assessment_type": "dead_phone_read_only_usb_scan",
+                "scope": "host-side ADB and Fastboot enumeration only",
+                "raw_usb_boot_modes_scanned": False,
+                "device_power_or_state_changed": False,
+                "interpretation": (
+                    "No enumeration is not proof of a dead motherboard. "
+                    "A damaged port, cable, driver, host permission, battery or device boot state may prevent detection."
+                ),
+                "evidence": evidence,
+            }
 
         connectivity = self.connectivity
         if path.startswith("/api/connectivity"):
