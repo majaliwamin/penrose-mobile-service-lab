@@ -6,12 +6,12 @@ variables. This module never executes device commands or repair operations.
 """
 from __future__ import annotations
 
-from collections import defaultdict, deque
 import json
 import os
 import re
 import threading
 import time
+from collections import defaultdict, deque
 from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
