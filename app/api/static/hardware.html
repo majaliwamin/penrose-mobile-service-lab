@@ -118,7 +118,7 @@ image.setAttribute("x","35");image.setAttribute("y","30");image.setAttribute("wi
  label.textContent=String(marker.component||"Suspected area")+" · inspect";
  group.append(circle,label);
 });
-$("#provenance").textContent=JSON.stringify({board_image:asset.source,side:asset.side,sha256:asset.sha256,markers:asset.markers||[],safety:asset.safety},null,2);
+$("#provenance").textContent=JSON.stringify({board_image:asset.source,side:asset.side,sha256:asset.sha256,markers:asset.markers||[],localization_reason:asset.localization_reason,safety:asset.safety},null,2);
 }catch(error){showBoardPlaceholder(error.message);}
 }
 async function loadDeviceEvidence(){
