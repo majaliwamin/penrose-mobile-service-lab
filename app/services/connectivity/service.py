@@ -230,9 +230,11 @@ class ConnectivityWorkspaceService:
             age = max(0, int((now - seen).total_seconds()))
         except (TypeError, ValueError):
             age = None
-        if any("Latest discovery failed" in note for note in item.notes):
-            status = "stale"
-        elif age is None or age > 300:
+        if (
+            any("Latest discovery failed" in note for note in item.notes)
+            or age is None
+            or age > 300
+        ):
             status = "stale"
         elif age > 90:
             status = "aging"
