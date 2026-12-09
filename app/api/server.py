@@ -141,6 +141,14 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     raise APIError(500, "web UI is unavailable") from exc
                 self._send_html(html)
                 return
+            if method == "GET" and path == "/hardware":
+                hardware_ui = Path(__file__).with_name("static") / "hardware.html"
+                try:
+                    html = hardware_ui.read_text(encoding="utf-8")
+                except OSError as exc:
+                    raise APIError(500, "hardware intelligence UI is unavailable") from exc
+                self._send_html(html)
+                return
             if method == "GET":
                 status, payload = self._get(path, query)
             else:
@@ -349,6 +357,41 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 "cloud_configured": self.server.intelligence.cloud.configured(),
                 "mode": "hybrid",
                 "execution": "analysis_only",
+            }
+
+        if path == "/api/hardware/catalogue":
+            self._identity(query=query, permission="diagnostics.view")
+            from app.services.diagnostics.hardware_catalogue import (
+                validate_hardware_catalogue,
+            )
+
+            catalogue_path = Path(__file__).resolve().parents[1] / "resources" / "hardware_intelligence" / "catalogue.json"
+            try:
+                raw_catalogue = json.loads(catalogue_path.read_text(encoding="utf-8"))
+                catalogue = validate_hardware_catalogue(raw_catalogue)
+            except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+                _log.exception("hardware catalogue could not be loaded")
+                raise APIError(503, "hardware reference catalogue is unavailable or invalid") from exc
+            return 200, {
+                "schema_version": 1,
+                "boards": catalogue["boards"],
+                "sources": catalogue["sources"],
+                "components": catalogue["components"],
+                "nets": catalogue["nets"],
+                "test_points": catalogue["test_points"],
+                "repair_cases": catalogue["repair_cases"],
+                "measurements": catalogue["measurements"],
+                "viewer_capabilities": {
+                    "zoom": True, "pan": True, "layer_selection": True,
+                    "component_search": True, "net_tracing": False,
+                    "verified_board_image_available": False,
+                },
+                "safety": {
+                    "exact_board_revision_required": True,
+                    "unverified_images_hidden": True,
+                    "generated_images": False,
+                    "guessed_coordinates": False,
+                },
             }
         workspace = self.workspace
         if path == "/":
