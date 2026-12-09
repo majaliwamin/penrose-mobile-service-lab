@@ -498,7 +498,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "GET /api/diagnostics/session/{id}", "GET /api/diagnostics/repair-records",
                     "GET /api/diagnostics/instruments", "GET /api/diagnostics/instrument-capabilities",
                     "GET /api/diagnostics/reports",
-                    "POST /api/diagnostics/session", "POST /api/diagnostics/cancel",
+                    "POST /api/diagnostics/dead-phone-assessment",\n                    "POST /api/diagnostics/session", "POST /api/diagnostics/cancel",
                     "POST /api/diagnostics/report", "POST /api/diagnostics/settings",
                     "POST /api/diagnostics/repair-record",
                     "POST /api/diagnostics/session/{id}/observation",
@@ -1016,6 +1016,15 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         permission = self._permission_for_post(path)
         if permission:
             self._identity(body=body, permission=permission)
+
+        if path == "/api/diagnostics/dead-phone-assessment":
+            self._identity(body=body, permission="diagnostics.view")
+            from app.services.diagnostics.dead_phone_assessment import assess_dead_phone
+            try:
+                payload = body.get("assessment", body)
+                return 200, assess_dead_phone(payload)
+            except (TypeError, ValueError) as exc:
+                raise APIError(400, str(exc)) from exc
 
         connectivity = self.connectivity
         connectivity_actions = {
