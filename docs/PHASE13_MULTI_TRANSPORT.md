@@ -65,11 +65,20 @@ the process runs.
 ## USB detection check
 
 The **USB detection check** panel runs `adb devices -l` and `fastboot devices`
-on demand, and also runs once when the Connectivity tab refreshes. It reports a
-stable summary (`no_devices`, `unauthorized`, `offline`, `permission_denied`,
-`ready`, `recovery`, `sideload`, `fastboot_mode`, `mixed` or `error`), bounded
-redacted evidence and concrete next steps. It does not connect, pair, flash or
-modify a device; serials are masked before display and the endpoint is
+on demand, and also runs once when the Connectivity tab refreshes. On Windows it
+also performs a read-only Plug-and-Play query through a fixed PowerShell command
+(`Get-PnpDevice -PresentOnly`) to identify likely Android/phone devices even
+when ADB does not yet see them. The PnP query is bounded by a timeout, uses
+`shell=False`, accepts no user-supplied command text, masks device instance IDs,
+and never installs or changes drivers. It reports whether Windows sees a likely
+phone while ADB/Fastboot do not, helping distinguish a USB/driver problem from
+an ADB authorisation problem.
+
+The check reports a stable ADB summary (`no_devices`, `unauthorized`,
+`offline`, `permission_denied`, `ready`, `recovery`, `sideload`,
+`fastboot_mode`, `mixed` or `error`), redacted PnP/ADB/Fastboot evidence and
+concrete next steps. It does not connect, pair, flash or modify a device;
+identifiers are masked before display and the endpoint is
 `GET /api/connectivity/usb` with `diagnostics.view`.
 
 When this PC sees no Android device, the dashboard also says so instead of

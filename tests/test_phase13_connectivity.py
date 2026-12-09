@@ -32,6 +32,7 @@ from app.services.connectivity.validation import (
     validate_port,
 )
 from app.services.connectivity.wifi import WiFiADBTransport, parse_mdns_services
+from app.services.connectivity.windows_usb import assess_windows_usb, parse_pnp_devices
 from app.services.diagnostics.adapters import (
     ReadOnlyCommandError,
     SafeCommandRunner,
@@ -218,6 +219,67 @@ def test_pairing_code_is_stdin_only_and_never_an_argument():
         safe.run("adb", ["connect", ENDPOINT], input_text=PAIR_CODE)
 
 
+# ---------------------------------------------------------- Windows PnP USB
+def test_windows_pnp_parser_keeps_phone_rows_and_masks_instance_ids():
+    output = json.dumps([
+        {
+            "Class": "USB",
+            "FriendlyName": "Samsung Android ADB Interface",
+            "InstanceId": "USB\\\\VID_04E8&PID_6860\\\\SERIAL123456",
+            "Status": "OK",
+        },
+        {
+            "Class": "USB",
+            "FriendlyName": "USB Root Hub",
+            "InstanceId": "USB\\\\ROOT_HUB30",
+            "Status": "OK",
+        },
+    ])
+    devices = parse_pnp_devices(output)
+    assert len(devices) == 1
+    assert "Samsung" in devices[0]["name"]
+    assert "SERIAL123456" not in json.dumps(devices)
+    assert devices[0]["status"] == "ok"
+
+
+def test_windows_pnp_diagnostics_uses_fixed_read_only_command(monkeypatch):
+    from app.services.connectivity import windows_usb
+
+    monkeypatch.setattr(windows_usb.shutil, "which", lambda name: "C:/Windows/powershell.exe")
+    calls = []
+
+    class Result:
+        returncode = 0
+        stdout = json.dumps({
+            "Class": "AndroidUsbDevice",
+            "FriendlyName": "Android Composite ADB Interface",
+            "InstanceId": "USB\\\\VID_18D1&PID_4EE7\\\\PRIVATE123",
+            "Status": "OK",
+        })
+        stderr = ""
+
+    def fake_run(args, **kwargs):
+        calls.append((args, kwargs))
+        return Result()
+
+    result = assess_windows_usb(platform_name="nt", runner=fake_run)
+    assert result["status"] == "detected"
+    assert result["count"] == 1
+    assert "PRIVATE123" not in json.dumps(result)
+    args, kwargs = calls[0]
+    assert args[0] == "C:/Windows/powershell.exe"
+    assert args[-1] == windows_usb._POWERSHELL_QUERY
+    assert kwargs["shell"] is False
+    assert kwargs["timeout"] <= 8
+
+
+def test_windows_pnp_diagnostics_reports_unsupported_off_windows():
+    result = assess_windows_usb(platform_name="posix")
+    assert result["supported"] is False
+    assert result["status"] == "unsupported"
+    assert result["devices"] == []
+
+
 # ------------------------------------------------------------------------- USB
 def test_adb_l_parser_keeps_multiple_devices_and_properties():
     parsed = parse_adb_devices_l(ADB_DEVICES)
@@ -244,6 +306,50 @@ def test_usb_discovery_deduplicates_by_transport_and_identifier(db_path):
     assert "Cable brand and model are not exposed by ADB" in json.dumps(snapshot)
     assert ("adb", ("devices", "-l")) in runner.calls
     assert ("fastboot", ("devices",)) in runner.calls
+
+
+def test_refresh_marks_failed_discovery_stale_then_removes_disconnected_devices(db_path):
+    service, runner = make_service(db_path)
+
+    initial = service.refresh(ADMIN)
+    assert len(initial["devices"]) == 4
+    assert all(item["confidence"] != "low" for item in initial["devices"])
+
+    # An ADB failure must not erase the last-known inventory.
+    runner.responses[("adb", ("devices", "-l"))] = CommandResult(
+        1, "", "ADB server unavailable"
+    )
+    failed = service.refresh(ADMIN)
+    assert len(failed["devices"]) == 4
+    assert all(item["confidence"] == "low" for item in failed["devices"])
+    assert all(
+        any("may be stale" in note for note in item["notes"])
+        for item in failed["devices"]
+    )
+
+    # A later complete scan with no devices is authoritative and clears stale rows.
+    runner.responses[("adb", ("devices", "-l"))] = CommandResult(
+        0, "List of devices attached\n", ""
+    )
+    runner.responses[("fastboot", ("devices",))] = CommandResult(0, "", "")
+    empty = service.refresh(ADMIN)
+    assert empty["devices"] == []
+
+
+def test_snapshot_reconciliation_is_scoped_to_selected_transport(db_path):
+    service, _ = make_service(db_path)
+    service.refresh(ADMIN)
+
+    service._mark_snapshot_stale({"usb_adb"})
+    usb_rows = [item for item in service.endpoints.values() if item.transport == "usb_adb"]
+    assert usb_rows
+    assert all(item.confidence == "low" for item in usb_rows)
+
+    service._replace_snapshot({"usb_adb"}, [])
+    remaining = {item.transport for item in service.endpoints.values()}
+    assert "usb_adb" not in remaining
+    assert "usb_fastboot" in remaining
+    assert "wifi_adb" in remaining
 
 
 # ------------------------------------------------------------------- Wi-Fi/BLE
