@@ -28,17 +28,10 @@
       margin: 0; padding: 10px 28px; background: #fff7e6; color: var(--warn);
       border-bottom: 1px solid #f3d9a4; font-weight: 600;
     }
-    nav.tabs { display: flex; gap: 4px; padding: 0 28px; background: var(--panel); border-bottom: 1px solid var(--line); }
-    .tab-button {
-      appearance: none; border: 0; background: transparent; padding: 13px 16px;
-      cursor: pointer; color: var(--muted); font: inherit; font-weight: 600;
-      border-bottom: 3px solid transparent;
-    }
-    .tab-button:hover { color: var(--ink); }
-    .tab-button.active { color: var(--accent); border-bottom-color: var(--accent); }
-    main { padding: 22px 28px 40px; max-width: 1500px; margin: 0 auto; }
-    .tab { display: none; }
+    main { padding: 0; }
+    .tab { display: none; padding: 22px 24px 40px; max-width: 1500px; margin: 0 auto; }
     .tab.active { display: block; }
+    #dashboard.tab { padding: 0; max-width: none; margin: 0; }
     .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
     .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
     .card span { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
@@ -142,7 +135,7 @@
     #dashboard * { box-sizing: border-box; }
     .dash-app {
       display: grid; grid-template-columns: 236px minmax(0, 1fr);
-      min-height: calc(100vh - 118px);
+      min-height: 100vh;
       background:
         radial-gradient(circle at 78% -10%, rgba(61, 139, 253, .16), transparent 34%),
         radial-gradient(circle at 28% 22%, rgba(138, 109, 240, .10), transparent 30%),
@@ -152,6 +145,8 @@
       display: flex; flex-direction: column; gap: 18px; padding: 18px 14px 14px;
       background: linear-gradient(180deg, #0a1432 0%, #070d22 100%);
       border-right: 1px solid #22305a;
+      position: sticky; top: 0; align-self: start;
+      height: 100vh; overflow-y: auto;
     }
     .dash-brand { display: flex; align-items: center; gap: 10px; }
     .dash-logo {
@@ -161,10 +156,10 @@
     }
     .dash-brand strong { display: block; font-size: 14px; letter-spacing: .01em; }
     .dash-brand small { display: block; color: var(--dash-muted); font-size: 11px; }
-    .dash-nav { display: flex; flex-direction: column; gap: 3px; }
+    .dash-nav { display: flex; flex-direction: column; gap: 2px; }
     .dash-nav button, .dash-quick button {
       display: flex; align-items: center; gap: 10px; width: 100%;
-      border: 1px solid transparent; border-radius: 8px; padding: 9px 10px;
+      border: 1px solid transparent; border-radius: 8px; padding: 7px 10px;
       background: transparent; color: #aab8dd; font-weight: 600; font-size: 12px;
       text-align: left; cursor: pointer;
     }
@@ -372,25 +367,7 @@
   </header>
   <p class="safety">Safety: analysis is read-only by default. Repair execution is opt-in, preflight-gated and confirmation-bound; no bootloader, FRP, MDM or ownership bypass is supported. A calculated SHA-256 does not prove authenticity.</p>
 
-  <nav class="tabs">
-    <button class="tab-button active" data-tab="dashboard">Dashboard</button>
-    <button class="tab-button" data-tab="overview">Overview</button>
-    <button class="tab-button" data-tab="repository">Repository</button>
-    <button class="tab-button" data-tab="inspector">Firmware Inspector</button>
-    <button class="tab-button" data-tab="import">Import Firmware</button>
-    <button class="tab-button" data-tab="diagnostics">Hardware Diagnostics</button>
-    <button class="tab-button" data-tab="connectivity">Connectivity</button>
-    <button class="tab-button" data-tab="repair">Technician Workspace</button>
-    <button class="tab-button" data-tab="quality">QA &amp; Compliance</button>
-    <button class="tab-button" data-tab="pilot">Pilot &amp; Release</button>
-    <button class="tab-button" data-tab="maintenance">Maintenance</button>
-    <button class="tab-button" data-tab="admin">Administration</button>
-    <button class="tab-button" data-tab="about">About</button>
-  </nav>
-
-  <main>
-    <section class="tab active" id="dashboard">
-      <div class="dash-app">
+  <div class="dash-app">
         <button id="dash-nav-toggle" class="dash-nav-toggle" aria-label="Toggle navigation">☰</button>
         <aside class="dash-sidebar" id="dash-sidebar">
           <div class="dash-brand">
@@ -401,13 +378,20 @@
             <button class="active" data-goto="dashboard" aria-current="page">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard
             </button>
+            <button data-goto="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V9m5 10V5m5 14v-7m5 7V3"/></svg>Overview</button>
             <button data-goto="repository"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Firmware Repository</button>
             <button data-goto="diagnostics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/></svg>Device Diagnostics</button>
             <button data-goto="connectivity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8.5 14.5 5 18a4 4 0 0 1-6-6l3.5-3.5M15.5 9.5 19 6a4 4 0 0 1 6 6l-3.5 3.5M9 15l6-6"/></svg>Connectivity</button>
+            <button data-goto="repair"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 4l6 6-4 4-6-6z"/><path d="M9 11 3 17l4 4 6-6"/></svg>Technician Workspace</button>
+            <button data-goto="quality"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l3 3v15H6z"/><path d="m9 13 2 2 4-4"/></svg>QA &amp; Compliance</button>
             <button data-goto="inspector"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Firmware Inspector</button>
+            <button data-goto="import"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3"/></svg>Import Firmware</button>
             <button data-goto="repository"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 6 9 17l-5-5"/></svg>Compatibility Check</button>
             <button data-goto="diagnostics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M19 5l-3 3M8 16l-3 3"/><circle cx="12" cy="12" r="3"/></svg>Hardware Diagnostics</button>
             <button data-goto="quality"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l3 3v15H6z"/><path d="M9 12h6M9 16h6"/></svg>Reports &amp; Export</button>
+            <button data-goto="pilot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3c3 2 5 6 5 10l-3 4h-4l-3-4c0-4 2-8 5-10z"/><circle cx="12" cy="10" r="1.6"/></svg>Pilot &amp; Release</button>
+            <button data-goto="maintenance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg>Maintenance</button>
+            <button data-goto="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>Administration</button>
             <button data-goto="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1-2 2-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21h-3v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1-2-2 .1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3v-3h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1 2-2 .1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3h3v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1 2 2-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21v3h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>Settings</button>
             <button data-goto="about"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>About</button>
           </nav>
@@ -433,6 +417,8 @@
             </div>
           </header>
 
+          <main>
+            <section class="tab active" id="dashboard">
           <div class="dash-content">
             <div class="dash-section-head">
               <h2>Dashboard</h2>
@@ -560,9 +546,7 @@
               </section>
             </div>
           </div>
-        </div>
-      </div>
-    </section>
+            </section>
 
     <section class="tab" id="overview">
       <div class="cards">
@@ -1318,8 +1302,9 @@ Physical hardware and optional instrument validation are not claimed unless real
         </div>
       </div>
     </section>
-
-  </main>
+      </main>
+    </div>
+  </div>
 
   <script>
     const $ = (selector) => document.querySelector(selector);
@@ -1366,9 +1351,10 @@ Physical hardware and optional instrument validation are not claimed unless real
 
     function showTab(name) {
       document.querySelectorAll(".tab").forEach((tab) => tab.classList.toggle("active", tab.id === name));
-      document.querySelectorAll(".tab-button").forEach((button) => button.classList.toggle("active", button.dataset.tab === name));
+      let navMarked = false;
       document.querySelectorAll(".dash-nav button").forEach((button) => {
-        const active = button.dataset.goto === name;
+        const active = !navMarked && button.dataset.goto === name;
+        if (active) navMarked = true;
         button.classList.toggle("active", active);
         if (active) button.setAttribute("aria-current", "page");
         else button.removeAttribute("aria-current");
@@ -1470,9 +1456,6 @@ Physical hardware and optional instrument validation are not claimed unless real
       await refreshRepository();
     }
 
-    document.querySelectorAll(".tab-button").forEach((button) => {
-      button.addEventListener("click", () => showTab(button.dataset.tab));
-    });
     $("#repo-table").addEventListener("click", (event) => {
       const tr = event.target.closest("tbody tr");
       if (!tr) return;
@@ -2784,7 +2767,7 @@ Physical hardware and optional instrument validation are not claimed unless real
       showError(error);
     }
 
-    document.querySelector('[data-tab="admin"]').addEventListener("click", () => refreshAdmin().catch(adminLoadError));
+    document.querySelector('[data-goto="admin"]').addEventListener("click", () => refreshAdmin().catch(adminLoadError));
     $("#sec-load").addEventListener("click", () => refreshAdmin().catch(adminLoadError));
 
     $("#sec-boot").addEventListener("click", async () => {

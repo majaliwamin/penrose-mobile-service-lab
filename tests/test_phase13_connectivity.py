@@ -617,7 +617,7 @@ def test_api_reports_real_state_and_masks_secrets(api):
 def test_connectivity_ui_is_integrated_and_has_no_screenshot_values():
     html = UI_INDEX.read_text(encoding="utf-8")
     for marker in (
-        'data-tab="connectivity"', 'id="connectivity"', 'id="conn-transports"',
+        'data-goto="connectivity"', 'id="connectivity"', 'id="conn-transports"',
         'id="conn-devices"', 'id="conn-details"', 'id="conn-pairing-code"',
         'id="conn-audit"', 'id="dash-connectivity-panel"',
         'id="conn-toolchain"', 'id="conn-usb"', 'id="conn-usb-check"',

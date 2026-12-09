@@ -408,7 +408,7 @@ def test_dashboard_api_enforces_authentication_and_validates_periods(api, db_pat
 def test_dashboard_ui_is_integrated_and_contains_no_screenshot_values():
     html = (ROOT / "app/api/static/index.html").read_text(encoding="utf-8")
 
-    assert 'data-tab="dashboard"' in html
+    assert 'data-goto="dashboard"' in html
     assert 'id="dashboard"' in html
     assert "Professional Android Servicing • Diagnostics • Firmware Intelligence" in html
     assert "Connected Android Device" in html

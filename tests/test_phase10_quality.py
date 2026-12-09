@@ -609,7 +609,7 @@ def test_browser_workspace_controls_are_unique_and_safety_labelled():
     ids = re.findall(r'id="([^"]+)"', html)
     duplicates = sorted({item for item in ids if ids.count(item) > 1})
     assert duplicates == []
-    assert 'data-tab="quality"' in html
+    assert 'data-goto="quality"' in html
     assert 'id="quality"' in html
     assert "/api/quality/compliance/export" in html
     assert "not a confirmed" in html.lower() or "not confirmed" in html.lower()

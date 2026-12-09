@@ -422,7 +422,7 @@ def test_ui_exposes_hardware_signing_maintenance_and_about():
     ):
         assert f'id="{selector}"' in html
     for tab in ("maintenance", "about"):
-        assert f'data-tab="{tab}"' in html and f'id="{tab}"' in html
+        assert f'data-goto="{tab}"' in html and f'id="{tab}"' in html
     assert f'value="{ANDROID_HARDWARE_TEMPLATE}"' in html
     assert "X-Session-Token" in html
     assert "}).catch(pilotLoadError);" not in html
