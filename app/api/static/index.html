@@ -808,6 +808,15 @@
           <p class="muted">The report excludes raw serials, IP addresses, pairing codes and credentials. It never pairs, connects or changes the phone.</p>
         </div>
         <div class="panel">
+          <h3>Live Android device health</h3>
+          <p class="muted">Select an authorised USB ADB or Wi-Fi ADB endpoint in the Observed endpoints table, then collect a fresh read-only snapshot of Android build identity, battery status and /data storage. The server rechecks ADB authorisation before every collection.</p>
+          <div class="actions">
+            <button id="conn-device-diagnostics" data-dash-permission="diagnostics.run">Run device health checks</button>
+          </div>
+          <pre id="conn-device-diagnostics-report">Select an authorised ADB device above. No device changes are made.</pre>
+          <p class="muted">This is a software-reported snapshot, not a physical battery capacity test or sensor/camera/audio test. Raw serials, network addresses and pairing credentials are excluded from the report and audit record.</p>
+        </div>
+        <div class="panel">
           <h3>Toolchain diagnostics</h3>
           <pre id="conn-toolchain">Loading toolchain…</pre>
           <p class="muted">Resolved paths and the first <code>version</code> line are read-only. Configured paths take precedence over <code>ADB_PATH</code>/<code>FASTBOOT_PATH</code> and then <code>PATH</code>; a configured missing file is reported as unavailable with <code>configured path is not a file</code> rather than silently falling back.</p>
@@ -1682,6 +1691,35 @@ Physical hardware and optional instrument validation are not claimed unless real
         return data;
       } catch (error) {
         $("#conn-usb").textContent = `USB detection check failed: ${error.message}`;
+        throw error;
+      }
+    }
+
+    async function connRunDeviceDiagnostics() {
+      const output = $("#conn-device-diagnostics-report");
+      const selected = state.connectivity.selected;
+      if (!selected || !selected.target ||
+          !["usb_adb", "wifi_adb"].includes(selected.transport) ||
+          !["authorized", "connected"].includes(selected.connection_state)) {
+        output.textContent = "Select a currently authorised USB ADB or Wi-Fi ADB endpoint in the Observed endpoints table first.";
+        return;
+      }
+      output.textContent = "Refreshing ADB authorisation and collecting read-only device health evidence…";
+      try {
+        const report = await api("/api/connectivity/device-diagnostics", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            serial: selected.target,
+            sections: ["device_info", "battery", "storage"],
+          }),
+        });
+        output.textContent = pretty(report);
+        connStatus("Device health snapshot completed. Review each section and its stated limitations.", false);
+        return report;
+      } catch (error) {
+        output.textContent = `Device health check failed: ${error.message}\nNo repair or device modification was attempted.`;
+        connStatus(`Device health check failed: ${error.message}`, true);
         throw error;
       }
     }
@@ -3577,6 +3615,7 @@ Physical hardware and optional instrument validation are not claimed unless real
     $("#conn-refresh").addEventListener("click", () => connRefresh().catch(showError));
     $("#conn-usb-check").addEventListener("click", () => connCheckUsb().catch(showError));
     $("#conn-verification-run").addEventListener("click", () => connRunVerification().catch(showError));
+    $("#conn-device-diagnostics").addEventListener("click", () => connRunDeviceDiagnostics().catch(showError));
     $("#conn-mdns").addEventListener("click", () => connAction("/api/connectivity/mdns", {}, "mDNS scan").catch(showError));
     $("#conn-connect").addEventListener("click", () => {
       const endpoint = $("#conn-endpoint").value.trim();
