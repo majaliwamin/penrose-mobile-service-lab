@@ -315,7 +315,73 @@ class ConnectivityWorkspaceService:
         self._throttled(identity, "mdns", "all")
         result = self.wifi.mdns(timeout=self.config.discovery_timeout_seconds)
         endpoints = result.get("endpoints", [])
+        correlated = []
         if result["status"] == "ok":
+            # mDNS is discovery evidence, not proof of a live ADB connection.
+            adb_devices = [
+                item for item in self.endpoints.values()
+                if item.transport == "wifi_adb"
+            ]
+            paired_devices = [
+                item for item in self.endpoints.values()
+                if item.transport == "wifi_adb_paired"
+            ]
+
+            def endpoint_host(value):
+                text = str(value or "")
+                if text.startswith("[") and "]:" in text:
+                    return text[1:text.index("]")].lower()
+                return text.rsplit(":", 1)[0].lower()
+
+            for item in endpoints:
+                service_name = str(item.properties.get("service", ""))
+                is_pairing = "pairing" in service_name
+                host = endpoint_host(item.endpoint)
+                adb_match = next(
+                    (device for device in adb_devices if device.endpoint == item.endpoint),
+                    None,
+                )
+                paired_match = next(
+                    (device for device in paired_devices
+                     if device.endpoint == item.endpoint
+                     or endpoint_host(device.endpoint) == host),
+                    None,
+                )
+
+                if adb_match:
+                    item.connection_state = adb_match.connection_state
+                    item.capabilities.update(adb_match.capabilities)
+                    item.notes.append(
+                        f"Matched to ADB device-list state: {adb_match.connection_state}."
+                    )
+                    correlation = (
+                        "adb_connected"
+                        if adb_match.connection_state == "authorized"
+                        else "adb_visible"
+                    )
+                elif paired_match:
+                    item.connection_state = "paired"
+                    item.notes.append(
+                        "Matched to a successful explicit ADB pairing record; connection is not implied."
+                    )
+                    correlation = "paired_not_connected"
+                elif is_pairing:
+                    item.connection_state = "pairing_required"
+                    item.notes.append("Pairing service discovered; no successful pairing is recorded.")
+                    correlation = "pairing_available"
+                else:
+                    item.connection_state = "discovered"
+                    item.notes.append(
+                        "Connect service discovered but absent from the current ADB device list."
+                    )
+                    correlation = "discovered_not_connected"
+
+                correlated.append({
+                    "endpoint_masked": item.endpoint_masked,
+                    "service": service_name,
+                    "state": item.connection_state,
+                    "correlation": correlation,
+                })
             self._replace_snapshot({"mdns_adb"}, endpoints)
         else:
             self._mark_snapshot_stale({"mdns_adb"})
@@ -326,6 +392,7 @@ class ConnectivityWorkspaceService:
             "endpoints": [
                 item.to_dict(include_target=True) for item in endpoints
             ],
+            "correlation": correlated,
             "errors": [redact_value(error) for error in result.get("errors", [])],
         }
         self._record(
