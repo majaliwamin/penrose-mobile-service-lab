@@ -22,7 +22,10 @@ from app.core.audit import AuditService
 from app.core.logging import get_logger
 from app.models.firmware import SourceClassification
 from app.services.connectivity.guided_diagnostics import build_verification_report
-from app.services.connectivity.screen_mirror import ScreenMirrorError, ScreenMirrorService
+from app.services.connectivity.screen_mirror import (
+    ScreenMirrorError,
+    ScreenMirrorService,
+)
 from app.services.connectivity.service import (
     ConnectivityBlocked,
     ConnectivityWorkspaceService,
