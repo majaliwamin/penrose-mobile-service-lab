@@ -34,6 +34,10 @@ from app.services.connectivity.validation import ConnectivityValidationError
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
+from app.services.diagnostics.physical_pcb_verification import (
+    PCBVerificationError,
+    PhysicalPCBVerificationService,
+)
 from app.services.firmware.schemas import DeviceContext
 from app.services.firmware.workspace import FirmwareWorkspaceService
 from app.services.intelligence import PenroseIntelligence
@@ -163,6 +167,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         except ConnectivityValidationError as exc:
             status, payload = 400, {"error": str(exc)}
         except DeviceDiagnosticsError as exc:
+            status, payload = 400, {"error": str(exc)}
+        except PCBVerificationError as exc:
             status, payload = 400, {"error": str(exc)}
         except ValueError as exc:
             status, payload = 400, {"error": str(exc)}
@@ -359,6 +365,46 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 "mode": "hybrid",
                 "execution": "analysis_only",
             }
+
+        if path == "/api/hardware/verification/targets":
+            identity = self._identity(query=query, permission="diagnostics.view")
+            targets = []
+            for device in self.connectivity.devices(identity, include_target=False):
+                device_id = device.get("device_id")
+                identification = device.get("identification")
+                if not isinstance(device_id, str) or not isinstance(identification, dict):
+                    continue
+                if str(device.get("freshness", "")).casefold() != "fresh":
+                    continue
+                detected = {}
+                for field in ("manufacturer", "model", "variant"):
+                    item = identification.get(field)
+                    if not isinstance(item, dict) or item.get("status") != "detected":
+                        break
+                    value = item.get("value")
+                    if not isinstance(value, str) or not value.strip():
+                        break
+                    detected[field] = value.strip()
+                if len(detected) != 3:
+                    continue
+                targets.append({
+                    "device_ref": self.server.pcb_verification.device_reference(device_id),
+                    **detected,
+                    "freshness": "Fresh",
+                    "transport": device.get("transport", "unknown"),
+                })
+            return 200, {"targets": targets, "policy": "fresh_connected_device_and_detected_model_variant_only"}
+        if path == "/api/hardware/verification":
+            self._identity(query=query, permission="diagnostics.view")
+            status_filter = self._query_value(query, "status")
+            limit = self._as_int(self._query_value(query, "limit") or "100", "limit")
+            return 200, {"records": self.server.pcb_verification.list_records(
+                status=status_filter, limit=limit
+            )}
+        if path.startswith("/api/hardware/verification/") and path.endswith("/image"):
+            self._identity(query=query, permission="diagnostics.view")
+            record_id = self._as_int(path.split("/")[-2], "record_id")
+            return 200, self.server.pcb_verification.evidence_image(record_id)
 
         if path == "/api/hardware/catalogue":
             self._identity(query=query, permission="diagnostics.view")
@@ -908,6 +954,58 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         raise APIError(404, f"unknown endpoint: {path}")
 
     def _post(self, path, body):
+        if path == "/api/hardware/verification":
+            identity = self._identity(body=body, permission="diagnostics.view")
+            targets = []
+            for device in self.connectivity.devices(identity, include_target=False):
+                device_id = device.get("device_id")
+                identification = device.get("identification")
+                if not isinstance(device_id, str) or not isinstance(identification, dict):
+                    continue
+                if str(device.get("freshness", "")).casefold() != "fresh":
+                    continue
+                detected = {}
+                for field in ("manufacturer", "model", "variant"):
+                    item = identification.get(field)
+                    if not isinstance(item, dict) or item.get("status") != "detected":
+                        break
+                    value = item.get("value")
+                    if not isinstance(value, str) or not value.strip():
+                        break
+                    detected[field] = value.strip()
+                if len(detected) == 3:
+                    targets.append((
+                        self.server.pcb_verification.device_reference(device_id),
+                        detected,
+                    ))
+            device_ref = body.get("device_ref")
+            match = next((item for item in targets if item[0] == device_ref), None)
+            if match is None:
+                raise APIError(409, "The selected device is no longer freshly connected with independently detected model, manufacturer and variant.")
+            return 201, self.server.pcb_verification.submit(
+                body, actor=identity.get("actor", "local-user"),
+                detected_identity=match[1],
+            )
+        if path.startswith("/api/hardware/verification/") and path.endswith("/approve"):
+            identity = self._identity(body=body, permission="diagnostics.view")
+            if identity.get("role") != "administrator":
+                raise PermissionError("administrator role is required for independent PCB evidence approval.")
+            record_id = self._as_int(path.split("/")[-2], "record_id")
+            return 200, self.server.pcb_verification.approve(
+                record_id, verifier=identity.get("actor", "administrator"),
+                confirm=body.get("confirm") is True,
+                verification_reference=body.get("verification_reference"),
+                verification_notes=body.get("verification_notes"),
+            )
+        if path.startswith("/api/hardware/verification/") and path.endswith("/reject"):
+            identity = self._identity(body=body, permission="diagnostics.view")
+            if identity.get("role") != "administrator":
+                raise PermissionError("administrator role is required for independent PCB evidence review.")
+            record_id = self._as_int(path.split("/")[-2], "record_id")
+            return 200, self.server.pcb_verification.reject(
+                record_id, verifier=identity.get("actor", "administrator"),
+                reason=body.get("reason"),
+            )
         if path == "/api/intelligence/chat":
             identity = self._identity(body=body, permission="diagnostics.view")
             return 200, self.server.intelligence.chat(
@@ -1598,6 +1696,7 @@ class FirmwareAPIServer(ThreadingHTTPServer):
             rbac=security.rbac,
         )
         self.device_diagnostics = AndroidDeviceDiagnostics(self.connectivity)
+        self.pcb_verification = PhysicalPCBVerificationService(getattr(workspace, "db_path", None))
         self.intelligence = PenroseIntelligence()
         gateway = getattr(self.diagnostics, "gateway", None)
         register_paths = getattr(self.connectivity, "register_tool_path_target", None)

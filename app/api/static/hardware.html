@@ -13,6 +13,7 @@ h2,h3{margin:0 0 12px}h2{font-size:17px}h3{font-size:14px;margin-top:16px}
 button{cursor:pointer;background:#155e75;border-color:#0e7490;font-weight:650}button.secondary{background:transparent;color:var(--accent)}
 input{min-width:220px}.muted{color:var(--muted)}.warning{padding:10px 12px;border:1px solid #854d0e;background:#422006;color:#fde68a;border-radius:8px}
 .layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:16px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.form-grid label{display:grid;gap:5px;color:var(--muted)}.form-grid input{width:100%;min-width:0}.record{border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}.record button{margin:6px 6px 0 0}.record img{max-width:100%;max-height:220px;display:block;margin-top:8px;border-radius:6px}
 #stage{height:540px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#0f172a;touch-action:none}
 svg{width:100%;height:100%;display:block}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line)}tbody tr{cursor:pointer}tbody tr:hover,tbody tr.selected{background:#164e63}pre{white-space:pre-wrap;overflow:auto;max-height:300px;color:#cbd5e1}
 a{color:var(--accent)}@media(max-width:850px){.layout{grid-template-columns:1fr}#stage{height:380px}main{padding:12px}}
@@ -23,6 +24,25 @@ a{color:var(--accent)}@media(max-width:850px){.layout{grid-template-columns:1fr}
 <main>
 <div class="warning">Reference-only workspace. Only exact-revision, rights-cleared material may be displayed. A mapped area is an inspection lead, not confirmation of a failed component. This workspace does not run device commands or repair actions.</div>
 <section class="panel"><h2>Connected device evidence</h2><p class="muted">Read-only identity evidence from the existing connectivity workspace. Boot revision hints are not treated as physical PCB revision.</p><div id="deviceEvidence" class="muted" role="status">Loading connected-device evidence…</div></section>
+<section class="panel">
+<h2>Physical PCB revision verification</h2>
+<p class="muted">Submit a clear photograph of the physical PCB marking. The connected device must be freshly detected. Submissions remain pending until a different administrator checks the photograph and an authoritative source.</p>
+<div class="warning">A submitted photograph is not proof by itself. No board image or component highlighting is unlocked until independent approval and the separate exact-revision asset/provenance checks are satisfied.</div>
+<div class="form-grid" style="margin-top:12px">
+<label>Fresh connected device<select id="pcbDevice"><option value="">Loading detected devices…</option></select></label>
+<label>Manufacturer<input id="pcbManufacturer" readonly></label>
+<label>Model<input id="pcbModel" readonly></label>
+<label>Variant<input id="pcbVariant" readonly></label>
+<label>Physical PCB revision<input id="pcbRevision" maxlength="120" placeholder="Exact printed revision"></label>
+<label>PCB marking / board number<input id="pcbMarking" maxlength="500" placeholder="Transcribe the physical marking"></label>
+<label>Evidence source URL<input id="pcbSourceUrl" type="url" placeholder="https://…"></label>
+<label>Evidence source title<input id="pcbSourceTitle" maxlength="300" placeholder="Document or reference title"></label>
+<label>Photograph of physical marking<input id="pcbPhoto" type="file" accept="image/jpeg,image/png,image/webp"></label>
+</div>
+<div class="controls" style="margin-top:12px"><button id="submitPcbEvidence">Submit for independent review</button><span id="pcbSubmitStatus" class="muted" role="status"></span></div>
+<h3>Verification evidence and review queue</h3>
+<div id="pcbRecords" class="muted" role="status">Loading evidence records…</div>
+</section>
 <section class="panel">
 <h2>Exact board reference</h2>
 <div class="controls">
@@ -54,6 +74,7 @@ const SESSION_KEY="penrose_session_token";
 const token=()=>sessionStorage.getItem(SESSION_KEY)||"";
 async function api(path){const response=await fetch(path,{headers:token()?{"X-Session-Token":token()}:{}});
 const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"HTTP "+response.status);return data;}
+async function apiPost(path,payload){const headers={"Content-Type":"application/json"};if(token())headers["X-Session-Token"]=token();const response=await fetch(path,{method:"POST",headers,body:JSON.stringify(payload)});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"HTTP "+response.status);return data;}
 let catalogue=null,scale=1,offset={x:0,y:0},drag=null;
 function view(){const g=$("#viewport");g.setAttribute("transform","translate("+offset.x+" "+offset.y+") translate(400 260) scale("+scale+") translate(-400 -260)");}
 function renderComponents(){const host=$("#components");host.replaceChildren();const board=$("#board").value;
@@ -110,6 +131,52 @@ card.append(list);host.append(card);
 });
 }catch(error){host.textContent="Unable to read connected-device evidence: "+error.message;}
 }
+let pcbTargets=[];
+function selectedPcbTarget(){return pcbTargets.find(t=>t.device_ref===$("#pcbDevice").value)||null;}
+function fillPcbTarget(){const target=selectedPcbTarget();$("#pcbManufacturer").value=target?.manufacturer||"";$("#pcbModel").value=target?.model||"";$("#pcbVariant").value=target?.variant||"";}
+async function loadVerificationTargets(){
+ const select=$("#pcbDevice");select.replaceChildren();
+ try{
+  const result=await api("/api/hardware/verification/targets");pcbTargets=result.targets||[];
+  if(!pcbTargets.length){const option=document.createElement("option");option.value="";option.textContent="No fresh, fully detected device";select.append(option);}
+  pcbTargets.forEach(target=>{const option=document.createElement("option");option.value=target.device_ref;option.textContent=target.manufacturer+" "+target.model+" · "+target.variant+" · "+target.transport;select.append(option);});
+  select.addEventListener("change",fillPcbTarget);fillPcbTarget();
+ }catch(error){const option=document.createElement("option");option.value="";option.textContent="Unable to load connected devices";select.append(option);$("#pcbSubmitStatus").textContent=error.message;}
+}
+async function submitPcbEvidence(){
+ const status=$("#pcbSubmitStatus");status.textContent="Preparing evidence…";
+ try{
+  const target=selectedPcbTarget(),file=$("#pcbPhoto").files[0];
+  if(!target)throw new Error("Select a freshly detected connected device.");
+  if(!file)throw new Error("Choose a clear PCB marking photograph.");
+  if(file.size>512*1024)throw new Error("Photograph must be 512 KiB or smaller.");
+  if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Only JPEG, PNG or WebP photographs are accepted.");
+  const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");reader.onerror=()=>reject(new Error("Could not read the photograph."));reader.readAsDataURL(file);});
+  const payload={device_ref:target.device_ref,manufacturer:target.manufacturer,model:target.model,variant:target.variant,board_revision:$("#pcbRevision").value,pcb_marking:$("#pcbMarking").value,source_url:$("#pcbSourceUrl").value,source_title:$("#pcbSourceTitle").value,image_base64:base64};
+  const record=await apiPost("/api/hardware/verification",payload);
+  status.textContent="Evidence #"+record.id+" saved as PENDING. Independent review is required.";
+  $("#pcbPhoto").value="";await loadVerificationRecords();
+ }catch(error){status.textContent=error.message;}
+}
+async function loadVerificationRecords(){
+ const host=$("#pcbRecords");host.textContent="Loading evidence records…";
+ try{
+  const result=await api("/api/hardware/verification?limit=100");host.replaceChildren();
+  if(!(result.records||[]).length){host.textContent="No physical PCB evidence has been submitted.";return;}
+  result.records.forEach(record=>{
+   const card=document.createElement("div");card.className="record";
+   const title=document.createElement("strong");title.textContent="#"+record.id+" · "+record.manufacturer+" "+record.model+" · "+record.variant+" · PCB "+record.board_revision+" · "+record.status.toUpperCase();card.append(title);
+   const detail=document.createElement("p");detail.textContent="Marking: "+record.pcb_marking+" | Technician: "+record.technician+" | SHA-256: "+record.image_sha256;card.append(detail);
+   const source=document.createElement("a");source.href=record.source_url;source.target="_blank";source.rel="noopener noreferrer";source.textContent=record.source_title;card.append(source);
+   const imageButton=document.createElement("button");imageButton.className="secondary";imageButton.textContent="View evidence photo";imageButton.addEventListener("click",async()=>{try{const evidence=await api("/api/hardware/verification/"+record.id+"/image");let image=card.querySelector("img");if(!image){image=document.createElement("img");image.alt="Technician-submitted physical PCB evidence";card.append(image);}image.src="data:"+evidence.mime_type+";base64,"+evidence.image_base64;}catch(error){detail.textContent=error.message;}});card.append(imageButton);
+   if(record.status==="pending"){
+    const approve=document.createElement("button");approve.textContent="Approve independently";approve.addEventListener("click",async()=>{if(!window.confirm("Confirm that you independently checked the physical PCB marking against the authoritative source?"))return;const reference=window.prompt("Enter the authoritative verification source URL (HTTPS):");if(!reference)return;const notes=window.prompt("Explain how the physical marking and exact model/variant/revision were independently matched (at least 20 characters):");if(!notes)return;try{await apiPost("/api/hardware/verification/"+record.id+"/approve",{confirm:true,verification_reference:reference,verification_notes:notes});await loadVerificationRecords();}catch(error){detail.textContent=error.message;}});card.append(approve);
+    const reject=document.createElement("button");reject.className="secondary";reject.textContent="Reject";reject.addEventListener("click",async()=>{const reason=window.prompt("Reason for rejection:");if(!reason)return;try{await apiPost("/api/hardware/verification/"+record.id+"/reject",{reason});await loadVerificationRecords();}catch(error){detail.textContent=error.message;}});card.append(reject);
+   }else if(record.verifier){const review=document.createElement("p");review.textContent="Reviewed by "+record.verifier+" on "+record.reviewed_at+". "+(record.verification_notes||"");card.append(review);}
+   host.append(card);
+  });
+ }catch(error){host.textContent="Unable to load evidence records: "+error.message;}
+}
 async function load(){const status=$("#status");status.textContent="Loading catalogue…";
 try{catalogue=await api("/api/hardware/catalogue");const select=$("#board");select.replaceChildren();
 if(!catalogue.boards.length){const o=document.createElement("option");o.value="";o.textContent="No verified board references available";select.append(o);}
@@ -124,6 +191,6 @@ $("#reset").addEventListener("click",()=>{scale=1;offset={x:0,y:0};view();});
 $("#stage").addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,ox:offset.x,oy:offset.y};e.currentTarget.setPointerCapture(e.pointerId);});
 $("#stage").addEventListener("pointermove",e=>{if(!drag)return;offset={x:drag.ox+e.clientX-drag.x,y:drag.oy+e.clientY-drag.y};view();});
 $("#stage").addEventListener("pointerup",()=>drag=null);$("#stage").addEventListener("pointercancel",()=>drag=null);
-load();loadDeviceEvidence();
+load();loadDeviceEvidence();loadVerificationTargets();loadVerificationRecords();$("#submitPcbEvidence").addEventListener("click",submitPcbEvidence);
 </script>
 </body></html>
