@@ -10,6 +10,7 @@ supported.
 """
 
 import argparse
+import base64
 import json
 import os
 import sys
@@ -36,7 +37,6 @@ from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
 from app.services.diagnostics.board_reference_registry import load_board_reference_registry
 from app.services.diagnostics.board_visualization import resolve_board_visualization
-import base64
 from app.services.diagnostics.physical_pcb_verification import (
     PCBVerificationError,
     PhysicalPCBVerificationService,
