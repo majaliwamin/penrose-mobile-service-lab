@@ -11,7 +11,7 @@ import subprocess
 
 MAX_DEVICES = 20
 MAX_VALUE = 100
-UDID_PATTERN = re.compile(r"^(?:[0-9A-Fa-f]{24,40}|[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})$")
+UDID_PATTERN = re.compile(r"^(?:[0-9A-Fa-f]{24,40}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}|[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})$")
 
 INFO_KEYS = (
     "ProductType",
