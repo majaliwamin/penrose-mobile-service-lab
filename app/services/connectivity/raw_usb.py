@@ -84,7 +84,7 @@ def scan_raw_usb(*, finder=None) -> dict:
             "devices": devices, "errors": [],
             "detail": "USB descriptors enumerated; no device interfaces were claimed and no data transfers were sent.",
         }
-    except Exception as exc:  # libusb backend, permissions, hot-unplug, etc.
+    except (OSError, usb.core.USBError) as exc:  # backend errors, permissions, hot-unplug.
         return {
             "status": "error", "backend": "pyusb",
             "devices": [], "errors": [type(exc).__name__],
