@@ -1,4 +1,4 @@
-""""Guided, sanitised Android USB and Wi-Fi verification reports.
+"""Guided, sanitised Android USB and Wi-Fi verification reports.
 
 This module converts independent read-only scan evidence into cautious
 technician guidance. A failed scan is never represented as a successful empty
