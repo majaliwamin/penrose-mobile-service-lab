@@ -6,12 +6,12 @@ or modifies device data.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import subprocess
 import time
 
 from app.engines.android_diagnostics.engine import is_valid_serial
-from app.services.diagnostics.redaction import mask_identifier
 
 
 class DeviceDiagnosticsError(RuntimeError):
@@ -39,6 +39,13 @@ class AndroidDeviceDiagnostics:
         self.connectivity = connectivity
         self._run = run
         self._monotonic = monotonic
+
+    @staticmethod
+    def _mask_target(value):
+        text = str(value or "").strip()
+        digest = hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()[:8]
+        suffix = text[-4:] if text else ""
+        return f"***{suffix} (id:{digest})" if text else ""
 
     def _adb_path(self):
         configured = self.connectivity.config.tool_paths().get("adb")
@@ -158,7 +165,7 @@ class AndroidDeviceDiagnostics:
         if not selected or not selected.issubset(_ALLOWED_SECTIONS):
             raise DeviceDiagnosticsError("Only device_info, battery and storage diagnostics are supported.")
         self.connectivity._require(identity, "discovery")
-        masked_target = mask_identifier(target)
+        masked_target = self._mask_target(target)
         self.connectivity._throttled(identity, "device_diagnostics", masked_target)
         adb = self._adb_path()
         try:
