@@ -1,6 +1,7 @@
 """Persistent domain models."""
 
 from .audit import AuditEvent
+from .device_history import DeviceObservationEvent
 from .diagnostics import (
     DiagnosticFindingRecord,
     DiagnosticResult,
@@ -72,6 +73,7 @@ __all__ = [
     "CompatibilityAssessment",
     "CompatibilityStatus",
     "ComplianceExport",
+    "DeviceObservationEvent",
     "DiagnosticFindingRecord",
     "DiagnosticResult",
     "DiagnosticSession",
