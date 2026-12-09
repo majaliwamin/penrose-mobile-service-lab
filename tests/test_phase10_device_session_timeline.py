@@ -84,3 +84,38 @@ def test_session_timeline_records_state_transitions_and_caps_history():
         service._capture_session_observations()
     assert len(service._session_events) == 500
     assert len(service.session_timeline(identity={"role": "administrator"}, limit=1000)["events"]) == 200
+
+
+
+def test_persistent_timeline_survives_service_restart_and_is_redacted(tmp_path):
+    from app.core.database import init_db
+    from app.services.connectivity.service import ConnectivityWorkspaceService
+
+    database = tmp_path / "device-history.db"
+    init_db(database)
+    first = object.__new__(ConnectivityWorkspaceService)
+    first.db_path = str(database)
+    first._session_id = "session-one"
+    first.errors = []
+    first._persist_session_event({
+        "observed_at": datetime.now(UTC).isoformat(),
+        "event": "observed",
+        "device_id": "a" * 64,
+        "transport": "usb_adb",
+        "endpoint_masked": "PRIV…IAL",
+        "connection_state": "authorized",
+        "freshness": "fresh",
+    })
+
+    restarted = object.__new__(ConnectivityWorkspaceService)
+    restarted.db_path = str(database)
+    restarted.rbac = _AllowRBAC()
+    restarted._session_events = []
+    timeline = restarted.session_timeline(identity={"role": "administrator"})
+
+    assert timeline["persistent"] is True
+    assert timeline["scope"] == "persistent_device_history"
+    assert timeline["event_count"] == 1
+    assert timeline["events"][0]["device_id"] == "a" * 64
+    assert "PRIVATE-DEVICE-SERIAL" not in str(timeline)
+    assert "retention_days" in timeline
