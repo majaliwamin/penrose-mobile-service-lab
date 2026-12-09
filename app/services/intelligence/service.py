@@ -6,15 +6,15 @@ variables. This module never executes device commands or repair operations.
 """
 from __future__ import annotations
 
+import collections
 import json
 import os
 import re
 import threading
 import time
-from collections import defaultdict, deque
-from urllib.error import URLError
-from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+import urllib.error
+import urllib.parse
+import urllib.request
 
 
 MAX_MESSAGE_CHARS = 4000
@@ -189,7 +189,7 @@ class RepairSafetyAgent(SpecialistAgent):
 class CloudReasoner:
     """Optional OpenAI-compatible chat-completions adapter using stdlib only."""
 
-    def __init__(self, *, opener=urlopen, environ=None):
+    def __init__(self, *, opener=urllib.request.urlopen, environ=None):
         self._opener = opener
         self._environ = os.environ if environ is None else environ
 
@@ -202,7 +202,7 @@ class CloudReasoner:
 
     def complete(self, messages: list[dict]) -> str:
         base = self._environ["PENROSE_AI_BASE_URL"].strip().rstrip("/")
-        parsed = urlsplit(base)
+        parsed = urllib.parse.urlsplit(base)
         local_hosts = {"localhost", "127.0.0.1", "::1"}
         if parsed.scheme != "https" and not (
             parsed.scheme == "http" and parsed.hostname in local_hosts
@@ -217,7 +217,7 @@ class CloudReasoner:
             "temperature": 0.2,
             "max_tokens": 1200,
         }
-        request = Request(
+        request = urllib.request.Request(
             endpoint,
             data=json.dumps(payload).encode("utf-8"),
             headers={
@@ -229,7 +229,7 @@ class CloudReasoner:
         try:
             with self._opener(request, timeout=18) as response:
                 data = json.loads(response.read(256_000).decode("utf-8"))
-        except (OSError, URLError, TimeoutError, json.JSONDecodeError) as exc:
+        except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
             raise IntelligenceError("Cloud reasoning is unavailable; the local assistant remains available.") from exc
         try:
             content = data["choices"][0]["message"]["content"]
@@ -244,7 +244,7 @@ class PenroseIntelligence:
     def __init__(self, *, cloud=None, clock=time.monotonic):
         self.cloud = cloud or CloudReasoner()
         self.clock = clock
-        self._requests = defaultdict(deque)
+        self._requests = collections.defaultdict(collections.deque)
         self._lock = threading.Lock()
         self.agents = (
             ConnectivityAgent(), FirmwareAgent(), RepairSafetyAgent(),
