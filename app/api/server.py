@@ -1105,6 +1105,16 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 ],
             }
 
+        if path == "/api/diagnostics/thermal-image-evidence":
+            self._identity(body=body, permission="diagnostics.run")
+            from app.services.diagnostics.thermal_image_evidence import (
+                ThermalEvidenceError, ingest_thermal_image,
+            )
+            try:
+                return 201, ingest_thermal_image(body)
+            except (TypeError, ValueError, ThermalEvidenceError) as exc:
+                raise APIError(400, str(exc)) from exc
+
         if path == "/api/diagnostics/dead-phone-assessment":
             self._identity(body=body, permission="diagnostics.view")
             from app.services.diagnostics.dead_phone_assessment import assess_dead_phone
