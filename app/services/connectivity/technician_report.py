@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from collections import Counter
 
+from .manufacturer_guidance import manufacturer_guidance
+
 
 def _text(value, limit=240):
     return str(value or "").strip()[:limit]
@@ -52,7 +54,22 @@ def build_technician_report(
     diagnosis = usb_diagnosis.get("diagnosis")
     diagnosis = diagnosis if isinstance(diagnosis, dict) else {}
     manufacturer = usb_diagnosis.get("manufacturer_guidance")
-    manufacturer = manufacturer if isinstance(manufacturer, dict) else {}
+    manufacturer = manufacturer if isinstance(manufacturer, dict) else None
+    if manufacturer is None:
+        identified_device = next(
+            (
+                item for item in devices
+                if isinstance(item, dict)
+                and isinstance(item.get("identification"), dict)
+            ),
+            {},
+        )
+        identity = identified_device.get("identification", {})
+        manufacturer = manufacturer_guidance(
+            manufacturer=identity.get("manufacturer"),
+            model=identity.get("model"),
+            evidence="read-only device identification metadata",
+        )
     timeline = session_timeline if isinstance(session_timeline, dict) else {}
     reconciliation = (
         transport_reconciliation
@@ -188,8 +205,9 @@ def build_technician_report(
             "manufacturer": _text(manufacturer.get("manufacturer"), 80) or None,
             "identified": bool(manufacturer.get("identified")),
             "checks": [_text(item) for item in manufacturer.get("checks", []) if _text(item)],
+            "source": _text(manufacturer.get("source"), 100),
             "read_only": True,
-        } if manufacturer else None,
+        },
         "transport_reconciliation": {
             "group_count": _count(reconciliation.get("group_count", 0)),
             "policy": _text(reconciliation.get("policy"), 120),
