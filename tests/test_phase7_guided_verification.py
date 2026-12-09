@@ -1,4 +1,4 @@
-"""Tests for Phase 7 guided connectivity verification reports."""
+"""Regression tests for Phase 7 status classification, scan integrity and report sanitisation."""
 
 from app.services.connectivity.guided_diagnostics import build_verification_report
 
