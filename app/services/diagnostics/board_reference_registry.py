@@ -26,14 +26,14 @@ def validate_board_reference_registry(payload: Any) -> list[dict[str, Any]]:
         raise ValueError("Board reference registry must use schema_version 1.")
     references = payload.get("references")
     if not isinstance(references, list):
-        raise ValueError("Board reference registry 'references' must be a list.")
+        raise TypeError("Board reference registry 'references' must be a list.")
 
     seen: set[tuple[str, str, str, str]] = set()
     validated: list[dict[str, Any]] = []
     for index, entry in enumerate(references):
         prefix = f"references[{index}]"
         if not isinstance(entry, dict):
-            raise ValueError(f"{prefix} must be an object.")
+            raise TypeError(f"{prefix} must be an object.")
         missing = sorted(key for key in _REQUIRED if key not in entry)
         if missing:
             raise ValueError(f"{prefix} is missing required fields: {', '.join(missing)}.")
@@ -57,11 +57,11 @@ def validate_board_reference_registry(payload: Any) -> list[dict[str, Any]]:
         if not _HASH_RE.fullmatch(str(entry["asset_sha256"]).lower()):
             raise ValueError(f"{prefix}.asset_sha256 must be a 64-character SHA-256 hex digest.")
         if not isinstance(entry["components"], list):
-            raise ValueError(f"{prefix}.components must be a list.")
+            raise TypeError(f"{prefix}.components must be a list.")
         for component_index, component in enumerate(entry["components"]):
             cp = f"{prefix}.components[{component_index}]"
             if not isinstance(component, dict):
-                raise ValueError(f"{cp} must be an object.")
+                raise TypeError(f"{cp} must be an object.")
             for key in ("name", "map_evidence_ref"):
                 if not isinstance(component.get(key), str) or not component[key].strip():
                     raise ValueError(f"{cp}.{key} must be a non-empty evidence-backed string.")
@@ -73,7 +73,7 @@ def validate_board_reference_registry(payload: Any) -> list[dict[str, Any]]:
             for key in ("x", "y", "radius"):
                 value = component.get(key)
                 if not isinstance(value, (int, float)) or isinstance(value, bool):
-                    raise ValueError(f"{cp}.{key} must be numeric.")
+                    raise TypeError(f"{cp}.{key} must be numeric.")
             if not (0 <= component["x"] <= 1 and 0 <= component["y"] <= 1
                     and 0 < component["radius"] <= 0.25):
                 raise ValueError(f"{cp} coordinates or radius are outside normalized bounds.")
