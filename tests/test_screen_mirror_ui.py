@@ -1,10 +1,11 @@
 """UI and API regression checks for screen mirroring."""
+# ruff: noqa: I001
 
 import pathlib
 
 
 UI_INDEX = pathlib.Path(__file__).resolve().parents[1] / "app" / "api" / "static" / "index.html"
-API_SERVER = Path(__file__).resolve().parents[1] / "app" / "api" / "server.py"
+API_SERVER = pathlib.Path(__file__).resolve().parents[1] / "app" / "api" / "server.py"
 
 
 def test_mirroring_ui_defaults_to_view_only_and_requires_explicit_control_opt_in():
