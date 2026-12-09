@@ -47,9 +47,10 @@ def parse_mdns_services(output):
         tokens = line.split()
         endpoint = None
         for token in reversed(tokens):
-            if token.startswith("[") and "]:" in token:
-                candidate = token
-            elif token.count(":") == 1 and token.rsplit(":", 1)[1].isdigit():
+            if (
+                (token.startswith("[") and "]:" in token)
+                or (token.count(":") == 1 and token.rsplit(":", 1)[1].isdigit())
+            ):
                 candidate = token
             else:
                 continue
