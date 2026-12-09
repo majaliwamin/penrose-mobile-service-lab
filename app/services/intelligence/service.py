@@ -13,6 +13,7 @@ import threading
 import time
 from collections import defaultdict, deque
 from urllib.error import URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 
@@ -201,8 +202,14 @@ class CloudReasoner:
 
     def complete(self, messages: list[dict]) -> str:
         base = self._environ["PENROSE_AI_BASE_URL"].strip().rstrip("/")
-        if not base.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+        parsed = urlsplit(base)
+        local_hosts = {"localhost", "127.0.0.1", "::1"}
+        if parsed.scheme != "https" and not (
+            parsed.scheme == "http" and parsed.hostname in local_hosts
+        ):
             raise IntelligenceError("Cloud AI endpoint must use HTTPS (HTTP is allowed only for localhost).")
+        if not parsed.hostname:
+            raise IntelligenceError("Cloud AI endpoint must include a valid hostname.")
         endpoint = base if base.endswith("/chat/completions") else base + "/chat/completions"
         payload = {
             "model": self._environ["PENROSE_AI_MODEL"].strip(),
