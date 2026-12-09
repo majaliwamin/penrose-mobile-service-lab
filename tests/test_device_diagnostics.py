@@ -34,6 +34,15 @@ class FakeConnectivity:
     def _record(self, action, identity, outcome, **details):
         self.events.append((action, identity, outcome, details))
 
+    @staticmethod
+    def _require(identity, action):
+        assert action == "discovery"
+
+    @staticmethod
+    def _throttled(identity, action, target):
+        assert action == "device_diagnostics"
+        assert "192.168.1.118:34135" not in target
+
 
 def make_service(*, adb_state="device"):
     connectivity = FakeConnectivity()
