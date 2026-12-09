@@ -12,6 +12,8 @@ from datetime import UTC, datetime
 
 from app.services.diagnostics.redaction import mask_identifier, redact_text
 
+from .connection_analysis import analyze_usb_connection
+from .manufacturer_guidance import manufacturer_guidance
 from .windows_usb import assess_windows_usb
 
 STATE_ALIASES = {
@@ -195,6 +197,31 @@ def assess_usb(runner, *, timeout=12):
     )
     physical_usb = assess_windows_usb(timeout=min(timeout, 8))
     guidance = _guidance(adb["summary"], fastboot["summary"])
+    pnp_devices = physical_usb.get("devices", [])
+    usb_manufacturer = next(
+        (
+            row.get("identification", {}).get("manufacturer")
+            for row in pnp_devices
+            if isinstance(row, dict)
+            and isinstance(row.get("identification"), dict)
+            and row["identification"].get("manufacturer")
+        ),
+        None,
+    )
+    adb_model = next(
+        (
+            row.get("properties", {}).get("model")
+            for row in adb.get("devices", [])
+            if isinstance(row, dict)
+            and row.get("properties", {}).get("model")
+        ),
+        None,
+    )
+    oem_guidance = manufacturer_guidance(
+        manufacturer=usb_manufacturer,
+        model=adb_model,
+        evidence="Windows USB vendor ID" if usb_manufacturer else "ADB model hint" if adb_model else None,
+    )
     if physical_usb["status"] == "detected" and adb["summary"] in {"no_devices", "error"}:
         guidance.insert(
             0,
@@ -212,6 +239,12 @@ def assess_usb(runner, *, timeout=12):
         "adb": adb,
         "fastboot": fastboot,
         "physical_usb": physical_usb,
+        "diagnosis": analyze_usb_connection({
+            "adb": adb,
+            "fastboot": fastboot,
+            "physical_usb": physical_usb,
+        }),
+        "manufacturer_guidance": oem_guidance,
         "guidance": guidance,
         "safety": {
             "device_modification": "disabled",
