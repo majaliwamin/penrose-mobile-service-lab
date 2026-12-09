@@ -1,6 +1,6 @@
 """Tests for read-only Apple device identification."""
 from app.engines.android_diagnostics.commands import CommandResult
-from app.services.connectivity.apple import assess_apple_devices
+from types import SimpleNamespace\n\nfrom app.services.connectivity.apple import assess_apple_devices\nfrom app.services.connectivity.service import ConnectivityWorkspaceService
 
 
 UDID = "00008030-001C195E0E91802E"
@@ -85,3 +85,13 @@ def test_no_device_identifier_is_returned_even_for_multiple_rows():
     result = assess_apple_devices(runner)
     assert "identifier" in result["devices"][0]
     assert UDID not in repr(result)
+
+
+
+def test_connectivity_service_exposes_apple_diagnostics(tmp_path):
+    runner = FakeAppleRunner()
+    usb = SimpleNamespace(runner=SimpleNamespace(runner=runner))
+    service = ConnectivityWorkspaceService(tmp_path / "apple.sqlite3", usb=usb)
+    result = service.apple_diagnostics({"actor": "test-admin", "role": "administrator"})
+    assert result["status"] == "detected"
+    assert result["devices"][0]["model"] == "iPhone 13"
