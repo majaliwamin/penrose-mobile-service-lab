@@ -626,6 +626,28 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             self._identity(query=query, permission="backup.view", legacy_enforce=True)
             return 200, security.list_backups()
 
+        if path == "/api/diagnostics/dead-phone-raw-usb-scan":
+            identity = self._connectivity_identity(query=query, action="usb_diagnostics")
+            from app.services.connectivity.raw_usb import scan_raw_usb
+            result = scan_raw_usb()
+            result.update({
+                "assessment_type": "dead_phone_raw_usb_scan",
+                "device_power_or_state_changed": False,
+                "interpretation": (
+                    "A supported USB boot or recovery interface was enumerated. This confirms only "
+                    "the reported USB mode, not that the phone is otherwise healthy."
+                    if result.get("devices") else
+                    "No allowlisted raw USB mode was enumerated. This does not prove the phone or motherboard is dead."
+                ),
+                "limitations": [
+                    "VID/PID matches identify a USB interface mode, not the exact phone model or PCB revision.",
+                    "Some preloader interfaces are brief and may be missed by a one-time scan.",
+                    "Unknown or vendor-specific IDs are intentionally not classified.",
+                    "No USB interface is claimed and no control, bulk or firmware operation is performed.",
+                ],
+            })
+            return 200, result
+
         if path == "/api/diagnostics/dead-phone-usb-scan":
             identity = self._connectivity_identity(query=query, action="usb_diagnostics")
             evidence = self.connectivity.usb_diagnostics(identity)
