@@ -360,7 +360,7 @@ def test_mdns_connect_advertisement_is_correlated_with_live_adb_state(db_path):
     runner.responses[("adb", ("devices", "-l"))] = CommandResult(
         0,
         "List of devices attached\n"
-        "192.168.1.31:5555\\tdevice product:wifi model:PHONE transport_id:9\n",
+        "192.168.1.31:5555\tdevice product:wifi model:PHONE transport_id:9\n",
         "",
     )
     service.refresh(ADMIN)
