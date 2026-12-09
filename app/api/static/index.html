@@ -3509,21 +3509,7 @@ Physical hardware and optional instrument validation are not claimed unless real
 
     async function dashQuickConnect() {
       showTab("connectivity");
-      dashQuickStatus("Opening Connectivity and refreshing USB / Wi-Fi ADB discovery…");
-      try {
-        const data = await connRefresh();
-        const devices = data.devices || [];
-        const authorised = devices.filter((device) =>
-          ["authorized", "connected"].includes(device.connection_state)
-        ).length;
-        dashQuickStatus(devices.length + " endpoint(s) found; " + authorised +
-          " authorised. Select an endpoint and use the explicit Connect / Pair controls if needed.");
-        return data;
-      } catch (error) {
-        dashQuickStatus("Device discovery failed: " + error.message);
-        showError(error);
-        throw error;
-      }
+      dashQuickStatus("Connectivity opened. USB / Wi-Fi ADB discovery is refreshing; select a device and use the explicit Connect / Pair controls if needed.");
     }
 
     function dashDiagnosticSummary(result) {
@@ -3678,12 +3664,7 @@ Physical hardware and optional instrument validation are not claimed unless real
     $("#dash-quick-connect").addEventListener("click", () => dashQuickConnect().catch(() => {}));
     $("#dash-quick-connectivity").addEventListener("click", () => {
       showTab("connectivity");
-      connRefresh().then((data) => {
-        dashQuickStatus((data.devices || []).length + " endpoint(s) visible in Connectivity.");
-      }).catch((error) => {
-        dashQuickStatus("Connectivity failed to load: " + error.message);
-        showError(error);
-      });
+      dashQuickStatus("Connectivity opened. Device discovery is refreshing.");
     });
     $("#dash-quick-diagnostics").addEventListener("click", () => dashQuickDiagnostics().catch(() => {}));
     // ------------------------------------------------------------- Phase 14
