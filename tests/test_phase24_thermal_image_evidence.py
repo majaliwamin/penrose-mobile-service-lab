@@ -30,7 +30,7 @@ def test_accepts_visual_evidence_without_inventing_temperature():
     assert result["thermal_data_mode"] == "visual_only"
     assert result["annotations"][0]["temperature_c"] is None
     assert len(result["sha256"]) == 64
-    assert "not persist" in result["limitations"][-1]
+    assert "storage service" in result["limitations"][-1]
 
 
 def test_numeric_annotation_is_explicitly_unverified():
