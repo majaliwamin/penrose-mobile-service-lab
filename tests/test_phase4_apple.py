@@ -1,6 +1,9 @@
 """Tests for read-only Apple device identification."""
 from app.engines.android_diagnostics.commands import CommandResult
-from types import SimpleNamespace\n\nfrom app.services.connectivity.apple import assess_apple_devices\nfrom app.services.connectivity.service import ConnectivityWorkspaceService
+from types import SimpleNamespace
+
+from app.services.connectivity.apple import assess_apple_devices
+from app.services.connectivity.service import ConnectivityWorkspaceService
 
 
 UDID = "00008030-001C195E0E91802E"
@@ -20,7 +23,9 @@ class FakeAppleRunner:
     def run(self, executable, args, timeout=None):
         self.calls.append((executable, tuple(args), timeout))
         if args == ["-l"]:
-            return CommandResult(0, UDID + "\ninvalid-id\n", "")
+            return CommandResult(0, UDID + "
+invalid-id
+", "")
         key = args[-1]
         if key in self.missing_keys:
             return CommandResult(1, "", "not available")
@@ -33,7 +38,8 @@ class FakeAppleRunner:
             "CPUArchitecture": "arm64",
             "DeviceClass": "iPhone",
         }
-        return CommandResult(0, values.get(key, "") + "\n", "")
+        return CommandResult(0, values.get(key, "") + "
+", "")
 
 
 def test_reads_allowlisted_metadata_and_maps_known_iphone():
@@ -45,7 +51,8 @@ def test_reads_allowlisted_metadata_and_maps_known_iphone():
     assert device["ios_version"] == "17.6.1"
     assert device["read_only"] is True
     assert UDID not in str(result)
-    assert all(call[0] in {"idevice_id.exe", "ideviceinfo.exe"} for call in runner.calls)\n    assert runner.calls[1][0] == "ideviceinfo.exe"
+    assert all(call[0] in {"idevice_id.exe", "ideviceinfo.exe"} for call in runner.calls)
+    assert runner.calls[1][0] == "ideviceinfo.exe"
     assert runner.calls[0][1] == ("-l",)
     assert len(runner.calls) == 1 + 7
 
@@ -56,7 +63,8 @@ def test_unknown_product_type_is_not_guessed():
 
     def run(executable, args, timeout=None):
         if args[-1:] == ["ProductType"]:
-            return CommandResult(0, "iPhone99,99\n", "")
+            return CommandResult(0, "iPhone99,99
+", "")
         return original(executable, args, timeout)
 
     runner.run = run
