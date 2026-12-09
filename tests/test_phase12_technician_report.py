@@ -108,3 +108,34 @@ def test_empty_evidence_report_does_not_invent_a_fault():
     assert report["findings"][0]["confidence"] == "low"
     assert report["findings"][0]["confirmed_hardware_fault"] is False
     assert report["safety"]["raw_identifiers_included"] is False
+
+
+def test_service_report_uses_existing_evidence_without_running_device_commands():
+    from app.services.connectivity.service import ConnectivityWorkspaceService
+
+    class _ViewRBAC:
+        @staticmethod
+        def require(role, permission):
+            assert permission == "diagnostics.view"
+
+    service = object.__new__(ConnectivityWorkspaceService)
+    service.rbac = _ViewRBAC()
+    service.errors = []
+    service.devices = lambda identity: [_device()]
+    service.transport_reconciliation = lambda: {"group_count": 1, "policy": "exact_identifier_only"}
+    service.session_timeline = lambda identity: {
+        "persistent": True,
+        "scope": "persistent_device_history",
+        "event_count": 2,
+    }
+    service._record = lambda *args, **kwargs: None
+
+    class _NoCommands:
+        def __getattr__(self, name):
+            raise AssertionError(f"report unexpectedly attempted device operation: {name}")
+
+    service.usb = _NoCommands()
+    result = service.technician_report(identity={"role": "administrator"})
+
+    assert result["summary"]["device_count"] == 1
+    assert result["history"]["event_count"] == 2
