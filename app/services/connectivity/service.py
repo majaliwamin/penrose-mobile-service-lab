@@ -65,6 +65,9 @@ class ConnectivityWorkspaceService:
         self.errors: list[str] = []
         self._attempts: dict[tuple[str, str, str], list[float]] = {}
         self._tool_path_targets: list[object] = []
+        # Process-local, redacted session history; no raw endpoints are retained.
+        self._session_events: list[dict] = []
+        self._session_last_states: dict[tuple[str, str], str] = {}
         self._publish_tool_paths()
 
     # ------------------------------------------------------------------ helpers
@@ -216,6 +219,74 @@ class ConnectivityWorkspaceService:
                     item.notes.append(note)
                 item.confidence = "low"
 
+    @staticmethod
+    def _freshness(item, *, now=None):
+        """Classify observation age without treating age as proof of disconnection."""
+        now = now or datetime.now(UTC)
+        try:
+            seen = datetime.fromisoformat(item.last_seen)
+            if seen.tzinfo is None:
+                seen = seen.replace(tzinfo=UTC)
+            age = max(0, int((now - seen).total_seconds()))
+        except (TypeError, ValueError):
+            age = None
+        if any("Latest discovery failed" in note for note in item.notes):
+            status = "stale"
+        elif age is None or age > 300:
+            status = "stale"
+        elif age > 90:
+            status = "aging"
+        else:
+            status = "fresh"
+        return {
+            "status": status,
+            "age_seconds": age,
+            "thresholds_seconds": {"fresh_max": 90, "aging_max": 300},
+            "meaning": "Observation age only; stale does not prove the device disconnected.",
+        }
+
+    def _capture_session_observations(self, *, scan_failed=False):
+        """Append bounded, redacted events for this running application session."""
+        observed_at = datetime.now(UTC).isoformat()
+        if scan_failed and not self.endpoints:
+            self._session_events.append({
+                "observed_at": observed_at,
+                "event": "scan_failed",
+                "detail": "Discovery failed; no device state was changed.",
+            })
+        for item in self.endpoints.values():
+            key = (item.transport, item.device_id)
+            previous = self._session_last_states.get(key)
+            event = "state_changed" if previous and previous != item.connection_state else "observed"
+            self._session_events.append({
+                "observed_at": observed_at,
+                "event": event,
+                "device_id": item.device_id,
+                "transport": item.transport,
+                "endpoint_masked": item.endpoint_masked,
+                "connection_state": item.connection_state,
+                "freshness": self._freshness(item)["status"],
+            })
+            self._session_last_states[key] = item.connection_state
+        self._session_events = self._session_events[-500:]
+
+    def session_timeline(self, identity=None, *, limit=100):
+        """Return a bounded, redacted timeline for the current process session."""
+        self._require(identity, "view")
+        limit = max(1, min(int(limit), 200))
+        return {
+            "scope": "current_application_session",
+            "persistent": False,
+            "event_count": len(self._session_events),
+            "events": list(reversed(self._session_events[-limit:])),
+            "freshness_policy": {
+                "fresh_seconds": "0-90",
+                "aging_seconds": "91-300",
+                "stale_seconds": "over 300 or latest discovery failed",
+                "note": "Age is not proof of disconnection; restart clears this in-memory timeline.",
+            },
+        }
+
     # ------------------------------------------------------------------- reads
     def require_view(self, identity=None):
         """Enforce read access and audit a denial."""
@@ -285,13 +356,15 @@ class ConnectivityWorkspaceService:
             include_target = self.rbac.has_permission(
                 resolved["role"], ACTION_PERMISSIONS["connect"]
             )
-        return [
-            item.to_dict(include_target=include_target)
-            for item in sorted(
-                self.endpoints.values(),
-                key=lambda item: (item.transport, item.device_id, item.endpoint_masked),
-            )
-        ]
+        ordered = sorted(
+            self.endpoints.values(),
+            key=lambda item: (item.transport, item.device_id, item.endpoint_masked),
+        )
+        rows = [item.to_dict(include_target=include_target) for item in ordered]
+        now = datetime.now(UTC)
+        for row, item in zip(rows, ordered):
+            row["freshness"] = self._freshness(item, now=now)
+        return rows
 
     def transport_reconciliation(self):
         """Group observations only when the exact stable device identifier matches.
@@ -398,6 +471,7 @@ class ConnectivityWorkspaceService:
             "devices": self.devices(identity, include_target=include_target),
             "handover_diagnostics": self._handover_diagnostics(),
             "transport_reconciliation": self.transport_reconciliation(),
+            "session_timeline": self.session_timeline(identity),
             "transports": self.assessments(identity),
             "toolchain": self.assess_toolchain(),
             "settings": self.config.to_dict(),
@@ -427,6 +501,7 @@ class ConnectivityWorkspaceService:
         else:
             self._replace_snapshot(usb_transports, endpoints)
         self.errors = [redact_value(error) for error in errors]
+        self._capture_session_observations(scan_failed=bool(errors))
         outcome = "completed" if not errors else "completed_with_errors"
         self._record(
             "discovery", identity, outcome,
