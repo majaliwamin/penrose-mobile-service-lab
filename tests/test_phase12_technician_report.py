@@ -139,3 +139,13 @@ def test_service_report_uses_existing_evidence_without_running_device_commands()
 
     assert result["summary"]["device_count"] == 1
     assert result["history"]["event_count"] == 2
+
+
+def test_report_derives_oem_guidance_from_identified_device_when_usb_report_absent():
+    report = build_technician_report(
+        generated_at="2026-12-09T15:00:00+00:00",
+        devices=[_device()],
+    )
+    assert report["manufacturer_guidance"]["manufacturer"] == "Samsung"
+    assert report["manufacturer_guidance"]["identified"] is True
+    assert report["manufacturer_guidance"]["read_only"] is True
