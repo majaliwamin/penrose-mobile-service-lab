@@ -122,13 +122,17 @@ def assess_dead_phone(payload: dict[str, Any]) -> dict[str, Any]:
         "usb_not_detected", "charging_port_damaged", "charging_port_disconnected"
     }
     if usb_unavailable:
-        state = "usb_path_unavailable"
+        state = "bench_evidence_recorded" if bench_used else "usb_path_unavailable"
         next_steps = [
             "Record the physical connector and flex condition; do not treat absent USB enumeration as proof that the mainboard is dead.",
             "Identify the exact model and, where independently verified, the physical board revision.",
             "A qualified technician should follow the device-specific service procedure for battery and board-side power assessment.",
             "Record actual instrument readings with units, instrument identity and evidence references before drawing electrical conclusions.",
         ]
+        if bench_used:
+            next_steps.append(
+                "Correlate the recorded bench readings only with authoritative service data for this exact model and verified board revision."
+            )
     elif measurements:
         state = "bench_evidence_recorded" if bench_used else "awaiting_qualified_measurements"
         next_steps = [
