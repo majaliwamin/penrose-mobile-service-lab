@@ -4,6 +4,7 @@ The service never pairs or connects a device. It launches only a scrcpy child
 process after confirming that the selected serial is already in ADB's
 `device` state. View-only mode is the default; input control is opt-in.
 """
+# ruff: noqa: I001
 import re
 import shutil
 import subprocess
