@@ -49,14 +49,14 @@ a{color:var(--accent)}@media(max-width:850px){.layout{grid-template-columns:1fr}
 </main>
 <script>
 const $=s=>document.querySelector(s);
-const SESSION_KEY="penrose.session.token";
+const SESSION_KEY="penrose_session_token";
 const token=()=>sessionStorage.getItem(SESSION_KEY)||"";
 async function api(path){const response=await fetch(path,{headers:token()?{"X-Session-Token":token()}:{}});
 const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"HTTP "+response.status);return data;}
 let catalogue=null,scale=1,offset={x:0,y:0},drag=null;
 function view(){const g=$("#viewport");g.setAttribute("transform","translate("+offset.x+" "+offset.y+") translate(400 260) scale("+scale+") translate(-400 -260)");}
 function renderComponents(){const host=$("#components");host.replaceChildren();const board=$("#board").value;
-const q=$("#search").value.trim().toLowerCase();const rows=(catalogue?.components||[]).filter(c=>c.board_id===board&&(!q||(c.name+" "+(c.circuit||"")).toLowerCase().includes(q)));
+const q=$("#search").value.trim().toLowerCase();const side=$("#side").value;const rows=(catalogue?.components||[]).filter(c=>c.board_id===board&&(c.side==="both"||c.side===side||!c.side||c.side==="unknown")&&(!q||(c.name+" "+(c.circuit||"")).toLowerCase().includes(q)));
 if(!rows.length){host.textContent="No verified components match this board and search.";return;}
 const table=document.createElement("table");const head=document.createElement("thead");head.innerHTML="<tr><th>Component</th><th>Circuit</th><th>Map</th></tr>";table.append(head);
 const body=document.createElement("tbody");rows.forEach(c=>{const tr=document.createElement("tr");tr.tabIndex=0;
@@ -71,7 +71,7 @@ else catalogue.boards.forEach(b=>{const o=document.createElement("option");o.val
 renderComponents();$("#provenance").textContent=JSON.stringify({sources:catalogue.sources,safety:catalogue.safety,viewer_capabilities:catalogue.viewer_capabilities},null,2);
 status.textContent=catalogue.boards.length?catalogue.boards.length+" verified board record(s) loaded.":"Catalogue is valid but empty. No motherboard image or component location will be fabricated.";
 }catch(e){status.textContent="Unable to load catalogue: "+e.message;}}
-$("#refresh").addEventListener("click",load);$("#board").addEventListener("change",renderComponents);$("#search").addEventListener("input",renderComponents);
+$("#refresh").addEventListener("click",load);$("#board").addEventListener("change",renderComponents);$("#side").addEventListener("change",renderComponents);$("#search").addEventListener("input",renderComponents);
 $("#plus").addEventListener("click",()=>{scale=Math.min(4,scale*1.2);view();});$("#minus").addEventListener("click",()=>{scale=Math.max(.5,scale/1.2);view();});
 $("#reset").addEventListener("click",()=>{scale=1;offset={x:0,y:0};view();});
 $("#stage").addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,ox:offset.x,oy:offset.y};e.currentTarget.setPointerCapture(e.pointerId);});
