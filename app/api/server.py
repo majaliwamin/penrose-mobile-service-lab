@@ -21,12 +21,16 @@ from app import __version__
 from app.core.audit import AuditService
 from app.core.logging import get_logger
 from app.models.firmware import SourceClassification
+from app.services.connectivity.guided_diagnostics import build_verification_report
+from app.services.connectivity.screen_mirror import (
+    ScreenMirrorError,
+    ScreenMirrorService,
+)
 from app.services.connectivity.service import (
     ConnectivityBlocked,
     ConnectivityWorkspaceService,
 )
 from app.services.connectivity.validation import ConnectivityValidationError
-from app.services.connectivity.guided_diagnostics import build_verification_report
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.firmware.schemas import DeviceContext
@@ -96,6 +100,10 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         return self.server.connectivity
 
     @property
+    def screen_mirror(self):
+        return self.server.screen_mirror
+
+    @property
     def pilot(self):
         return self.server.pilot
 
@@ -144,6 +152,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             status, payload = exc.status, {"error": exc.message}
         except ConnectivityBlocked as exc:
             status, payload = 429, {"error": str(exc)}
+        except ScreenMirrorError as exc:
+            status, payload = 400, {"error": str(exc)}
         except PermissionError as exc:
             status, payload = 403, {"error": str(exc)}
         except ConnectivityValidationError as exc:
@@ -349,7 +359,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "GET /api/connectivity", "GET /api/connectivity/transports",
                     "GET /api/connectivity/devices", "GET /api/connectivity/settings",
                     "GET /api/connectivity/usb", "GET /api/connectivity/toolchain",
-                    "GET /api/connectivity/audit",
+                    "GET /api/connectivity/audit", "GET /api/connectivity/mirror",
+                    "POST /api/connectivity/mirror/start", "POST /api/connectivity/mirror/stop",
                     "POST /api/connectivity/verification",
                     "POST /api/connectivity/refresh", "POST /api/connectivity/mdns",
                     "POST /api/connectivity/connect", "POST /api/connectivity/disconnect",
@@ -513,6 +524,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         connectivity = self.connectivity
         if path.startswith("/api/connectivity"):
             identity = self._connectivity_identity(query=query, action="view")
+            if path == "/api/connectivity/mirror":
+                return 200, self.screen_mirror.status()
             if path == "/api/connectivity":
                 return 200, connectivity.snapshot(identity, include_target=True)
             if path == "/api/connectivity/transports":
@@ -841,6 +854,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         connectivity_actions = {
             "/api/connectivity/refresh": "discovery",
             "/api/connectivity/verification": "discovery",
+            "/api/connectivity/mirror/start": "connect",
+            "/api/connectivity/mirror/stop": "connect",
             "/api/connectivity/mdns": "mdns",
             "/api/connectivity/connect": "connect",
             "/api/connectivity/disconnect": "disconnect",
@@ -853,6 +868,17 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             if not action:
                 raise APIError(404, f"unknown connectivity endpoint: {path}")
             identity = self._connectivity_identity(body=body, action=action)
+            if path == "/api/connectivity/mirror/start":
+                connectivity._require(identity, "connect")
+                allow_control = body.get("allow_control", False)
+                if allow_control:
+                    self._identity(body=body, permission="diagnostics.run")
+                return 200, self.screen_mirror.start(
+                    body.get("serial"), allow_control=allow_control, identity=identity
+                )
+            if path == "/api/connectivity/mirror/stop":
+                connectivity._require(identity, "connect")
+                return 200, self.screen_mirror.stop(identity=identity)
             if path == "/api/connectivity/refresh":
                 return 200, connectivity.refresh(identity)
             if path == "/api/connectivity/verification":
@@ -1508,6 +1534,7 @@ class FirmwareAPIServer(ThreadingHTTPServer):
             audit=security.audit,
             rbac=security.rbac,
         )
+        self.screen_mirror = ScreenMirrorService(self.connectivity)
         gateway = getattr(self.diagnostics, "gateway", None)
         register_paths = getattr(self.connectivity, "register_tool_path_target", None)
         if gateway is not None and callable(register_paths):
@@ -1539,8 +1566,9 @@ class FirmwareAPIServer(ThreadingHTTPServer):
         super().__init__(address, FirmwareAPIHandler)
 
     def close(self):
-        """Stop the in-process scheduler before releasing the listener."""
+        """Stop managed child processes and the scheduler before releasing the listener."""
         try:
+            self.screen_mirror.close()
             self.maintenance.stop_scheduler()
         finally:
             super().server_close()

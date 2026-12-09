@@ -808,6 +808,21 @@
           <p class="muted">The report excludes raw serials, IP addresses, pairing codes and credentials. It never pairs, connects or changes the phone.</p>
         </div>
         <div class="panel">
+          <h3>Live Android screen mirroring</h3>
+          <p class="muted">Launches a native scrcpy window on this computer for an already-authorized ADB device. View-only is the default. This does not pair or connect a phone.</p>
+          <div class="filters">
+            <select id="conn-mirror-device" aria-label="Connected Android device"><option value="">Select a connected ADB device</option></select>
+            <label><input id="conn-mirror-control" type="checkbox"> Allow mouse and keyboard control</label>
+          </div>
+          <div class="actions">
+            <button id="conn-mirror-start" data-dash-permission="diagnostics.run">Start screen mirror</button>
+            <button id="conn-mirror-stop" class="secondary" disabled>Stop screen mirror</button>
+            <button id="conn-mirror-refresh" class="secondary">Refresh mirror status</button>
+          </div>
+          <p id="conn-mirror-status" role="status" aria-live="polite">Screen mirroring is stopped. Install scrcpy on this computer and add scrcpy.exe to PATH.</p>
+          <p class="muted">Interactive mode sends touch, mouse and keyboard input to the phone. Enable it only when you intend to control the selected device. Closing the mirror window also stops the stream.</p>
+        </div>
+        <div class="panel">
           <h3>Toolchain diagnostics</h3>
           <pre id="conn-toolchain">Loading toolchain…</pre>
           <p class="muted">Resolved paths and the first <code>version</code> line are read-only. Configured paths take precedence over <code>ADB_PATH</code>/<code>FASTBOOT_PATH</code> and then <code>PATH</code>; a configured missing file is reported as unavailable with <code>configured path is not a file</code> rather than silently falling back.</p>
@@ -1707,11 +1722,76 @@ Physical hardware and optional instrument validation are not claimed unless real
       }
     }
 
+    function connMirrorRenderDevices(devices) {
+      const select = $("#conn-mirror-device");
+      const previous = select.value;
+      select.replaceChildren(new Option("Select a connected ADB device", ""));
+      (devices || []).filter((device) =>
+        ["usb_adb", "wifi_adb"].includes(device.transport) &&
+        device.target && ["authorized", "connected"].includes(device.connection_state)
+      ).forEach((device) => {
+        const option = new Option(
+          `${device.display_name || device.endpoint_masked} · ${device.transport}`,
+          device.target
+        );
+        select.add(option);
+      });
+      if ([...select.options].some((option) => option.value === previous)) select.value = previous;
+    }
+
+    async function connMirrorRefresh() {
+      const status = await api("/api/connectivity/mirror");
+      $("#conn-mirror-status").textContent = status.running
+        ? `Mirroring active in a separate scrcpy window · ${status.target} · ${status.mode.replace("_", " ")}.`
+        : "Screen mirroring is stopped.";
+      $("#conn-mirror-start").disabled = Boolean(status.running);
+      $("#conn-mirror-stop").disabled = !status.running;
+      return status;
+    }
+
+    async function connMirrorStart() {
+      const serial = $("#conn-mirror-device").value;
+      if (!serial) {
+        $("#conn-mirror-status").textContent = "Select an authorized ADB device first.";
+        return;
+      }
+      const allowControl = $("#conn-mirror-control").checked;
+      if (allowControl && !window.confirm("Enable mouse and keyboard control of the connected Android phone? This will send input to the device.")) return;
+      $("#conn-mirror-status").textContent = "Starting scrcpy…";
+      try {
+        const result = await api("/api/connectivity/mirror/start", {
+          method: "POST",
+          body: JSON.stringify({ serial, allow_control: allowControl }),
+        });
+        $("#conn-mirror-status").textContent = result.mode === "interactive"
+          ? `Interactive screen mirror started for ${result.target}. A native scrcpy window should now be visible.`
+          : `View-only screen mirror started for ${result.target}. A native scrcpy window should now be visible.`;
+        await connMirrorRefresh();
+      } catch (error) {
+        $("#conn-mirror-status").textContent = `Could not start screen mirroring: ${error.message}`;
+        throw error;
+      }
+    }
+
+    async function connMirrorStop() {
+      const result = await api("/api/connectivity/mirror/stop", {
+        method: "POST", body: "{}",
+      });
+      $("#conn-mirror-status").textContent = result.status === "stopped"
+        ? "Screen mirror stopped."
+        : "No Penrose-launched screen mirror is running.";
+      await connMirrorRefresh();
+    }
+
     async function connRefresh() {
       const data = await api("/api/connectivity");
       state.connectivity.data = data;
       connRenderTransports(data.transports || []);
       connRenderDevices(data.devices || []);
+      connMirrorRenderDevices(data.devices || []);
+      connMirrorRefresh().catch((error) => {
+        $("#conn-mirror-status").textContent = `Mirror status unavailable: ${error.message}`;
+      });
       connRenderToolchain(data.toolchain || []);
       $("#conn-setting-tcpip-port").value = data.settings?.tcpip_port ?? "";
       $("#conn-setting-max-attempts").value = data.settings?.max_attempts_per_minute ?? "";
@@ -3577,6 +3657,9 @@ Physical hardware and optional instrument validation are not claimed unless real
     $("#conn-refresh").addEventListener("click", () => connRefresh().catch(showError));
     $("#conn-usb-check").addEventListener("click", () => connCheckUsb().catch(showError));
     $("#conn-verification-run").addEventListener("click", () => connRunVerification().catch(showError));
+    $("#conn-mirror-start").addEventListener("click", () => connMirrorStart().catch(showError));
+    $("#conn-mirror-stop").addEventListener("click", () => connMirrorStop().catch(showError));
+    $("#conn-mirror-refresh").addEventListener("click", () => connMirrorRefresh().catch(showError));
     $("#conn-mdns").addEventListener("click", () => connAction("/api/connectivity/mdns", {}, "mDNS scan").catch(showError));
     $("#conn-connect").addEventListener("click", () => {
       const endpoint = $("#conn-endpoint").value.trim();
