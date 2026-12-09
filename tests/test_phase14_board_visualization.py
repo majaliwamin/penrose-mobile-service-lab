@@ -65,7 +65,7 @@ def test_inferred_or_missing_identity_is_not_accepted():
     identity["hardware_revision"]["status"] = "inferred"
     result = resolve_board_visualization(identity)
     assert result["status"] == "unavailable"
-    assert "exact detected" in result["reason"]
+    assert "exact detected" in result["reason"].casefold()
 
 
 def test_checksum_mismatch_suppresses_image_and_markers(tmp_path):
