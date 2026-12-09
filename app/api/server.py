@@ -396,6 +396,13 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             }
         if path == "/api/hardware/board-image":
             self._identity(query=query, permission="diagnostics.view")
+            # Never let a browser-selected catalogue record choose a board image.
+            # The connectivity pipeline does not yet expose a server-verified
+            # physical PCB revision, so visual delivery remains fail-closed.
+            raise APIError(
+                409,
+                "Visual localisation unavailable - exact physical board revision has not been verified by device detection.",
+            )
             board_id = self._query_value(query, "board_id") or ""
             side = self._query_value(query, "side") or ""
             catalogue_path = Path(__file__).resolve().parents[1] / "resources" / "hardware_intelligence" / "catalogue.json"
