@@ -145,9 +145,9 @@ class KnowledgeRetriever:
         for document in self._documents.values():
             if not document.approved:
                 continue
-            if document.manufacturer and manufacturer_key and document.manufacturer.casefold() != manufacturer_key:
+            if document.manufacturer and document.manufacturer.casefold() != manufacturer_key:
                 continue
-            if document.model and model_key and document.model.casefold() != model_key:
+            if document.model and document.model.casefold() != model_key:
                 continue
             haystack = (document.title + " " + document.content).lower()
             matched = terms.intersection(_terms(haystack))
