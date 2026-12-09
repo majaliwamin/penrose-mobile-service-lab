@@ -9,9 +9,13 @@ persisted, logged, exported or included in audit details.
 from __future__ import annotations
 
 import time
-from datetime import UTC, datetime
+import uuid
+from datetime import UTC, datetime, timedelta
 
-from app.core.database import init_db
+from sqlalchemy import select, delete
+
+from app.core.database import init_db, session_scope
+from app.models.device_history import DeviceObservationEvent
 from app.services.diagnostics.redaction import mask_identifier, redact_value
 from app.services.security.admin_audit_service import AdminAuditService
 from app.services.security.rbac_service import RBACService
@@ -68,6 +72,7 @@ class ConnectivityWorkspaceService:
         # Process-local, redacted session history; no raw endpoints are retained.
         self._session_events: list[dict] = []
         self._session_last_states: dict[tuple[str, str], str] = {}
+        self._session_id = str(uuid.uuid4())
         self._publish_tool_paths()
 
     # ------------------------------------------------------------------ helpers
@@ -247,35 +252,107 @@ class ConnectivityWorkspaceService:
             "meaning": "Observation age only; stale does not prove the device disconnected.",
         }
 
+    def _persist_session_event(self, event):
+        """Persist only redacted identifiers and bounded diagnostic metadata."""
+        if not self.db_path:
+            return
+        try:
+            observed_at = datetime.fromisoformat(event["observed_at"])
+            with session_scope(self.db_path) as session:
+                session.add(DeviceObservationEvent(
+                    session_id=self._session_id,
+                    observed_at=observed_at,
+                    event=event["event"],
+                    device_id=event.get("device_id", ""),
+                    transport=event.get("transport", ""),
+                    endpoint_masked=event.get("endpoint_masked", ""),
+                    connection_state=event.get("connection_state", ""),
+                    freshness=event.get("freshness", ""),
+                    detail_redacted=event.get("detail", ""),
+                ))
+                cutoff = datetime.now(UTC) - timedelta(days=30)
+                session.execute(delete(DeviceObservationEvent).where(
+                    DeviceObservationEvent.observed_at < cutoff
+                ))
+                excess = session.scalars(
+                    select(DeviceObservationEvent.id)
+                    .order_by(DeviceObservationEvent.observed_at.desc())
+                    .offset(5000)
+                ).all()
+                if excess:
+                    session.execute(delete(DeviceObservationEvent).where(
+                        DeviceObservationEvent.id.in_(excess)
+                    ))
+        except Exception as exc:
+            self.errors.append(f"Device history persistence unavailable: {type(exc).__name__}")
+
     def _capture_session_observations(self, *, scan_failed=False):
-        """Append bounded, redacted events for this running application session."""
+        """Append bounded, redacted events and persist them for 30 days."""
         observed_at = datetime.now(UTC).isoformat()
         if scan_failed and not self.endpoints:
-            self._session_events.append({
+            event = {
                 "observed_at": observed_at,
                 "event": "scan_failed",
                 "detail": "Discovery failed; no device state was changed.",
-            })
+            }
+            self._session_events.append(event)
+            self._persist_session_event(event)
         for item in self.endpoints.values():
             key = (item.transport, item.device_id)
             previous = self._session_last_states.get(key)
-            event = "state_changed" if previous and previous != item.connection_state else "observed"
-            self._session_events.append({
+            event = {
                 "observed_at": observed_at,
-                "event": event,
+                "event": "state_changed" if previous and previous != item.connection_state else "observed",
                 "device_id": item.device_id,
                 "transport": item.transport,
                 "endpoint_masked": item.endpoint_masked,
                 "connection_state": item.connection_state,
                 "freshness": self._freshness(item)["status"],
-            })
+            }
+            self._session_events.append(event)
+            self._persist_session_event(event)
             self._session_last_states[key] = item.connection_state
         self._session_events = self._session_events[-500:]
 
     def session_timeline(self, identity=None, *, limit=100):
-        """Return a bounded, redacted timeline for the current process session."""
+        """Return bounded persistent, redacted history under diagnostics.view."""
         self._require(identity, "view")
         limit = max(1, min(int(limit), 200))
+        if self.db_path:
+            try:
+                with session_scope(self.db_path) as session:
+                    rows = session.scalars(
+                        select(DeviceObservationEvent)
+                        .order_by(DeviceObservationEvent.observed_at.desc(), DeviceObservationEvent.id.desc())
+                        .limit(limit)
+                    ).all()
+                    events = [{
+                        "observed_at": row.observed_at.isoformat(),
+                        "event": row.event,
+                        "device_id": row.device_id or None,
+                        "transport": row.transport or None,
+                        "endpoint_masked": row.endpoint_masked or None,
+                        "connection_state": row.connection_state or None,
+                        "freshness": row.freshness or None,
+                        "detail": row.detail_redacted or None,
+                    } for row in rows]
+                    count = len(events)
+                return {
+                    "scope": "persistent_device_history",
+                    "persistent": True,
+                    "retention_days": 30,
+                    "maximum_events": 5000,
+                    "event_count": count,
+                    "events": events,
+                    "freshness_policy": {
+                        "fresh_seconds": "0-90",
+                        "aging_seconds": "91-300",
+                        "stale_seconds": "over 300 or latest discovery failed",
+                        "note": "Age is not proof of disconnection.",
+                    },
+                }
+            except Exception as exc:
+                self.errors.append(f"Device history read unavailable: {type(exc).__name__}")
         return {
             "scope": "current_application_session",
             "persistent": False,
@@ -285,7 +362,7 @@ class ConnectivityWorkspaceService:
                 "fresh_seconds": "0-90",
                 "aging_seconds": "91-300",
                 "stale_seconds": "over 300 or latest discovery failed",
-                "note": "Age is not proof of disconnection; restart clears this in-memory timeline.",
+                "note": "Persistent history is unavailable; this fallback clears on restart.",
             },
         }
 
