@@ -253,7 +253,7 @@ class PhysicalPCBVerificationService:
             rows = db.execute(
                 """
                 SELECT id, board_revision, pcb_marking, source_url, source_title,
-                       image_sha256, verifier, reviewed_at
+                       verification_reference, image_sha256, verifier, reviewed_at
                 FROM physical_pcb_verifications
                 WHERE device_ref=? AND status='approved'
                   AND lower(manufacturer)=? AND lower(model)=? AND lower(variant)=?
@@ -275,7 +275,7 @@ class PhysicalPCBVerificationService:
             "source_url": row["source_url"],
             "source_title": row["source_title"],
             "image_sha256": row["image_sha256"],
-            "verification_reference": row["source_url"],
+            "verification_reference": row["verification_reference"],
             "verifier": row["verifier"],
             "reviewed_at": row["reviewed_at"],
             "evidence_id": row["id"],
