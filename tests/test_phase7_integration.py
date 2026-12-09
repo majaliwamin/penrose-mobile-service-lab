@@ -58,7 +58,7 @@ def test_alembic_migration_preserves_existing_records(tmp_path):
     connection = sqlite3.connect(db)
     version = connection.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     connection.close()
-    assert version == "007_hardening"
+    assert version == "008_device_history"
 
 
 def test_workspace_import_inspect_compare(tmp_path, isolated_data_dir):
