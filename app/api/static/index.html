@@ -358,7 +358,9 @@
       #dash-clock { display: none; }
       .dash-content { padding: 14px 12px 24px; }
     }
-  </style>
+  
+.penrose-state{display:block;padding:10px 12px;border:1px solid var(--border,#334155);border-left:4px solid #94a3b8;border-radius:8px;background:rgba(15,23,42,.55);white-space:pre-wrap}.penrose-state.idle{border-left-color:#94a3b8;color:var(--muted,#94a3b8)}.penrose-state.progress{border-left-color:#22d3ee;color:#67e8f9;animation:penrosePulse 1.2s ease-in-out infinite}.penrose-state.success,.penrose-state.completed{border-left-color:#22c55e;color:#86efac}.penrose-state.warning{border-left-color:#f59e0b;color:#fcd34d}.penrose-state.error,.penrose-state.aborted{border-left-color:#ef4444;color:#fca5a5}.penrose-state-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0}@keyframes penrosePulse{50%{opacity:.55}}
+</style>
 </head>
 <body>
   <header>
@@ -671,6 +673,7 @@
       <div class="safety-inline">Non-destructive diagnostics only. No flashing, unlocking, device writes, destructive storage tests, audio recording or personal image capture. Unavailable data remains explicit.</div>
       <div class="panel">
         <h2>Session controls</h2>
+        <div class="penrose-state-tools"><button id="diag-sound-toggle" class="secondary" type="button" aria-pressed="false">Enable diagnostic sound alerts</button><span class="muted small">Optional sound; colour and text status remain active.</span></div>
         <div class="filters">
           <select id="diag-device"><option value="">No device connected</option></select>
           <button id="diag-refresh-devices" class="secondary">Refresh devices</button>
@@ -684,7 +687,7 @@
         </div>
         <h3>Modules</h3>
         <div class="module-grid" id="diag-modules"></div>
-        <pre id="diag-status">Ready. Connect an owned Android device with ADB authorisation, or use no-device mode to inspect explicit unavailable states.</pre>
+        <pre id="diag-status" class="penrose-state idle" role="status" aria-live="polite" tabindex="-1">Ready. Connect an owned Android device with ADB authorisation, or use no-device mode to inspect explicit unavailable states.</pre>
       </div>
 
       <div class="diag-grid" style="margin-top:14px">
@@ -1847,6 +1850,8 @@ Physical hardware and optional instrument validation are not claimed unless real
     async function connRunVerification() {
       const output = $("#conn-verification-report");
       output.textContent = "Running read-only USB, Windows and Wi-Fi checks…";
+      diagStatus("Connectivity verification in progress", "progress", "Running read-only USB, Windows and Wi-Fi checks.");
+      diagBeep(diagTones.progress);
       connStatus("Guided verification running…");
       try {
         const report = await api("/api/connectivity/verification", {
@@ -1860,6 +1865,8 @@ Physical hardware and optional instrument validation are not claimed unless real
         return report;
       } catch (error) {
         output.textContent = `Verification failed: ${error.message}\nA failed scan is not evidence that the phone is absent.`;
+        diagStatus("Connectivity verification failed", "error", error.message + ". A failed scan is not evidence that the phone is absent.");
+        diagBeep(diagTones.error);
         connStatus(`Guided verification failed: ${error.message}`, true);
         throw error;
       }
@@ -1903,8 +1910,48 @@ Physical hardware and optional instrument validation are not claimed unless real
       }
     }
 
-    function diagStatus(text) {
-      $("#diag-status").textContent = text;
+    let diagSoundsEnabled = false;
+    let diagAudioContext = null;
+    function diagBeep(pattern) {
+      if (!diagSoundsEnabled || !diagAudioContext) return;
+      const now = diagAudioContext.currentTime;
+      pattern.forEach(([frequency, start, duration]) => {
+        const oscillator = diagAudioContext.createOscillator(), gain = diagAudioContext.createGain();
+        oscillator.type = "sine"; oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(.0001, now + start);
+        gain.gain.exponentialRampToValueAtTime(.10, now + start + .02);
+        gain.gain.exponentialRampToValueAtTime(.0001, now + start + duration);
+        oscillator.connect(gain); gain.connect(diagAudioContext.destination);
+        oscillator.start(now + start); oscillator.stop(now + start + duration + .03);
+      });
+    }
+    const diagTones = {
+      connected: [[740,0,.12],[980,.16,.16]], progress: [[520,0,.08]],
+      completed: [[660,0,.12],[880,.16,.12],[1100,.32,.18]],
+      warning: [[420,0,.12],[520,.18,.12]], aborted: [[420,0,.18],[300,.23,.22]], error: [[260,0,.28]]
+    };
+    $("#diag-sound-toggle").addEventListener("click", async () => {
+      try {
+        if (!diagAudioContext) {
+          const Audio = window.AudioContext || window.webkitAudioContext;
+          if (!Audio) throw new Error("Audio alerts are not supported in this browser.");
+          diagAudioContext = new Audio();
+        }
+        await diagAudioContext.resume();
+        diagSoundsEnabled = !diagSoundsEnabled;
+        $("#diag-sound-toggle").textContent = diagSoundsEnabled ? "Diagnostic sound alerts: ON" : "Enable diagnostic sound alerts";
+        $("#diag-sound-toggle").setAttribute("aria-pressed", String(diagSoundsEnabled));
+        if (diagSoundsEnabled) diagBeep(diagTones.connected);
+      } catch (error) {
+        diagSoundsEnabled = false; $("#diag-sound-toggle").textContent = "Sound unavailable";
+        $("#diag-sound-toggle").title = error.message;
+      }
+    });
+    function diagStatus(text, kind = "idle", reason = "") {
+      const element = $("#diag-status");
+      element.className = "penrose-state " + kind;
+      element.textContent = reason ? text + "\n" + reason : text;
+      element.setAttribute("aria-label", reason ? text + ". " + reason : text);
     }
 
     function diagEvidenceSummary(test) {
@@ -1922,8 +1969,15 @@ Physical hardware and optional instrument validation are not claimed unless real
       $("#diag-findings").textContent = pretty(data.findings || []);
       $("#diag-observations").textContent = pretty(data.observations || []);
       $("#diag-reports").textContent = pretty(data.report_artifacts || []);
-      $("#diag-status").textContent = `Session ${data.id} · ${data.status} · ${(data.tests || []).length} tests · ${(data.findings || []).length} findings`;
-      $("#diag-progress").value = data.status === "cancelled" ? 50 : 100;
+      const sessionSummary = "Session " + data.id + " · " + data.status + " · " + (data.tests || []).length + " tests · " + (data.findings || []).length + " findings";
+      const cancelled = data.status === "cancelled";
+      const failed = ["failed", "error", "rejected"].includes(String(data.status || "").toLowerCase());
+      diagStatus(sessionSummary, cancelled ? "aborted" : failed ? "error" : "completed",
+        cancelled ? "The session stopped after the current safe step; review partial results." :
+        failed ? "The session did not complete successfully. Review the returned findings." :
+        "The diagnostic response was saved. A completed run is not proof that every component passed.");
+      diagBeep(cancelled ? diagTones.aborted : failed ? diagTones.error : diagTones.completed);
+      $("#diag-progress").value = cancelled ? 50 : 100;
       if (data.repair_record) $("#diag-repair-records").textContent = pretty(data.repair_record);
     }
 
@@ -2004,14 +2058,16 @@ Physical hardware and optional instrument validation are not claimed unless real
       button.disabled = true;
       cancelButton.disabled = false;
       $("#diag-progress").value = 15;
-      diagStatus("Diagnostic suite running on the local API. Results appear when the read-only collection completes.");
+      diagStatus("Diagnostic suite in progress", "progress", "Collecting selected read-only checks. Results appear when the server returns the session.");
+      diagBeep(diagTones.progress);
       try {
         const data = await api("/api/diagnostics/session", { method: "POST", body: JSON.stringify(payload) });
         renderDiagSession(data);
         await refreshDiagHistory();
       } catch (error) {
         showError(error);
-        diagStatus(`Diagnostic run failed: ${error.message}`);
+        diagStatus("Diagnostic run failed", "error", error.message + ". No completed session response was returned.");
+        diagBeep(diagTones.error);
       } finally {
         button.disabled = false;
         cancelButton.disabled = true;
@@ -2022,7 +2078,8 @@ Physical hardware and optional instrument validation are not claimed unless real
       if (!state.diagCancelToken) return;
       try {
         await api("/api/diagnostics/cancel", { method: "POST", body: JSON.stringify({ token: state.diagCancelToken }) });
-        diagStatus("Cancellation requested. The active read-only step will finish before the session is saved.");
+        diagStatus("Cancellation requested", "warning", "The active read-only step will finish before the session is saved. This is a request, not an immediate stop.");
+        diagBeep(diagTones.warning);
       } catch (error) {
         showError(error);
       }
@@ -3693,6 +3750,8 @@ Physical hardware and optional instrument validation are not claimed unless real
           return;
         }
         setLabel("Running the read-only diagnostic suite on the selected device…");
+      diagStatus("Dashboard diagnostic run in progress", "progress", "Collecting read-only checks for the selected authorised device.");
+      diagBeep(diagTones.progress);
         const result = await dashFetch("/api/diagnostics/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -3706,6 +3765,8 @@ Physical hardware and optional instrument validation are not claimed unless real
       } catch (error) {
         setLabel("Diagnostics failed: " + error.message);
         dashQuickStatus("Diagnostics failed: " + error.message);
+        diagStatus("Dashboard diagnostics failed", "error", error.message);
+        diagBeep(diagTones.error);
         showError(error);
       } finally {
         await dashApplyPermissions();
