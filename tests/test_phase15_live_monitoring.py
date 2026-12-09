@@ -1,6 +1,4 @@
 from pathlib import Path
-
-
 UI_INDEX = Path(__file__).resolve().parents[1] / "app" / "api" / "static" / "index.html"
 
 
