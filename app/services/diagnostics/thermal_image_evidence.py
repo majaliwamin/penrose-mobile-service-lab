@@ -9,7 +9,6 @@ import base64
 import binascii
 import hashlib
 import math
-import re
 import struct
 from typing import Any
 
@@ -19,7 +18,6 @@ _ALLOWED = {
     "image/jpeg": (".jpg", b"\xff\xd8\xff"),
     "image/webp": (".webp", b"RIFF"),
 }
-_HEX = re.compile(r"^[0-9a-f]{64}$")
 
 
 class ThermalEvidenceError(ValueError):
@@ -142,7 +140,7 @@ def ingest_thermal_image(payload: dict[str, Any]) -> dict[str, Any]:
             "Numeric annotation temperatures are technician-supplied and are not independently verified by this service.",
             "A hotspot is not proof of a failed component; compare with a known-good board and controlled capture conditions.",
             "No motherboard component marker is generated without an exact, independently verified PCB revision and aligned board overlay.",
-            "This endpoint validates and fingerprints the image but does not persist the image bytes as a case attachment.",
+            "This validator returns evidence metadata; the authenticated case endpoint persists the original image through the thermal storage service.",
         ],
     }
 

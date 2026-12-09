@@ -364,6 +364,30 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         raise APIError(404, f"unknown dashboard endpoint: {path}")
 
     def _get(self, path, query):
+        if path == "/api/diagnostics/thermal-image-evidence":
+            self._identity(query=query, permission="diagnostics.view")
+            from app.services.diagnostics.thermal_image_storage import (
+                ThermalEvidenceError, list_thermal_images,
+            )
+            try:
+                case_reference = self._query_value(query, "case_reference")
+                return 200, list_thermal_images(
+                    case_reference=case_reference,
+                    limit=self._as_int(self._query_value(query, "limit"), "limit")
+                    if self._query_value(query, "limit") else 50,
+                )
+            except (TypeError, ValueError, ThermalEvidenceError) as exc:
+                raise APIError(400, str(exc)) from exc
+        if path.startswith("/api/diagnostics/thermal-image-evidence/"):
+            self._identity(query=query, permission="diagnostics.view")
+            evidence_id = path.rsplit("/", 1)[-1]
+            from app.services.diagnostics.thermal_image_storage import (
+                ThermalEvidenceError, read_thermal_image,
+            )
+            try:
+                return 200, read_thermal_image(evidence_id)
+            except (TypeError, ValueError, ThermalEvidenceError) as exc:
+                raise APIError(404, str(exc)) from exc
         if path == "/api/intelligence/status":
             self._identity(query=query, permission="diagnostics.view")
             return 200, {
@@ -1107,11 +1131,11 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
 
         if path == "/api/diagnostics/thermal-image-evidence":
             self._identity(body=body, permission="diagnostics.run")
-            from app.services.diagnostics.thermal_image_evidence import (
-                ThermalEvidenceError, ingest_thermal_image,
+            from app.services.diagnostics.thermal_image_storage import (
+                ThermalEvidenceError, store_thermal_image,
             )
             try:
-                return 201, ingest_thermal_image(body)
+                return 201, store_thermal_image(body)
             except (TypeError, ValueError, ThermalEvidenceError) as exc:
                 raise APIError(400, str(exc)) from exc
 
