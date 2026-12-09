@@ -33,3 +33,12 @@ Provide an auditable workflow for recording the physical PCB marking of a curren
 - POST /api/hardware/verification/{id}/reject
 
 All routes use existing diagnostics.view authentication; approval and rejection additionally require the administrator role.
+
+
+## Integration with live device identity and board visualization
+
+- The opaque device reference from a fresh connectivity observation binds approved PCB evidence to that same endpoint and exact detected manufacturer/model/variant.
+- The server exposes a physical PCB revision to board matching only when approved records agree on one revision and one printed marking. Conflicting approved evidence remains unavailable.
+- The board-image API requires a fresh matching device and an approved physical revision, then resolves only an exact entry in the curated board reference registry.
+- A physical PCB revision is represented as independently verified evidence, not as an Android/Fastboot-detected property.
+- Component markers are returned only when the curated registry has evidence-backed coordinates matching diagnostic finding codes. The current hardware route does not yet associate a live diagnostic session with the selected device; therefore it does not claim to localize a live fault.
