@@ -737,6 +737,8 @@
         <h2>Transport state</h2>
         <div class="filters">
           <button id="conn-refresh" data-dash-permission="diagnostics.run" class="secondary">Refresh devices</button>
+          <button id="conn-live-toggle" data-dash-permission="diagnostics.run" class="secondary" aria-pressed="false">Start live monitoring</button>
+          <span id="conn-live-state" class="muted" role="status" aria-live="polite">Live monitoring is off.</span>
           <button id="conn-usb-check" data-dash-permission="diagnostics.view" class="secondary">Check USB detection</button>
           <button id="conn-mdns" data-dash-permission="diagnostics.run" class="secondary">Scan mDNS services</button>
         </div>
@@ -1314,7 +1316,7 @@ Physical hardware and optional instrument validation are not claimed unless real
       quality: { reviewId: null, caseId: null, sourceCaseId: null, capabilities: null },
       security: { selectedBackup: null, permissions: new Set() },
       dashboard: { loading: false, updated: null, page: 1, data: null, timer: null, connectivity: null },
-      connectivity: { devices: [], selected: null, data: null },
+      connectivity: { devices: [], selected: null, data: null, liveEnabled: false, liveTimer: null, livePolling: false },
       pilot: { plans: [], runs: [], items: [], feedback: [], blockers: [], limitations: [], readiness: null, manifests: [], packages: [] },
     };
 
@@ -1360,7 +1362,12 @@ Physical hardware and optional instrument validation are not claimed unless real
       });
       $("#dash-sidebar").classList.remove("open");
       if (name === "dashboard") dashRefresh().catch(() => {});
-      if (name === "connectivity") connRefresh().catch(showError);
+      if (name === "connectivity") {
+        connRefresh().catch(showError);
+        if (state.connectivity.liveEnabled) connLiveStart();
+      } else {
+        connLiveStop();
+      }
       if (name === "pilot") pilotRefresh().catch(pilotLoadError);
       if (name === "maintenance") maintLoad().catch(showError);
       if (name === "about") aboutLoad().catch(showError);
@@ -1712,6 +1719,66 @@ Physical hardware and optional instrument validation are not claimed unless real
       connCheckUsb().catch(() => {});
       return data;
     }
+
+    function connLiveStop() {
+      if (state.connectivity.liveTimer) {
+        clearInterval(state.connectivity.liveTimer);
+        state.connectivity.liveTimer = null;
+      }
+    }
+
+    async function connLivePoll() {
+      if (!state.connectivity.liveEnabled || document.hidden ||
+          !$("#connectivity").classList.contains("active") ||
+          state.connectivity.livePolling) return;
+      state.connectivity.livePolling = true;
+      try {
+        // Existing audited, read-only ADB device-list refresh; pairing and connecting stay explicit.
+        const data = await api("/api/connectivity/refresh", {
+          method: "POST", body: JSON.stringify({}),
+        });
+        state.connectivity.data = data;
+        connRenderTransports(data.transports || []);
+        connRenderDevices(data.devices || []);
+        const errors = (data.errors || []).filter(Boolean);
+        const checked = new Date().toLocaleTimeString();
+        const count = (data.devices || []).length;
+        $("#conn-live-state").textContent = "Live · checked " + checked + " · every 12 seconds";
+        connStatus(count + " endpoint(s) observed. Live monitoring is active." +
+          (errors.length ? " Discovery errors: " + errors.join(" | ") : ""), errors.length > 0);
+      } catch (error) {
+        $("#conn-live-state").textContent = "Live check failed · " + new Date().toLocaleTimeString();
+        connStatus("Live monitoring could not refresh device state: " + error.message, true);
+      } finally {
+        state.connectivity.livePolling = false;
+      }
+    }
+
+    function connLiveStart() {
+      connLiveStop();
+      if (!state.connectivity.liveEnabled || document.hidden ||
+          !$("#connectivity").classList.contains("active")) return;
+      connLivePoll();
+      state.connectivity.liveTimer = setInterval(connLivePoll, 12000);
+    }
+
+    function connLiveSetEnabled(enabled) {
+      state.connectivity.liveEnabled = Boolean(enabled);
+      const button = $("#conn-live-toggle");
+      button.setAttribute("aria-pressed", String(state.connectivity.liveEnabled));
+      button.textContent = state.connectivity.liveEnabled
+        ? "Stop live monitoring" : "Start live monitoring";
+      $("#conn-live-state").textContent = state.connectivity.liveEnabled
+        ? "Live monitoring enabled; it runs only while this panel is visible."
+        : "Live monitoring is off.";
+      if (state.connectivity.liveEnabled) connLiveStart();
+      else connLiveStop();
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) connLiveStop();
+      else if (state.connectivity.liveEnabled) connLiveStart();
+    });
 
     async function connAction(path, payload, label) {
       connStatus(`${label}…`);
@@ -3487,6 +3554,7 @@ Physical hardware and optional instrument validation are not claimed unless real
     $("#dash-fw-prev").addEventListener("click", () => dashRefreshFirmware(Math.max(1, state.dashboard.page - 1)).catch(showError));
     $("#dash-fw-next").addEventListener("click", () => dashRefreshFirmware(state.dashboard.page + 1).catch(showError));
     $("#conn-refresh").addEventListener("click", () => connRefresh().catch(showError));
+    $("#conn-live-toggle").addEventListener("click", () => connLiveSetEnabled(!state.connectivity.liveEnabled));
     $("#conn-usb-check").addEventListener("click", () => connCheckUsb().catch(showError));
     $("#conn-verification-run").addEventListener("click", () => connRunVerification().catch(showError));
     $("#conn-mdns").addEventListener("click", () => connAction("/api/connectivity/mdns", {}, "mDNS scan").catch(showError));
