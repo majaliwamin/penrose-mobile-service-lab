@@ -11,6 +11,7 @@ supported.
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import sys
@@ -517,6 +518,9 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 if image_path.stat().st_size > 12 * 1024 * 1024:
                     raise APIError(409, "The verified board image exceeds the 12 MiB delivery limit.")
                 content = image_path.read_bytes()
+                actual_digest = hashlib.sha256(content).hexdigest()
+                if actual_digest.casefold() != str(result["image"]["sha256"]).casefold():
+                    raise APIError(409, "The board image changed after verification; delivery was blocked.")
                 suffix = image_path.suffix.lower()
                 formats = {
                     ".png": ("image/png", b"\x89PNG\r\n\\x1a\n"),
