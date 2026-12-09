@@ -1063,7 +1063,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 device for device in snapshot.get("devices", [])
                 if device.get("transport") in {"usb_adb", "usb_fastboot"}
             ]
-            raw_identity = self._connectivity_identity(body=body, action="usb_diagnostics")
+            self._connectivity_identity(body=body, action="usb_diagnostics")
             from app.services.connectivity.raw_usb import scan_raw_usb
             raw_usb = scan_raw_usb()
             detected = adb_fastboot_devices + raw_usb.get("devices", [])
