@@ -28,6 +28,7 @@ include = ["app*"]
 
 [tool.setuptools.package-data]
 "app.api" = ["static/*.html"]
+"app" = ["resources/hardware_intelligence/*.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
