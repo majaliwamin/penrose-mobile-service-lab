@@ -284,12 +284,59 @@ class ConnectivityWorkspaceService:
             )
         ]
 
+    def _handover_diagnostics(self):
+        """Report cautious cross-transport identity candidates without merging.
+
+        ADB serials and Wi-Fi host:port values are different identifier
+        namespaces. Shared model/product/device metadata is only a candidate
+        signal, never proof that two observations are the same handset.
+        """
+        usb_rows = [
+            item for item in self.endpoints.values()
+            if item.transport == "usb_adb"
+        ]
+        wifi_rows = [
+            item for item in self.endpoints.values()
+            if item.transport == "wifi_adb"
+        ]
+        candidates = []
+        for usb in usb_rows:
+            for wifi in wifi_rows:
+                shared = []
+                for key in ("manufacturer", "model", "device", "product"):
+                    left = str(usb.properties.get(key, "")).strip().casefold()
+                    right = str(wifi.properties.get(key, "")).strip().casefold()
+                    if left and right and left == right:
+                        shared.append(key)
+                if not shared:
+                    continue
+                candidates.append({
+                    "usb_device_id": usb.device_id,
+                    "wifi_device_id": wifi.device_id,
+                    "usb_endpoint_masked": usb.endpoint_masked,
+                    "wifi_endpoint_masked": wifi.endpoint_masked,
+                    "shared_metadata": shared,
+                    "assessment": "possible_same_device",
+                    "confidence": "low",
+                    "automatic_merge": False,
+                    "detail": (
+                        "Metadata matches across transports, but this is not "
+                        "sufficient to prove device identity. Verify on the handset."
+                    ),
+                })
+        return {
+            "candidate_count": len(candidates),
+            "candidates": candidates,
+            "policy": "metadata_candidates_only_no_cross_transport_auto_merge",
+        }
+
     def snapshot(self, identity=None, *, include_target=False):
         self._require(identity, "view")
         return {
             "service": "connectivity",
             "generated_at": datetime.now(UTC).isoformat(),
             "devices": self.devices(identity, include_target=include_target),
+            "handover_diagnostics": self._handover_diagnostics(),
             "transports": self.assessments(identity),
             "toolchain": self.assess_toolchain(),
             "settings": self.config.to_dict(),
