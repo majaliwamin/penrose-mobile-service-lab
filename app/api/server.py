@@ -37,6 +37,7 @@ from app.services.diagnostics.board_asset_delivery import (
     BoardAssetUnavailable,
     load_verified_board_asset,
 )
+from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
 from app.services.firmware.schemas import DeviceContext
 from app.services.firmware.workspace import FirmwareWorkspaceService
 from app.services.intelligence import PenroseIntelligence
@@ -365,8 +366,6 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
 
         if path == "/api/hardware/catalogue":
             self._identity(query=query, permission="diagnostics.view")
-            from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
-
             catalogue_path = Path(__file__).resolve().parents[1] / "resources" / "hardware_intelligence" / "catalogue.json"
             try:
                 raw_catalogue = json.loads(catalogue_path.read_text(encoding="utf-8"))
