@@ -15,6 +15,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .knowledge import KnowledgeRetriever
+
 
 MAX_MESSAGE_CHARS = 4000
 MAX_HISTORY_MESSAGES = 8
@@ -240,8 +242,9 @@ class CloudReasoner:
 class PenroseIntelligence:
     """Coordinate local specialists and optional cloud reasoning."""
 
-    def __init__(self, *, cloud=None, clock=time.monotonic):
+    def __init__(self, *, cloud=None, clock=time.monotonic, knowledge=None):
         self.cloud = cloud or CloudReasoner()
+        self.knowledge = knowledge or KnowledgeRetriever()
         self.clock = clock
         self._requests = collections.defaultdict(collections.deque)
         self._lock = threading.Lock()
@@ -267,6 +270,15 @@ class PenroseIntelligence:
         if len(str(message or "")) > MAX_MESSAGE_CHARS:
             raise IntelligenceError("Message is too long (maximum 4,000 characters).")
         safe_context = _safe_context(context)
+        device_context = safe_context.get('device') or {}
+        if not isinstance(device_context, dict):
+            device_context = {}
+        knowledge_results = self.knowledge.search(
+            question,
+            manufacturer=device_context.get('manufacturer') or device_context.get('brand'),
+            model=device_context.get('model'),
+            limit=3,
+        )
         if history is None:
             history = []
         if not isinstance(history, list):
@@ -283,6 +295,7 @@ class PenroseIntelligence:
         local = {
             "summary": "Local specialist analysis completed. No device command or repair was executed.",
             "specialists": analyses,
+            "knowledge_references": knowledge_results,
             "recommended_next_steps": list(dict.fromkeys(
                 step for result in analyses for step in result["recommended_next_steps"]
             ))[:10],
@@ -294,7 +307,15 @@ class PenroseIntelligence:
             + "\n".join(f"- {item}" for item in analyses[0]["findings"])
             + "\n\n### Recommended next steps\n"
             + "\n".join(f"{index}. {step}" for index, step in enumerate(local["recommended_next_steps"], 1))
-            + "\n\n**Safety:** " + local["safety"]
+            + (
+                "\\n\\n### Approved knowledge references\\n"
+                + "\\n".join(
+                    "- **" + item["title"] + "** (source: " + item["source_id"] + ")\\n  " + item["excerpt"]
+                    for item in knowledge_results
+                )
+                if knowledge_results else ""
+            )
+            + "\\n\\n**Safety:** " + local["safety"]
         )
         cloud_status = "not_configured"
         if self.cloud.configured():
