@@ -536,6 +536,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "side": result["image"].get("side"),
                     "sha256": result["image"].get("sha256"),
                     "markers": result.get("markers", []),
+                    "localization_reason": result.get("reason"),
                     "device": result.get("device"),
                     "safety": result.get("safety"),
                 }
