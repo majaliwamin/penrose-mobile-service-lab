@@ -318,7 +318,7 @@ class ConnectivityWorkspaceService:
         """Return bounded persistent, redacted history under diagnostics.view."""
         self._require(identity, "view")
         limit = max(1, min(int(limit), 200))
-        if self.db_path:
+        if getattr(self, "db_path", None):
             try:
                 with session_scope(self.db_path) as session:
                     rows = session.scalars(
