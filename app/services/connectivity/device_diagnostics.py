@@ -148,7 +148,14 @@ class AndroidDeviceDiagnostics:
             target = validate_serial(serial)
         except (TypeError, ValueError) as exc:
             raise DeviceDiagnosticsError("Select a valid ADB device endpoint.") from exc
-        selected = set(sections or _ALLOWED_SECTIONS)
+        if sections is None:
+            selected = set(_ALLOWED_SECTIONS)
+        elif isinstance(sections, (list, tuple, set)) and all(
+            isinstance(item, str) for item in sections
+        ):
+            selected = set(sections)
+        else:
+            raise DeviceDiagnosticsError("sections must be a list of named diagnostic sections.")
         if not selected or not selected.issubset(_ALLOWED_SECTIONS):
             raise DeviceDiagnosticsError("Only device_info, battery and storage diagnostics are supported.")
         self.connectivity._require(identity, "discovery")
