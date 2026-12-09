@@ -56,10 +56,16 @@ commands, and does not modify device firmware or partitions. Physical
 measurements are for qualified technicians following manufacturer-specific
 service documentation and appropriate ESD/electrical precautions.
 
-## API/service integration status
+## API integration
 
-The assessment engine is an isolated, testable service foundation in this
-increment. It is not yet wired to the browser workflow, persistent diagnostic
-session history, live instrument protocols, or automatic raw-USB monitoring.
-Those are subsequent integration tasks and must not be represented as active
-capabilities until implemented and physically validated.
+The authenticated loopback API exposes \`POST /api/diagnostics/dead-phone-assessment\`
+under the existing \`diagnostics.view\` permission. Submit the assessment object
+as the request body (or under an \`assessment\` property). Invalid metrics,
+units, provenance or bench-supply safety confirmations are rejected with HTTP
+400. The endpoint returns a structured assessment response; it does not persist
+a diagnostic session or claim a physical test has been performed.
+
+The browser workflow, persistent diagnostic session history, validated live
+instrument protocols and automatic raw-USB monitoring are not yet integrated.
+Those remain subsequent tasks and must not be represented as active capabilities
+until implemented and physically validated.
