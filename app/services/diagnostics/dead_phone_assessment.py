@@ -96,7 +96,7 @@ def assess_dead_phone(payload: dict[str, Any]) -> dict[str, Any]:
 
     measurements_raw = payload.get("measurements", [])
     if not isinstance(measurements_raw, list):
-        raise ValueError("measurements must be a list")
+        raise TypeError("measurements must be a list")
     if len(measurements_raw) > 30:
         raise ValueError("at most 30 measurement observations may be submitted")
     measurements = [_measurement(item) for item in measurements_raw]
@@ -159,7 +159,8 @@ def assess_dead_phone(payload: dict[str, Any]) -> dict[str, Any]:
             "physical_board_revision": board_revision or None,
         },
         "reported_mode": mode,
-        "usb_path_available": not usb_unavailable,
+        "usb_path_available": None,
+        "usb_path_status": "not_independently_verified",
         "bench_supply_used": bench_used,
         "bench_safety_confirmations": bench_gates,
         "measurements": [item.to_dict() for item in measurements],
@@ -172,6 +173,7 @@ def assess_dead_phone(payload: dict[str, Any]) -> dict[str, Any]:
         },
         "recommended_next_steps": next_steps,
         "limitations": [
+            "USB path availability is unknown until independent USB discovery is recorded; the reported symptom alone does not establish it.",
             "A missing USB connection does not prove that the phone or motherboard is electrically dead.",
             "A recorded voltage, current or resistance value is not interpreted using universal thresholds.",
             "No PMIC, charging IC, CPU, RAM, storage or board fault is declared without corroborating evidence.",

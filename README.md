@@ -259,3 +259,8 @@ Set `PENROSE_DATA_DIR` to use another directory.
   safety certification.
 - No automatic retry, flashing, partition write or silent restore overwrite is
   performed.
+
+
+### Dead Phone Laboratory (Phase 22.3)
+
+Open the integrated technician workspace at `/dead-phone` from the application navigation. It provides device intake, explicit ADB/Fastboot/raw USB discovery, manual evidence-backed electrical measurement capture, bench-supply safety gates, and conservative assessment output. It requires an authenticated Penrose session with the appropriate diagnostic permissions. It does not provide live instrument readings, permanent case history, or automatic component-fault diagnosis.

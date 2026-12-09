@@ -146,6 +146,14 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     raise APIError(500, "web UI is unavailable") from exc
                 self._send_html(html)
                 return
+            if method == "GET" and path == "/dead-phone":
+                dead_phone_ui = Path(__file__).with_name("static") / "dead_phone.html"
+                try:
+                    html = dead_phone_ui.read_text(encoding="utf-8")
+                except OSError as exc:
+                    raise APIError(500, "dead-phone laboratory UI is unavailable") from exc
+                self._send_html(html)
+                return
             if method == "GET" and path == "/hardware":
                 hardware_ui = Path(__file__).with_name("static") / "hardware.html"
                 try:
@@ -498,7 +506,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "GET /api/diagnostics/session/{id}", "GET /api/diagnostics/repair-records",
                     "GET /api/diagnostics/instruments", "GET /api/diagnostics/instrument-capabilities",
                     "GET /api/diagnostics/reports",
-                    "POST /api/diagnostics/dead-phone-assessment", "GET /api/diagnostics/dead-phone-usb-scan",
+                    "GET /dead-phone", "POST /api/diagnostics/dead-phone-assessment", "GET /api/diagnostics/dead-phone-usb-scan",
                     "GET /api/diagnostics/dead-phone-raw-usb-scan",
                     "POST /api/diagnostics/session", "POST /api/diagnostics/cancel",
                     "POST /api/diagnostics/report", "POST /api/diagnostics/settings",
