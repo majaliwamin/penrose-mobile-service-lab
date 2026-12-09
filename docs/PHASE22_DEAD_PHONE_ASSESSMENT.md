@@ -65,7 +65,15 @@ units, provenance or bench-supply safety confirmations are rejected with HTTP
 400. The endpoint returns a structured assessment response; it does not persist
 a diagnostic session or claim a physical test has been performed.
 
-The browser workflow, persistent diagnostic session history, validated live
+A read-only `GET /api/diagnostics/dead-phone-usb-scan` endpoint now reuses the
+existing connectivity workspace's ADB and Fastboot enumeration under
+`diagnostics.view`. Its response explicitly identifies the scan scope, states
+that raw USB boot modes are not scanned by this endpoint, and confirms that no
+device power or state is changed. A missing enumeration is returned as limited
+evidence, never as a dead-board diagnosis.
+
+The browser workflow, persistent dead-phone assessment history, validated live
 instrument protocols and automatic raw-USB monitoring are not yet integrated.
+The supplied starter-pack's raw USB detector is not yet connected to this route.
 Those remain subsequent tasks and must not be represented as active capabilities
 until implemented and physically validated.
