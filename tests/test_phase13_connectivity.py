@@ -399,11 +399,11 @@ def test_mdns_parser_skips_malformed_rows():
 
 def test_mdns_parser_handles_host_port_ipv6_and_deduplicates():
     output = (
-        "List of discovered mdns services:\\n"
-        "adb-tls-connect._tcp.local. 192.168.1.40 5555\\n"
-        "adb-tls-connect._tcp.local. 192.168.1.40:5555\\n"
-        "adb-tls-pairing._tcp.local. [2001:db8::2]:7123\\n"
-        "adb-other._tcp.local. 192.168.1.41 9999\\n"
+        "List of discovered mdns services:\n"
+        "adb-tls-connect._tcp.local. 192.168.1.40 5555\n"
+        "adb-tls-connect._tcp.local. 192.168.1.40:5555\n"
+        "adb-tls-pairing._tcp.local. [2001:db8::2]:7123\n"
+        "adb-other._tcp.local. 192.168.1.41 9999\n"
     )
     endpoints = parse_mdns_services(output)
     assert len(endpoints) == 2
