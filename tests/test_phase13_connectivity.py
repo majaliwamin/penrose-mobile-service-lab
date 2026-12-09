@@ -634,3 +634,61 @@ def test_connectivity_ui_is_integrated_and_has_no_screenshot_values():
     assert re.search(r">\s*(?:248|220)\s*<", html) is None
     for fabricated in ("88.7%", "32.3%", "14:32", "SM-A14 (A145F)"):
         assert fabricated not in html
+
+
+def test_reconnection_refresh_preserves_first_seen_and_clears_stale_warning(db_path):
+    service, runner = make_service(db_path)
+    service.refresh(ADMIN)
+    original = next(
+        item for item in service.endpoints.values()
+        if item.transport == "usb_adb" and item.serial == "USB111"
+    )
+    original.first_seen = "2026-01-01T00:00:00+00:00"
+    original.last_seen = "2026-01-02T00:00:00+00:00"
+
+    # A partial scan failure retains the last-known row and marks it stale.
+    runner.responses[("adb", ("devices", "-l"))] = CommandResult(
+        1, "", "temporary ADB server interruption"
+    )
+    service.refresh(ADMIN)
+    stale = next(
+        item for item in service.endpoints.values()
+        if item.transport == "usb_adb" and item.serial == "USB111"
+    )
+    assert stale.first_seen == "2026-01-01T00:00:00+00:00"
+    assert stale.last_seen == "2026-01-02T00:00:00+00:00"
+    assert stale.confidence == "low"
+    assert any("may be stale" in note for note in stale.notes)
+
+    # A later successful scan confirms reappearance without resetting history.
+    runner.responses[("adb", ("devices", "-l"))] = CommandResult(0, ADB_DEVICES, "")
+    service.refresh(ADMIN)
+    reconnected = next(
+        item for item in service.endpoints.values()
+        if item.transport == "usb_adb" and item.serial == "USB111"
+    )
+    assert reconnected.first_seen == "2026-01-01T00:00:00+00:00"
+    assert reconnected.last_seen != "2026-01-02T00:00:00+00:00"
+    assert reconnected.confidence == "high"
+    assert not any("may be stale" in note for note in reconnected.notes)
+
+
+def test_same_device_identifier_keeps_separate_transport_evidence(db_path):
+    service, _ = make_service(db_path)
+    from app.services.connectivity.models import DeviceEndpoint
+
+    usb = DeviceEndpoint(
+        serial="SHARED-SERIAL", transport="usb_adb", connection_state="authorized",
+        endpoint="SHARED-SERIAL", discovery_source="adb devices -l",
+    )
+    wifi = DeviceEndpoint(
+        serial="SHARED-SERIAL", transport="wifi_adb", connection_state="authorized",
+        endpoint="SHARED-SERIAL", discovery_source="adb devices -l",
+    )
+    service._merge([usb, wifi])
+    matches = [
+        item for item in service.endpoints.values()
+        if item.serial == "SHARED-SERIAL"
+    ]
+    assert {item.transport for item in matches} == {"usb_adb", "wifi_adb"}
+    assert len({item.device_id for item in matches}) == 1
