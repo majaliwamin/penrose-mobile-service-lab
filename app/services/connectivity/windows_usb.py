@@ -15,6 +15,7 @@ import subprocess
 from app.services.diagnostics.redaction import mask_identifier, redact_text
 
 from .device_identity import classify_usb_identity
+from .pnp_problem_codes import interpret_problem_code
 
 _ANDROID_HINTS = (
     "android", "adb", "mtp", "samsung", "xiaomi", "redmi", "oppo",
@@ -25,9 +26,14 @@ _ANDROID_HINTS = (
     "vid_19d2", "vid_2cb7",
 )
 _POWERSHELL_QUERY = (
-    "Get-PnpDevice -PresentOnly | "
-    "Select-Object Class,FriendlyName,InstanceId,Status | "
-    "ConvertTo-Json -Compress"
+    "$devices = Get-PnpDevice -PresentOnly; "
+    "$rows = foreach ($d in $devices) { "
+    "$p = Get-PnpDeviceProperty -InstanceId $d.InstanceId "
+    "-KeyName 'DEVPKEY_Device_ProblemCode' -ErrorAction SilentlyContinue; "
+    "$code = if ($null -ne $p) { $p.Data } else { 0 }; "
+    "[pscustomobject]@{ Class=$d.Class; FriendlyName=$d.FriendlyName; "
+    "InstanceId=$d.InstanceId; Status=$d.Status; ProblemCode=$code } "
+    "}; $rows | ConvertTo-Json -Compress"
 )
 
 
@@ -67,10 +73,12 @@ def parse_pnp_devices(output):
         friendly_name = row.get("FriendlyName") or "Android/phone USB device"
         device_class = row.get("Class") or "unknown"
         identity = classify_usb_identity(instance_id, friendly_name, device_class)
+        problem = interpret_problem_code(row.get("ProblemCode", 0))
         devices.append({
             "name": _bounded(friendly_name, 100),
             "class": _bounded(device_class, 40),
             "status": _bounded(row.get("Status") or "unknown", 40).lower(),
+            "problem": problem,
             "instance_id_masked": mask_identifier(instance_id) if instance_id else "",
             "identification": identity,
         })
