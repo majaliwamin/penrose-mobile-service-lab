@@ -354,6 +354,29 @@ def test_snapshot_reconciliation_is_scoped_to_selected_transport(db_path):
 
 
 # ------------------------------------------------------------------- Wi-Fi/BLE
+def test_mdns_connect_advertisement_is_correlated_with_live_adb_state(db_path):
+    service, runner = make_service(db_path)
+    # The mDNS connect service and ADB device list advertise the same endpoint.
+    runner.responses[("adb", ("devices", "-l"))] = CommandResult(
+        0,
+        "List of devices attached\\n"
+        "192.168.1.31:5555\\tdevice product:wifi model:PHONE transport_id:9\\n",
+        "",
+    )
+    service.refresh(ADMIN)
+    mdns = service.mdns(TECH)
+    connect_row = next(
+        item for item in mdns["endpoints"]
+        if item["properties"]["service"] == "_adb-tls-connect"
+    )
+    assert connect_row["connection_state"] == "authorized"
+    assert connect_row["capabilities"]["adb_shell"] is True
+    assert next(
+        item for item in mdns["correlation"]
+        if item["service"] == "_adb-tls-connect"
+    )["correlation"] == "adb_connected"
+
+
 def test_wifi_actions_and_mdns_are_explicit_and_redacted(db_path):
     service, runner = make_service(db_path)
     assert service.connect(TECH, endpoint=ENDPOINT)["success"] is True
@@ -364,7 +387,10 @@ def test_wifi_actions_and_mdns_are_explicit_and_redacted(db_path):
     assert mdns["status"] == "ok"
     assert mdns["count"] == 2
     assert {item["connection_state"] for item in mdns["endpoints"]} == {
-        "pairing_required", "offline",
+        "pairing_required", "discovered",
+    }
+    assert {item["correlation"] for item in mdns["correlation"]} == {
+        "pairing_available", "discovered_not_connected",
     }
     assert ("adb", ("mdns", "services")) in runner.calls
 
