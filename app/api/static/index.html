@@ -931,10 +931,11 @@
             <div class="filters">
               <input id="qa-record-id" placeholder="Repair record ID" style="max-width:150px">
               <input id="qa-review-id" placeholder="Review ID" style="max-width:120px">
-              <button id="qa-create-review" class="secondary">Create review</button>
+              <button id="qa-create-review" class="secondary" disabled>Create review</button>
               <button id="qa-load-review" class="secondary">Load review</button>
               <button id="qa-start-review" class="secondary">Start review</button>
             </div>
+            <p id="qa-record-help" class="muted" role="status" aria-live="polite">Select a QA queue row or enter a positive repair record ID to create a review.</p>
             <div id="qa-checklist"><p class="muted">No QA review loaded.</p></div>
             <pre id="qa-review">No QA review loaded.</pre>
           </div>
@@ -1326,7 +1327,7 @@ Physical hardware and optional instrument validation are not claimed unless real
     const state = {
       rows: [], diagSelected: null, diagModules: {}, diagCancelToken: null,
       repair: { planId: null, confirmationId: null, selectedStep: null, capabilities: null, reports: [] },
-      quality: { reviewId: null, caseId: null, sourceCaseId: null, capabilities: null },
+      quality: { reviewId: null, caseId: null, sourceCaseId: null, selectedRecordId: null, capabilities: null },
       security: { selectedBackup: null, permissions: new Set() },
       dashboard: { loading: false, updated: null, page: 1, data: null, timer: null, connectivity: null },
       connectivity: { devices: [], selected: null, data: null },
@@ -2259,6 +2260,21 @@ Physical hardware and optional instrument validation are not claimed unless real
       }
     }
 
+    function qaRecordId() {
+      const raw = $("#qa-record-id").value.trim();
+      if (!/^[1-9]\d*$/.test(raw)) return null;
+      const value = Number(raw);
+      return Number.isSafeInteger(value) ? value : null;
+    }
+
+    function qaUpdateCreateReviewState(message) {
+      const recordId = qaRecordId();
+      $("#qa-create-review").disabled = !recordId;
+      if (message) $("#qa-record-help").textContent = message;
+      else if (recordId) $("#qa-record-help").textContent = `Ready to create a review for repair record #${recordId}.`;
+      else $("#qa-record-help").textContent = "Select a QA queue row or enter a positive repair record ID to create a review.";
+    }
+
     async function loadQAQueue() {
       const data = await api(`/api/quality/qa/queue?include_completed=${$("#qa-include-completed").checked}`);
       const rows = data.cases || [];
@@ -2268,7 +2284,24 @@ Physical hardware and optional instrument validation are not claimed unless real
       ]), rows.map((row) => row.qa_review_id || row.repair_record_id));
       tableRows.forEach((tr, index) => {
         tr.dataset.recordId = String(rows[index].repair_record_id);
+        tr.dataset.reviewId = rows[index].qa_review_id ? String(rows[index].qa_review_id) : "";
+        tr.tabIndex = 0;
+        tr.setAttribute("role", "button");
+        tr.setAttribute("aria-label", `Select repair record ${rows[index].repair_record_id}`);
       });
+      const selectedRecordId = state.quality.selectedRecordId;
+      const selectedRow = tableRows.find((tr) => Number(tr.dataset.recordId) === selectedRecordId);
+      if (selectedRow) {
+        selectedRow.classList.add("selected");
+        selectedRow.setAttribute("aria-pressed", "true");
+      } else if (selectedRecordId) {
+        state.quality.selectedRecordId = null;
+        $("#qa-record-id").value = "";
+      }
+      qaUpdateCreateReviewState();
+      if (!rows.length) {
+        $("#qa-queue").innerHTML = '<tr><td colspan="4">No eligible repair records are currently available for QA review.</td></tr>';
+      }
       qaStatus(data.status === "no_eligible_cases"
         ? "No eligible cases: QA requires a recorded verification or a technician-ready repair record."
         : `QA queue loaded: ${data.count} case(s).`);
@@ -2503,8 +2536,11 @@ Physical hardware and optional instrument validation are not claimed unless real
 
     $("#qa-refresh").addEventListener("click", () => loadQAQueue().catch(showError));
     $("#qa-create-review").addEventListener("click", async () => {
-      const recordId = Number($("#qa-record-id").value);
-      if (!recordId) return showError(new Error("Enter a repair record ID or select a QA queue row."));
+      const recordId = qaRecordId();
+      if (!recordId) {
+        qaUpdateCreateReviewState("Enter a valid positive repair record ID or select a QA queue row.");
+        return;
+      }
       const result = await qaAction("Create review", "/api/quality/qa/review",
         qaPayload({ repair_record_id: recordId, notes: $("#qa-justification").value || null }));
       if (result) {
@@ -2517,11 +2553,45 @@ Physical hardware and optional instrument validation are not claimed unless real
       if (!value) return showError(new Error("Enter a QA review ID."));
       loadQAReview(value).catch(showError);
     });
+    function qaSelectQueueRow(tr) {
+      if (!tr || !tr.dataset.recordId) return;
+      $("#qa-queue").querySelectorAll("tr.selected").forEach((row) => {
+        row.classList.remove("selected");
+        row.removeAttribute("aria-pressed");
+      });
+      tr.classList.add("selected");
+      tr.setAttribute("aria-pressed", "true");
+      state.quality.selectedRecordId = Number(tr.dataset.recordId);
+      $("#qa-record-id").value = tr.dataset.recordId;
+      qaUpdateCreateReviewState();
+      if (tr.dataset.reviewId) {
+        loadQAReview(tr.dataset.reviewId).catch(showError);
+      } else {
+        state.quality.reviewId = null;
+        $("#qa-review-id").value = "";
+        $("#qa-review").textContent = "No QA review exists for this repair record yet. Select Create review to start one.";
+        $("#qa-checklist").textContent = "Create a QA review to load its checklist.";
+        qaStatus(`Repair record #${tr.dataset.recordId} selected. No existing QA review is linked.`);
+      }
+    }
+
     $("#qa-queue").addEventListener("click", (event) => {
+      qaSelectQueueRow(event.target.closest("tbody tr"));
+    });
+    $("#qa-queue").addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
       const tr = event.target.closest("tbody tr");
-      if (!tr || !tr.dataset.id) return;
-      if (tr.dataset.recordId) $("#qa-record-id").value = tr.dataset.recordId;
-      loadQAReview(tr.dataset.id).catch(showError);
+      if (!tr || !tr.dataset.recordId) return;
+      event.preventDefault();
+      qaSelectQueueRow(tr);
+    });
+    $("#qa-record-id").addEventListener("input", () => {
+      $("#qa-queue").querySelectorAll("tr.selected").forEach((row) => {
+        row.classList.remove("selected");
+        row.removeAttribute("aria-pressed");
+      });
+      state.quality.selectedRecordId = null;
+      qaUpdateCreateReviewState();
     });
     $("#qa-start-review").addEventListener("click", async () => {
       const id = qaReviewId();
