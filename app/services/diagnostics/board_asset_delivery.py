@@ -21,9 +21,24 @@ class BoardAssetUnavailable(ValueError):
 
 
 def load_verified_board_asset(
-    catalogue: dict[str, Any], board_id: str, side: str, *, asset_root: str | Path
+    catalogue: dict[str, Any], board_id: str, side: str, *,
+    detected_identity: dict[str, Any] | None, asset_root: str | Path
 ) -> dict[str, Any]:
-    """Return a data URI only for a checksum-valid, rights-cleared exact board asset."""
+    """Return an asset only when the server has detected the exact physical board identity."""
+    if not isinstance(detected_identity, dict):
+        raise BoardAssetUnavailable(
+            "Image display is disabled until live device detection supplies the exact physical board revision."
+        )
+    detected = {}
+    for field in ("manufacturer", "model", "variant", "hardware_revision"):
+        value = detected_identity.get(field)
+        if not isinstance(value, dict) or value.get("status") != "detected":
+            raise BoardAssetUnavailable(
+                f"Server-side detected {field.replace('_', ' ')} is required; inferred values are not accepted."
+            )
+        if not isinstance(value.get("value"), str) or not value["value"].strip():
+            raise BoardAssetUnavailable("The detected physical board identity is incomplete.")
+        detected[field] = value["value"].strip()
     if side not in {"front", "back"}:
         raise BoardAssetUnavailable("A front or back board layer must be selected.")
     boards = catalogue.get("boards", [])
@@ -31,6 +46,14 @@ def load_verified_board_asset(
     if len(board_matches) != 1:
         raise BoardAssetUnavailable("No unique curated board reference matches this selection.")
     board = board_matches[0]
+    for board_field, identity_field in (
+        ("manufacturer", "manufacturer"), ("model", "model"),
+        ("variant", "variant"), ("board_revision", "hardware_revision"),
+    ):
+        if str(board.get(board_field, "")).strip().casefold() != detected[identity_field].casefold():
+            raise BoardAssetUnavailable("Curated board reference does not match the exact detected physical board identity.")
+    if board.get("identity_verified") is not True:
+        raise BoardAssetUnavailable("The exact physical board identity is not curator-verified.")
     sources = {source.get("id"): source for source in catalogue.get("sources", [])}
     assets = board.get("assets")
     if not isinstance(assets, list):
