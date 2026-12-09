@@ -36,7 +36,7 @@ from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.firmware.schemas import DeviceContext
 from app.services.firmware.workspace import FirmwareWorkspaceService
 from app.services.maintenance import MaintenanceService
-from app.services.intelligence import IntelligenceError, PenroseIntelligence
+from app.services.intelligence import PenroseIntelligence
 from app.services.pilot import (
     DeploymentPackageService,
     FeedbackIncorporationService,
