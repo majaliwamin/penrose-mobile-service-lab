@@ -74,6 +74,27 @@ def test_context_allowlist_drops_unapproved_fields():
     }
 
 
+def test_local_analysis_uses_only_supplied_battery_and_storage_evidence():
+    result = PenroseIntelligence(cloud=FakeCloud()).chat(
+        message="Please review this phone snapshot",
+        context={
+            "battery": {"level_percent": 12, "health": "overheat", "temperature_tenths_c": 470},
+            "storage": {"used_percent": 96},
+            "device": {"model": "SM-M135FU"},
+        },
+    )
+    analysis = result["analysis"]
+    combined = " ".join(
+        finding
+        for specialist in analysis["specialists"]
+        for finding in specialist["findings"]
+    ).lower()
+    assert "low battery" in combined
+    assert "45°c" in combined
+    assert "high storage use" in combined
+    assert "sm-m135fu" in combined
+
+
 def test_rate_limit_is_enforced_per_actor():
     assistant = PenroseIntelligence(cloud=FakeCloud(), clock=lambda: 10.0)
     for _ in range(20):
