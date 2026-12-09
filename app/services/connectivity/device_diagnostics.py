@@ -10,8 +10,8 @@ import re
 import subprocess
 import time
 
-from app.services.diagnostics.redaction import mask_identifier
 from app.services.connectivity.validation import validate_serial
+from app.services.diagnostics.redaction import mask_identifier
 
 
 class DeviceDiagnosticsError(RuntimeError):
