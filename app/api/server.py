@@ -25,12 +25,12 @@ from app.services.connectivity.device_diagnostics import (
     AndroidDeviceDiagnostics,
     DeviceDiagnosticsError,
 )
+from app.services.connectivity.guided_diagnostics import build_verification_report
 from app.services.connectivity.service import (
     ConnectivityBlocked,
     ConnectivityWorkspaceService,
 )
 from app.services.connectivity.validation import ConnectivityValidationError
-from app.services.connectivity.guided_diagnostics import build_verification_report
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.firmware.schemas import DeviceContext
