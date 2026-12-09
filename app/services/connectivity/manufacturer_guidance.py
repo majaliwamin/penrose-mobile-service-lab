@@ -105,7 +105,7 @@ _ALIASES = {
 def _key(value):
     text = str(value or "").strip().casefold()
     for brand in sorted((*OEM_GUIDANCE, *_ALIASES), key=len, reverse=True):
-        if text == brand or text.startswith(brand + " ") or text.startswith(brand + "-"):
+        if text == brand or text.startswith((brand + " ", brand + "-")):
             return _ALIASES.get(brand, brand)
     return None
 
