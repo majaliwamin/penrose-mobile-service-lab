@@ -26,6 +26,80 @@ _PAIRING_ALIASES = (_PAIRING_SERVICE, _PAIRING_SERVICE.lstrip("_"))
 _CONNECT_ALIASES = (_CONNECT_SERVICE, _CONNECT_SERVICE.lstrip("_"))
 
 
+def classify_wifi_adb_connect_failure(output, returncode=0):
+    """Classify ADB's explicit connect response without probing the network.
+
+    The result is troubleshooting guidance, not proof of a network root cause.
+    """
+    message = str(output or "").lower()
+    if returncode == 0 and ("connected to" in message or "already connected" in message):
+        return {
+            "code": "connected",
+            "summary": "ADB reports that the wireless endpoint is connected.",
+            "checks": [],
+        }
+    patterns = (
+        (
+            ("connection refused", "actively refused"),
+            "connection_refused",
+            "The endpoint refused the ADB connection.",
+            [
+                "Confirm the phone is showing the Wireless debugging screen and that the connect endpoint (not the pairing endpoint) was selected.",
+                "Check that wireless debugging is still enabled and the advertised port has not changed.",
+            ],
+        ),
+        (
+            ("timed out", "timeout"),
+            "connection_timeout",
+            "The ADB connection attempt timed out.",
+            [
+                "Confirm the phone and workstation are on the same reachable network.",
+                "Check guest Wi-Fi, client isolation, MiFi routing and local firewall rules.",
+                "Rescan mDNS because wireless debugging ports can change.",
+            ],
+        ),
+        (
+            ("no route to host", "network is unreachable", "unreachable network"),
+            "network_unreachable",
+            "The workstation has no network route to the advertised endpoint.",
+            [
+                "Check that both devices are on the intended Wi-Fi network and subnet.",
+                "Check VPN routing, guest-network isolation and access-point client isolation.",
+            ],
+        ),
+        (
+            ("unable to resolve host", "unknown host", "name or service not known"),
+            "endpoint_resolution_failed",
+            "The endpoint name could not be resolved.",
+            [
+                "Use the numeric host and port shown by a fresh mDNS scan.",
+                "Check local DNS or mDNS visibility if a hostname is required.",
+            ],
+        ),
+        (
+            ("failed to connect", "cannot connect", "unable to connect"),
+            "connection_failed",
+            "ADB could not establish a connection to the endpoint.",
+            [
+                "Rescan mDNS and use the current connect-service endpoint.",
+                "Confirm wireless debugging is enabled and the workstation can reach the phone.",
+            ],
+        ),
+    )
+    for fragments, code, summary, checks in patterns:
+        if any(fragment in message for fragment in fragments):
+            return {"code": code, "summary": summary, "checks": checks}
+    return {
+        "code": "adb_connect_failed",
+        "summary": "ADB did not confirm a wireless connection; the output does not identify a specific cause.",
+        "checks": [
+            "Review the phone's Wireless debugging screen and use its current connect-service host and port.",
+            "Check same-network reachability, guest Wi-Fi/client isolation and local firewall rules.",
+            "Run a fresh mDNS scan; discovery is advisory and does not itself confirm reachability.",
+        ],
+    }
+
+
 def parse_mdns_services(output):
     """Parse ADB mDNS advertisements without treating them as live connections.
 
@@ -115,12 +189,16 @@ class WiFiADBTransport:
         result = self.runner.run("adb", ["connect", endpoint], timeout=timeout)
         text = f"{result.stdout} {result.stderr}".lower()
         ok = result.ok and ("connected to" in text or "already connected" in text)
+        detail = (result.stdout or result.stderr or "").strip()[:240]
         return {
             "success": ok,
             "endpoint": endpoint,
             "endpoint_masked": mask_endpoint(endpoint),
             "returncode": result.returncode,
-            "detail": (result.stdout or result.stderr or "").strip()[:240],
+            "detail": detail,
+            "diagnosis": classify_wifi_adb_connect_failure(
+                f"{result.stdout or ''} {result.stderr or ''}", result.returncode
+            ),
         }
 
     def disconnect(self, endpoint=None, timeout=12):
@@ -216,4 +294,4 @@ class WiFiADBTransport:
         }
 
 
-__all__ = ["WiFiADBTransport", "normalize_state", "parse_mdns_services"]
+__all__ = [\n    "WiFiADBTransport", "classify_wifi_adb_connect_failure",\n    "normalize_state", "parse_mdns_services",\n]
