@@ -65,14 +65,15 @@ units, provenance or bench-supply safety confirmations are rejected with HTTP
 400. The endpoint returns a structured assessment response; it does not persist
 a diagnostic session or claim a physical test has been performed.
 
-A read-only `GET /api/diagnostics/dead-phone-usb-scan` endpoint now reuses the
-existing connectivity workspace's ADB and Fastboot enumeration under
-`diagnostics.view`. Its response explicitly identifies the scan scope, states
-that raw USB boot modes are not scanned by this endpoint, and confirms that no
-device power or state is changed. A missing enumeration is returned as limited
-evidence, never as a dead-board diagnosis.
+A read-only `GET /api/diagnostics/dead-phone-usb-scan` endpoint reuses the
+existing connectivity workspace's ADB and Fastboot enumeration. A separate
+`GET /api/diagnostics/dead-phone-raw-usb-scan` endpoint enumerates allowlisted
+raw USB VID/PID modes. The combined technician-initiated
+`POST /api/diagnostics/dead-phone-detection` runs the existing ADB/Fastboot
+refresh and the raw USB scan in one request. A missing enumeration is returned
+as limited evidence, never as a dead-board diagnosis.
 
-A permission-gated `GET /api/diagnostics/dead-phone-raw-usb-scan` route now
+The permission-gated `GET /api/diagnostics/dead-phone-raw-usb-scan` route
 uses the new read-only PyUSB enumerator for the starter-pack's allowlisted
 VID/PID modes: Qualcomm EDL/diagnostic, MediaTek BROM/Preloader, Apple DFU/
 Recovery/normal-mode range, Samsung Download, Unisoc/Spreadtrum and HiSilicon.
@@ -83,15 +84,13 @@ the exact phone model or PCB revision. PyUSB is optional and is included in
 the existing `instruments` extra (`pip install .[instruments]`). A missing
 backend and an empty scan are reported separately.
 
-A technician-initiated `POST /api/diagnostics/dead-phone-detection` route
-also runs the existing audited connectivity refresh and returns the current
-ADB/Fastboot device snapshot, scan errors and explicit limitations. It is
-permission-gated by the existing diagnostics/connectivity controls. This is a
-fresh read-only scan, not a power-on test; it cannot see a phone whose USB
-interface never enumerates.
+The combined detection route returns ADB/Fastboot endpoints alongside raw USB
+mode observations, scan errors and explicit limitations. It is a fresh
+read-only scan, not a power-on test; it cannot see a phone whose USB interface
+never enumerates.
 
 The browser workflow, persistent dead-phone assessment history, validated live
-instrument protocols and automatic raw-USB monitoring are not yet integrated.
-The supplied starter-pack's raw USB detector is not yet connected to this route.
-Those remain subsequent tasks and must not be represented as active capabilities
-until implemented and physically validated.
+instrument protocols and continuous connect/disconnect monitoring are not yet
+integrated. The raw USB mode table and scanner have automated mocked coverage,
+but have not yet been validated against physical phones or every supported
+host USB backend.
