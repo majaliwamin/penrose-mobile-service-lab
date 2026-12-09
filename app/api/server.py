@@ -33,6 +33,7 @@ from app.services.connectivity.service import (
 from app.services.connectivity.validation import ConnectivityValidationError
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
+from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
 from app.services.firmware.schemas import DeviceContext
 from app.services.firmware.workspace import FirmwareWorkspaceService
 from app.services.intelligence import PenroseIntelligence
@@ -139,6 +140,14 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     html = UI_INDEX.read_text(encoding="utf-8")
                 except OSError as exc:
                     raise APIError(500, "web UI is unavailable") from exc
+                self._send_html(html)
+                return
+            if method == "GET" and path == "/hardware":
+                hardware_ui = Path(__file__).with_name("static") / "hardware.html"
+                try:
+                    html = hardware_ui.read_text(encoding="utf-8")
+                except OSError as exc:
+                    raise APIError(500, "hardware intelligence UI is unavailable") from exc
                 self._send_html(html)
                 return
             if method == "GET":
@@ -350,6 +359,47 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 "mode": "hybrid",
                 "execution": "analysis_only",
             }
+
+        if path == "/api/hardware/catalogue":
+            self._identity(query=query, permission="diagnostics.view")
+            catalogue_path = Path(__file__).resolve().parents[1] / "resources" / "hardware_intelligence" / "catalogue.json"
+            try:
+                raw_catalogue = json.loads(catalogue_path.read_text(encoding="utf-8"))
+                catalogue = validate_hardware_catalogue(raw_catalogue)
+            except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+                _log.exception("hardware catalogue could not be loaded")
+                raise APIError(503, "hardware reference catalogue is unavailable or invalid") from exc
+            return 200, {
+                "schema_version": 1,
+                "boards": catalogue["boards"],
+                "sources": catalogue["sources"],
+                "components": catalogue["components"],
+                "nets": catalogue["nets"],
+                "test_points": catalogue["test_points"],
+                "repair_cases": catalogue["repair_cases"],
+                "measurements": catalogue["measurements"],
+                "viewer_capabilities": {
+                    "zoom": True, "pan": True, "layer_selection": True,
+                    "component_search": True, "net_tracing": False,
+                    "verified_board_image_available": False,
+                },
+                "safety": {
+                    "exact_board_revision_required": True,
+                    "unverified_images_hidden": True,
+                    "generated_images": False,
+                    "guessed_coordinates": False,
+                },
+            }
+        if path == "/api/hardware/board-image":
+            self._identity(query=query, permission="diagnostics.view")
+            # Browser-selected catalogue entries are not proof of the connected phone.
+            # Until server-side detection exposes an exact physical PCB revision,
+            # never serve an image, even when a curated asset exists.
+            raise APIError(
+                409,
+                "Visual localisation unavailable - exact physical board revision has not been verified by device detection.",
+            )
+
         workspace = self.workspace
         if path == "/":
             return 200, {
