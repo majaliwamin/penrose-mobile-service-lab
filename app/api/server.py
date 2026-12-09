@@ -361,7 +361,9 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
 
         if path == "/api/hardware/catalogue":
             self._identity(query=query, permission="diagnostics.view")
-            from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
+            from app.services.diagnostics.hardware_catalogue import (
+                validate_hardware_catalogue,
+            )
 
             catalogue_path = Path(__file__).resolve().parents[1] / "resources" / "hardware_intelligence" / "catalogue.json"
             try:
