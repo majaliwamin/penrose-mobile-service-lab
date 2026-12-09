@@ -41,7 +41,7 @@ def validate_endpoint(value):
     text = str(value or "").strip()
     if not text or len(text) > 253 or _FORBIDDEN.search(text):
         raise ConnectivityValidationError("invalid endpoint")
-    if text.count(":") != 1:
+    if ":" not in text:
         raise ConnectivityValidationError("endpoint must use host:port form")
     host, raw_port = text.rsplit(":", 1)
     if not host or not raw_port.isdigit():
@@ -49,11 +49,25 @@ def validate_endpoint(value):
     port = int(raw_port)
     if not 1 <= port <= 65535:
         raise ConnectivityValidationError("endpoint port is outside 1..65535")
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        if not _HOSTNAME.fullmatch(host):
+
+    # IPv6 literals must be bracketed so the final colon is the ADB port separator.
+    if host.startswith("[") and host.endswith("]"):
+        literal = host[1:-1]
+        try:
+            address = ipaddress.ip_address(literal)
+        except ValueError:
             raise ConnectivityValidationError("endpoint host is invalid") from None
+        if address.version != 6:
+            raise ConnectivityValidationError("brackets are reserved for IPv6 endpoints")
+        host = f"[{address.compressed}]"
+    else:
+        if ":" in host:
+            raise ConnectivityValidationError("IPv6 endpoints must use brackets")
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            if not _HOSTNAME.fullmatch(host):
+                raise ConnectivityValidationError("endpoint host is invalid") from None
     return f"{host}:{port}"
 
 

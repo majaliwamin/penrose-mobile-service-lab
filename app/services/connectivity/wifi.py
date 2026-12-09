@@ -27,8 +27,13 @@ _CONNECT_ALIASES = (_CONNECT_SERVICE, _CONNECT_SERVICE.lstrip("_"))
 
 
 def parse_mdns_services(output):
-    """Parse ``adb mdns services`` into conservative, non-connected endpoints."""
+    """Parse ADB mDNS advertisements without treating them as live connections.
+
+    Accept host/port columns and host:port tokens, including bracketed IPv6.
+    Unknown ADB-related service types are ignored rather than guessed.
+    """
     results = []
+    seen = set()
     for raw_line in (output or "").splitlines():
         line = raw_line.strip()
         if not line or line.lower().startswith("list of"):
@@ -36,18 +41,39 @@ def parse_mdns_services(output):
         lowered = line.lower()
         pairing = any(alias in lowered for alias in _PAIRING_ALIASES)
         connecting = any(alias in lowered for alias in _CONNECT_ALIASES)
-        if not pairing and not connecting and "_adb" not in lowered:
+        if pairing == connecting:
             continue
+
         tokens = line.split()
-        if len(tokens) < 3:
+        endpoint = None
+        for token in reversed(tokens):
+            if (
+                (token.startswith("[") and "]:" in token)
+                or (token.count(":") == 1 and token.rsplit(":", 1)[1].isdigit())
+            ):
+                candidate = token
+            else:
+                continue
+            try:
+                endpoint = validate_endpoint(candidate)
+                break
+            except ConnectivityValidationError:
+                continue
+
+        if endpoint is None and len(tokens) >= 3 and tokens[-1].isdigit():
+            try:
+                endpoint = validate_endpoint(f"{tokens[-2]}:{tokens[-1]}")
+            except ConnectivityValidationError:
+                pass
+        if endpoint is None:
             continue
-        port = tokens[-1]
-        host = tokens[-2]
-        try:
-            endpoint = validate_endpoint(f"{host}:{port}")
-        except ConnectivityValidationError:
+
+        service_kind = "pairing" if pairing else "connect"
+        dedupe_key = (service_kind, endpoint)
+        if dedupe_key in seen:
             continue
-        pairing = pairing and not connecting
+        seen.add(dedupe_key)
+
         results.append(DeviceEndpoint(
             serial=endpoint,
             transport="mdns_adb",
@@ -55,7 +81,10 @@ def parse_mdns_services(output):
             endpoint=endpoint,
             discovery_source="adb mdns services",
             display_name=(_PAIRING_SERVICE if pairing else _CONNECT_SERVICE),
-            properties={"service": tokens[0], "endpoint_masked": mask_endpoint(endpoint)},
+            properties={
+                "service": _PAIRING_SERVICE if pairing else _CONNECT_SERVICE,
+                "endpoint_masked": mask_endpoint(endpoint),
+            },
             capabilities={"adb_shell": False, "fastboot": False,
                           "diagnostics": False, "pair": pairing, "connect": not pairing},
             notes=[
@@ -69,7 +98,6 @@ def parse_mdns_services(output):
             confidence="medium",
         ))
     return results
-
 
 class WiFiADBTransport:
     def __init__(self, runner=None):
