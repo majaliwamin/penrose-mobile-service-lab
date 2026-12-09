@@ -366,6 +366,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "GET /api/connectivity", "GET /api/connectivity/transports",
                     "GET /api/connectivity/devices", "GET /api/connectivity/settings",
                     "GET /api/connectivity/usb", "GET /api/connectivity/toolchain",
+                    "GET /api/connectivity/apple",
                     "GET /api/connectivity/audit",
                     "POST /api/connectivity/device-diagnostics",
                     "POST /api/connectivity/verification",
@@ -549,6 +550,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 return 200, connectivity.usb_diagnostics(identity)
             if path == "/api/connectivity/toolchain":
                 return 200, {"tools": connectivity.toolchain(identity)}
+            if path == "/api/connectivity/apple":
+                return 200, connectivity.apple_diagnostics(identity)
             if path == "/api/connectivity/audit":
                 limit = self._query_value(query, "limit")
                 return 200, {

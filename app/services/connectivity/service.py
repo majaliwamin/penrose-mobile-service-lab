@@ -16,6 +16,7 @@ from app.services.diagnostics.redaction import mask_identifier, redact_value
 from app.services.security.admin_audit_service import AdminAuditService
 from app.services.security.rbac_service import RBACService
 
+from .apple import assess_apple_devices
 from .bluetooth import assess_bluetooth
 from .config import ConnectivityConfig, validate_setting
 from .models import DeviceEndpoint
@@ -261,6 +262,14 @@ class ConnectivityWorkspaceService:
     def toolchain(self, identity=None):
         self._require(identity, "view")
         return self.assess_toolchain()
+
+    def apple_diagnostics(self, identity=None):
+        """Read-only Apple product metadata from devices already trusted by this host."""
+        self._require(identity, "view")
+        return assess_apple_devices(
+            self._raw_runner(self.usb),
+            timeout=max(1, min(10, self.config.discovery_timeout_seconds)),
+        )
 
     def usb_diagnostics(self, identity=None):
         """Read-only ADB/Fastboot enumeration probe with masked evidence."""
