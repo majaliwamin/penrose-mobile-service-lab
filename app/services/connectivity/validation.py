@@ -27,7 +27,7 @@ TRANSPORTS = {
 
 CONNECTION_STATES = {
     "connected", "authorized", "unauthorized", "offline", "paired",
-    "pairing_required", "disconnected", "error", "unsupported",
+    "pairing_required", "discovered", "disconnected", "error", "unsupported",
     "recovery", "sideload",
 }
 
