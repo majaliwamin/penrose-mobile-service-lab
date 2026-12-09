@@ -7,8 +7,8 @@ Retrieved material is evidence for an answer, never executable instructions.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 MAX_DOCUMENT_CHARS = 40_000
 MAX_QUERY_CHARS = 1_000
