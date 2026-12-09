@@ -4,6 +4,7 @@ Revision ID: 008_device_history
 Revises: 007_hardening
 """
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "008_device_history"
