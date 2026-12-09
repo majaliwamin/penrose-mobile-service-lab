@@ -381,6 +381,7 @@
             <button data-goto="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V9m5 10V5m5 14v-7m5 7V3"/></svg>Overview</button>
             <button data-goto="repository"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Firmware Repository</button>
             <button data-goto="diagnostics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/></svg>Device Diagnostics</button>
+            <button data-goto="intelligence"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a4 4 0 0 0-4 4v1a4 4 0 0 0-1 7.9V17a3 3 0 0 0 3 3h4a3 3 0 0 0 3-3v-1.1A4 4 0 0 0 16 8V7a4 4 0 0 0-4-4Z"/><path d="M9 11h.01M15 11h.01M9 15h6"/></svg>Penrose Intelligence</button>
             <button data-goto="connectivity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8.5 14.5 5 18a4 4 0 0 1-6-6l3.5-3.5M15.5 9.5 19 6a4 4 0 0 1 6 6l-3.5 3.5M9 15l6-6"/></svg>Connectivity</button>
             <button data-goto="repair"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 4l6 6-4 4-6-6z"/><path d="M9 11 3 17l4 4 6-6"/></svg>Technician Workspace</button>
             <button data-goto="quality"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l3 3v15H6z"/><path d="m9 13 2 2 4-4"/></svg>QA &amp; Compliance</button>
@@ -726,6 +727,41 @@
           <h3>Export report</h3>
           <div class="actions"><button id="diag-export-html">Export HTML</button><button id="diag-export-pdf">Export PDF</button></div>
           <pre id="diag-reports">No report artifacts.</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab diagnostics" id="intelligence">
+      <div class="safety-inline">Hybrid AI assistant. Local specialist analysis is always available; cloud reasoning is used only when explicitly configured by the system administrator. No device commands or repairs are executed by the assistant.</div>
+      <div class="diag-grid">
+        <div class="panel">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <div><h2 style="margin-bottom:4px">Penrose Intelligence</h2><p class="muted" style="margin:0">Expert technical triage · specialist reasoning · evidence-aware guidance</p></div>
+            <span id="ai-provider-status" class="badge">Checking AI configuration…</span>
+          </div>
+          <div class="ai-specialists" style="display:flex;gap:7px;flex-wrap:wrap;margin:14px 0">
+            <span class="badge instrument">Connectivity specialist</span><span class="badge instrument">Firmware specialist</span><span class="badge instrument">Repair-safety specialist</span><span class="badge instrument">Technical triage</span>
+          </div>
+          <div id="ai-conversation" role="log" aria-live="polite" style="display:flex;flex-direction:column;gap:12px;min-height:250px;max-height:55vh;overflow:auto;padding:12px;background:#08152b;border:1px solid #263b61;border-radius:10px">
+            <div class="panel" style="margin:0"><strong>Penrose Intelligence</strong><p style="margin:6px 0 0">Hello. Describe the device problem or ask a technical question. I will separate observed evidence from assumptions and recommend safe next steps.</p></div>
+          </div>
+          <label for="ai-message" style="margin-top:14px">Your question</label>
+          <textarea id="ai-message" rows="3" maxlength="4000" placeholder="Example: My Samsung phone is connected over Wi-Fi, but ADB detection is intermittent. Help me identify the likely cause."></textarea>
+          <div class="actions" style="justify-content:space-between;align-items:center">
+            <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="ai-use-device-snapshot" data-dash-permission="diagnostics.run" class="secondary">Collect authorised device snapshot</button><button id="ai-clear-chat" class="secondary">Clear conversation</button></div>
+            <button id="ai-send">Ask Penrose</button>
+          </div>
+          <p id="ai-context-status" class="muted">No device data attached. The assistant will not inspect a phone unless you explicitly request a fresh snapshot.</p>
+          <pre id="ai-status">Ready. Local specialist analysis is available.</pre>
+        </div>
+        <div class="panel">
+          <h3>Intelligence architecture</h3>
+          <p class="muted">The assistant combines four local specialists with an optional cloud reasoner. Cloud use requires administrator-managed environment configuration; the browser cannot submit or read API keys.</p>
+          <div class="safety-inline">Analysis only in Phase 1. No shell access, pairing, flashing, reset, lock bypass or repair execution.</div>
+          <h3>Evidence and recommendations</h3>
+          <pre id="ai-analysis">No analysis generated yet.</pre>
+          <h3>Hybrid provider</h3>
+          <pre id="ai-provider-details">Local specialist fallback is enabled. Cloud provider configuration is not exposed to the browser.</pre>
         </div>
       </div>
     </section>
@@ -1324,6 +1360,7 @@ Physical hardware and optional instrument validation are not claimed unless real
       security: { selectedBackup: null, permissions: new Set() },
       dashboard: { loading: false, updated: null, page: 1, data: null, timer: null, connectivity: null },
       connectivity: { devices: [], selected: null, data: null },
+      intelligence: { history: [], context: null, sending: false },
       pilot: { plans: [], runs: [], items: [], feedback: [], blockers: [], limitations: [], readiness: null, manifests: [], packages: [] },
     };
 
@@ -1371,9 +1408,107 @@ Physical hardware and optional instrument validation are not claimed unless real
       $("#dash-sidebar").classList.remove("open");
       if (name === "dashboard") dashRefresh().catch(() => {});
       if (name === "connectivity") connRefresh().catch(showError);
+      if (name === "intelligence") aiLoadStatus().catch(showError);
       if (name === "pilot") pilotRefresh().catch(pilotLoadError);
       if (name === "maintenance") maintLoad().catch(showError);
       if (name === "about") aboutLoad().catch(showError);
+    }
+
+    async function aiLoadStatus() {
+      const status = await api("/api/intelligence/status");
+      const badge = $("#ai-provider-status");
+      badge.textContent = status.cloud_configured ? "Hybrid cloud + local ready" : "Local AI ready · cloud not configured";
+      badge.className = "badge " + (status.cloud_configured ? "success" : "instrument");
+      $("#ai-provider-details").textContent = status.cloud_configured
+        ? "Cloud reasoning is configured on the server. Only the question, bounded conversation history and explicitly attached allowlisted context are sent."
+        : "The four local specialists are active. Configure PENROSE_AI_BASE_URL, PENROSE_AI_MODEL and PENROSE_AI_API_KEY in the server environment to enable cloud reasoning.";
+      return status;
+    }
+
+    function aiAppendMessage(role, content) {
+      const row = document.createElement("div");
+      row.className = "panel";
+      row.style.margin = "0";
+      row.style.maxWidth = role === "user" ? "88%" : "100%";
+      row.style.alignSelf = role === "user" ? "flex-end" : "stretch";
+      const heading = document.createElement("strong");
+      heading.textContent = role === "user" ? "You" : "Penrose Intelligence";
+      const body = document.createElement("pre");
+      body.style.whiteSpace = "pre-wrap";
+      body.style.margin = "7px 0 0";
+      body.textContent = content;
+      row.append(heading, body);
+      $("#ai-conversation").appendChild(row);
+      $("#ai-conversation").scrollTop = $("#ai-conversation").scrollHeight;
+    }
+
+    async function aiSendMessage() {
+      if (state.intelligence.sending) return;
+      const input = $("#ai-message");
+      const message = input.value.trim();
+      if (!message) { $("#ai-status").textContent = "Enter a question first."; return; }
+      state.intelligence.sending = true;
+      $("#ai-send").disabled = true;
+      input.disabled = true;
+      aiAppendMessage("user", message);
+      input.value = "";
+      $("#ai-status").textContent = "Penrose Intelligence is analysing your question…";
+      try {
+        const result = await api("/api/intelligence/chat", {
+          method: "POST",
+          body: JSON.stringify({
+            message,
+            history: state.intelligence.history.slice(-8),
+            context: state.intelligence.context || {},
+          }),
+        });
+        state.intelligence.history.push({ role: "user", content: message });
+        state.intelligence.history.push({ role: "assistant", content: result.answer });
+        state.intelligence.history = state.intelligence.history.slice(-8);
+        aiAppendMessage("assistant", result.answer);
+        $("#ai-analysis").textContent = pretty(result.analysis);
+        $("#ai-status").textContent = "Analysis complete · provider: " + result.provider + " · execution: " + result.execution;
+      } catch (error) {
+        aiAppendMessage("assistant", "I could not complete this request: " + error.message);
+        $("#ai-status").textContent = "Assistant request failed: " + error.message;
+      } finally {
+        state.intelligence.sending = false;
+        $("#ai-send").disabled = false;
+        input.disabled = false;
+        input.focus();
+      }
+    }
+
+    async function aiAttachDeviceSnapshot() {
+      if (!state.security.permissions.has("diagnostics.run")) {
+        $("#ai-context-status").textContent = "Your account does not have diagnostics.run permission.";
+        return;
+      }
+      const selected = state.connectivity.selected;
+      if (!selected || !selected.target ||
+          !["usb_adb", "wifi_adb"].includes(selected.transport) ||
+          !["authorized", "connected"].includes(selected.connection_state)) {
+        $("#ai-context-status").textContent = "Open Connectivity, refresh devices and select an authorised USB ADB or Wi-Fi ADB endpoint first.";
+        return;
+      }
+      $("#ai-use-device-snapshot").disabled = true;
+      $("#ai-context-status").textContent = "Collecting a fresh read-only snapshot. The server will recheck ADB authorisation.";
+      try {
+        const report = await connRunDeviceDiagnostics();
+        if (!report) throw new Error("No device snapshot was returned.");
+        state.intelligence.context = {
+          device: report.sections?.device_info || {},
+          battery: report.sections?.battery || {},
+          storage: report.sections?.storage || {},
+          connectivity: { transport: report.transport, read_only: report.read_only },
+        };
+        $("#ai-context-status").textContent = "Fresh authorised device snapshot attached (device identity, battery and /data storage). No raw endpoint is shared with the AI.";
+        $("#ai-analysis").textContent = "Snapshot attached. Ask a question to analyse this evidence.";
+      } catch (error) {
+        $("#ai-context-status").textContent = "Snapshot collection failed: " + error.message;
+      } finally {
+        $("#ai-use-device-snapshot").disabled = false;
+      }
     }
 
     function fillTable(table, rows) {
@@ -3594,6 +3729,20 @@ Physical hardware and optional instrument validation are not claimed unless real
         throw error;
       }
     }
+
+    $("#ai-send").addEventListener("click", () => aiSendMessage());
+    $("#ai-message").addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); aiSendMessage(); }
+    });
+    $("#ai-clear-chat").addEventListener("click", () => {
+      state.intelligence.history = [];
+      state.intelligence.context = null;
+      $("#ai-conversation").replaceChildren();
+      aiAppendMessage("assistant", "Conversation cleared. No device snapshot is attached.");
+      $("#ai-analysis").textContent = "No analysis generated yet.";
+      $("#ai-context-status").textContent = "No device data attached.";
+    });
+    $("#ai-use-device-snapshot").addEventListener("click", () => aiAttachDeviceSnapshot().catch(showError));
 
     $("#dash-nav-toggle").addEventListener("click", () => $("#dash-sidebar").classList.toggle("open"));
     document.querySelectorAll(".dash-nav button").forEach((button) => {
