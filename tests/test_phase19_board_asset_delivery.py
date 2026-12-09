@@ -36,7 +36,9 @@ def curated(tmp_path):
         "manufacturer": {"value": "Samsung", "status": "detected"},
         "model": {"value": "Galaxy M13", "status": "detected"},
         "variant": {"value": "SM-M135FU", "status": "detected"},
-        "hardware_revision": {"value": "REV1", "status": "detected"},
+        # Physical PCB revision is not emitted by Android detection; this fixture
+        # represents a revision independently approved from physical evidence.
+        "hardware_revision": {"value": "REV1", "status": "verified"},
     }
     return root, catalogue, identity
 
@@ -49,6 +51,15 @@ def test_verified_exact_board_asset_is_returned_as_data_uri(curated):
     assert result["mime_type"] == "image/png"
     assert result["data_uri"].startswith("data:image/png;base64,")
     assert result["source"]["rights_basis"] == "owned"
+
+
+def test_detected_but_not_independently_verified_revision_is_rejected(curated):
+    root, catalogue, identity = curated
+    identity["hardware_revision"]["status"] = "detected"
+    with pytest.raises(BoardAssetUnavailable, match="independently approved physical PCB evidence"):
+        load_verified_board_asset(
+            catalogue, "board-m13-rev1", "front", detected_identity=identity, asset_root=root
+        )
 
 
 @pytest.mark.parametrize("side", ["", "both", "unknown", "../front"])

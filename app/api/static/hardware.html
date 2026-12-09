@@ -30,6 +30,7 @@ a{color:var(--accent)}@media(max-width:850px){.layout{grid-template-columns:1fr}
 <div class="warning">A submitted photograph is not proof by itself. No board image or component highlighting is unlocked until independent approval and the separate exact-revision asset/provenance checks are satisfied.</div>
 <div class="form-grid" style="margin-top:12px">
 <label>Fresh connected device<select id="pcbDevice"><option value="">Loading detected devices…</option></select></label>
+<p id="pcbRevisionStatus" class="muted" role="status">Physical PCB revision has not been independently verified.</p>
 <label>Manufacturer<input id="pcbManufacturer" readonly></label>
 <label>Model<input id="pcbModel" readonly></label>
 <label>Variant<input id="pcbVariant" readonly></label>
@@ -94,14 +95,30 @@ const label=document.createElementNS("http://www.w3.org/2000/svg","text");label.
 const detail=document.createElementNS("http://www.w3.org/2000/svg","text");detail.setAttribute("x","400");detail.setAttribute("y","270");detail.setAttribute("text-anchor","middle");detail.setAttribute("fill","#94a3b8");detail.setAttribute("font-size","13");detail.textContent=message;group.append(detail);
 }
 async function loadBoardImage(){
-const board=$("#board").value,side=$("#side").value;
-if(!board){showBoardPlaceholder("No exact-revision board reference is curated.");return;}
+const side=$("#side").value,target=selectedPcbTarget();
+if(!target||target.physical_pcb_revision_status!=="independently_verified"){
+showBoardPlaceholder("Select a connected device with independently approved physical PCB revision evidence.");return;
+}
 try{
-const asset=await api("/api/hardware/board-image?board_id="+encodeURIComponent(board)+"&side="+encodeURIComponent(side));
+const asset=await api("/api/hardware/board-image?side="+encodeURIComponent(side)+"&device_ref="+encodeURIComponent(target.device_ref));
 const group=$("#viewport");group.replaceChildren();
 const image=document.createElementNS("http://www.w3.org/2000/svg","image");
 image.setAttribute("x","35");image.setAttribute("y","30");image.setAttribute("width","730");image.setAttribute("height","460");image.setAttribute("preserveAspectRatio","xMidYMid meet");image.setAttribute("href",asset.data_uri);group.append(image);
-$("#provenance").textContent=JSON.stringify({board_image:asset.source,side:asset.side,sha256:asset.sha256},null,2);
+(asset.markers||[]).forEach(marker=>{
+ const circle=document.createElementNS("http://www.w3.org/2000/svg","circle");
+ circle.setAttribute("cx",String(35+Number(marker.x)*730));
+ circle.setAttribute("cy",String(30+Number(marker.y)*460));
+ circle.setAttribute("r",String(Math.max(8,Number(marker.radius)*730)));
+ circle.setAttribute("fill","none");circle.setAttribute("stroke","#ef4444");circle.setAttribute("stroke-width","4");
+ circle.setAttribute("aria-label",String(marker.component||"Suspected inspection area"));
+ const label=document.createElementNS("http://www.w3.org/2000/svg","text");
+ label.setAttribute("x",String(35+Number(marker.x)*730));
+ label.setAttribute("y",String(30+Number(marker.y)*460-12));
+ label.setAttribute("text-anchor","middle");label.setAttribute("fill","#fecaca");label.setAttribute("font-size","13");
+ label.textContent=String(marker.component||"Suspected area")+" · inspect";
+ group.append(circle,label);
+});
+$("#provenance").textContent=JSON.stringify({board_image:asset.source,side:asset.side,sha256:asset.sha256,markers:asset.markers||[],localization_reason:asset.localization_reason,safety:asset.safety},null,2);
 }catch(error){showBoardPlaceholder(error.message);}
 }
 async function loadDeviceEvidence(){
@@ -133,7 +150,19 @@ card.append(list);host.append(card);
 }
 let pcbTargets=[];
 function selectedPcbTarget(){return pcbTargets.find(t=>t.device_ref===$("#pcbDevice").value)||null;}
-function fillPcbTarget(){const target=selectedPcbTarget();$("#pcbManufacturer").value=target?.manufacturer||"";$("#pcbModel").value=target?.model||"";$("#pcbVariant").value=target?.variant||"";}
+function fillPcbTarget(){
+ const target=selectedPcbTarget();
+ $("#pcbManufacturer").value=target?.manufacturer||"";
+ $("#pcbModel").value=target?.model||"";
+ $("#pcbVariant").value=target?.variant||"";
+ const revision=$("#pcbRevisionStatus");
+ if(target?.physical_pcb_revision_status==="independently_verified"){
+  revision.textContent="Independently verified physical PCB revision: "+target.physical_pcb_revision+" (evidence #"+target.pcb_evidence_id+").";
+ }else{
+  revision.textContent="Physical PCB revision has not been independently verified. Submit physical marking evidence and obtain administrator approval.";
+ }
+ loadBoardImage();
+}
 async function loadVerificationTargets(){
  const select=$("#pcbDevice");select.replaceChildren();
  try{

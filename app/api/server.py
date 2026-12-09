@@ -10,6 +10,8 @@ supported.
 """
 
 import argparse
+import base64
+import hashlib
 import json
 import os
 import sys
@@ -33,6 +35,10 @@ from app.services.connectivity.service import (
 from app.services.connectivity.validation import ConnectivityValidationError
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
+from app.services.diagnostics.board_reference_registry import (
+    load_board_reference_registry,
+)
+from app.services.diagnostics.board_visualization import resolve_board_visualization
 from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
 from app.services.diagnostics.physical_pcb_verification import (
     PCBVerificationError,
@@ -387,9 +393,19 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     detected[field] = value.strip()
                 if len(detected) != 3:
                     continue
+                device_ref = self.server.pcb_verification.device_reference(device_id)
+                approved_pcb = self.server.pcb_verification.approved_revision_for_device(
+                    device_ref,
+                    manufacturer=detected["manufacturer"],
+                    model=detected["model"],
+                    variant=detected["variant"],
+                )
                 targets.append({
-                    "device_ref": self.server.pcb_verification.device_reference(device_id),
+                    "device_ref": device_ref,
                     **detected,
+                    "physical_pcb_revision": approved_pcb["board_revision"] if approved_pcb else None,
+                    "physical_pcb_revision_status": "independently_verified" if approved_pcb else "not_verified",
+                    "pcb_evidence_id": approved_pcb["evidence_id"] if approved_pcb else None,
                     "freshness": "Fresh",
                     "transport": device.get("transport", "unknown"),
                 })
@@ -437,14 +453,104 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 },
             }
         if path == "/api/hardware/board-image":
-            self._identity(query=query, permission="diagnostics.view")
-            # Browser-selected catalogue entries are not proof of the connected phone.
-            # Until server-side detection exposes an exact physical PCB revision,
-            # never serve an image, even when a curated asset exists.
-            raise APIError(
-                409,
-                "Visual localisation unavailable - exact physical board revision has not been verified by device detection.",
+            identity = self._identity(query=query, permission="diagnostics.view")
+            side = self._query_value(query, "side") or "front"
+            device_ref = self._query_value(query, "device_ref") or ""
+            if not device_ref:
+                raise APIError(400, "A freshly detected device_ref is required.")
+
+            live_match = None
+            for device in self.connectivity.devices(identity, include_target=False):
+                device_id = device.get("device_id")
+                identification = device.get("identification")
+                if not isinstance(device_id, str) or not isinstance(identification, dict):
+                    continue
+                if self.server.pcb_verification.device_reference(device_id) != device_ref:
+                    continue
+                if str(device.get("freshness", "")).casefold() != "fresh":
+                    continue
+                detected = {}
+                for field in ("manufacturer", "model", "variant"):
+                    item = identification.get(field)
+                    if not isinstance(item, dict) or item.get("status") != "detected":
+                        break
+                    value = item.get("value")
+                    if not isinstance(value, str) or not value.strip():
+                        break
+                    detected[field] = value.strip()
+                if len(detected) == 3:
+                    live_match = detected
+                    break
+            if live_match is None:
+                raise APIError(409, "The selected device is no longer freshly connected with detected manufacturer, model and variant.")
+
+            approved_pcb = self.server.pcb_verification.approved_revision_for_device(
+                device_ref,
+                manufacturer=live_match["manufacturer"],
+                model=live_match["model"],
+                variant=live_match["variant"],
             )
+            if approved_pcb is None:
+                raise APIError(409, "No unambiguous independently approved physical PCB revision exists for this currently connected device.")
+
+            detected_identity = {
+                field: {"value": live_match[field], "status": "detected"}
+                for field in ("manufacturer", "model", "variant")
+            }
+            detected_identity["hardware_revision"] = {
+                "value": approved_pcb["board_revision"],
+                "status": "verified",
+                "source": "independent_physical_pcb_verification",
+                "evidence_id": approved_pcb["evidence_id"],
+                "verified_by": approved_pcb["verifier"],
+                "reviewed_at": approved_pcb["reviewed_at"],
+            }
+            resources_root = Path(__file__).resolve().parents[1] / "resources"
+            registry_path = resources_root / "board_references" / "registry.json"
+            try:
+                registry = load_board_reference_registry(registry_path)
+                result = resolve_board_visualization(
+                    detected_identity, (), registry=registry, asset_root=resources_root
+                )
+                if result.get("status") != "available" or not result.get("image"):
+                    raise APIError(409, result.get("reason") or "No exact verified board image is available.")
+                if result["image"].get("side") != side:
+                    raise APIError(409, "The curated board reference does not contain the requested board side.")
+                image_path = (resources_root / result["image"]["asset_path"]).resolve()
+                if image_path.stat().st_size > 12 * 1024 * 1024:
+                    raise APIError(409, "The verified board image exceeds the 12 MiB delivery limit.")
+                content = image_path.read_bytes()
+                actual_digest = hashlib.sha256(content).hexdigest()
+                if actual_digest.casefold() != str(result["image"]["sha256"]).casefold():
+                    raise APIError(409, "The board image changed after verification; delivery was blocked.")
+                suffix = image_path.suffix.lower()
+                formats = {
+                    ".png": ("image/png", b"\x89PNG\r\n\\x1a\n"),
+                    ".jpg": ("image/jpeg", b"\xff\\xd8\xff"),
+                    ".jpeg": ("image/jpeg", b"\xff\\xd8\xff"),
+                    ".webp": ("image/webp", b"RIFF"),
+                }
+                image_format = formats.get(suffix)
+                if not image_format or not content.startswith(image_format[1]):
+                    raise APIError(409, "The verified board image format or file signature is invalid.")
+                mime = image_format[0]
+                if suffix == ".webp" and content[8:12] != b"WEBP":
+                    raise APIError(409, "The verified WebP image signature is invalid.")
+                return 200, {
+                    "data_uri": f"data:{mime};base64,{base64.b64encode(content).decode('ascii')}",
+                    "source": result["image"],
+                    "side": result["image"].get("side"),
+                    "sha256": result["image"].get("sha256"),
+                    "markers": result.get("markers", []),
+                    "localization_reason": result.get("reason"),
+                    "device": result.get("device"),
+                    "safety": result.get("safety"),
+                }
+            except APIError:
+                raise
+            except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+                _log.exception("verified board image could not be delivered")
+                raise APIError(503, "board reference registry is unavailable or invalid") from exc
 
         workspace = self.workspace
         if path == "/":
