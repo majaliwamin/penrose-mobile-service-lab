@@ -35,12 +35,8 @@ from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
 from app.services.diagnostics.board_reference_registry import load_board_reference_registry
-from app.services.diagnostics.board_visualization import (
-    UNAVAILABLE as BOARD_VISUAL_UNAVAILABLE,
-    resolve_board_visualization,
-)
+from app.services.diagnostics.board_visualization import resolve_board_visualization
 import base64
-import hashlib
 from app.services.diagnostics.physical_pcb_verification import (
     PCBVerificationError,
     PhysicalPCBVerificationService,
@@ -516,12 +512,22 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 if result.get("status") != "available" or not result.get("image"):
                     raise APIError(409, result.get("reason") or "No exact verified board image is available.")
                 image_path = (resources_root / result["image"]["asset_path"]).resolve()
+                if image_path.stat().st_size > 12 * 1024 * 1024:
+                    raise APIError(409, "The verified board image exceeds the 12 MiB delivery limit.")
                 content = image_path.read_bytes()
                 suffix = image_path.suffix.lower()
-                mime = {".png": "image/png", ".jpg": "image/jpeg",
-                        ".jpeg": "image/jpeg", ".webp": "image/webp"}.get(suffix)
-                if not mime:
-                    raise APIError(409, "The verified board image format is not supported.")
+                formats = {
+                    ".png": ("image/png", b"\\x89PNG\\r\\n\\x1a\\n"),
+                    ".jpg": ("image/jpeg", b"\\xff\\xd8\\xff"),
+                    ".jpeg": ("image/jpeg", b"\\xff\\xd8\\xff"),
+                    ".webp": ("image/webp", b"RIFF"),
+                }
+                image_format = formats.get(suffix)
+                if not image_format or not content.startswith(image_format[1]):
+                    raise APIError(409, "The verified board image format or file signature is invalid.")
+                mime = image_format[0]
+                if suffix == ".webp" and content[8:12] != b"WEBP":
+                    raise APIError(409, "The verified WebP image signature is invalid.")
                 return 200, {
                     "data_uri": f"data:{mime};base64,{base64.b64encode(content).decode('ascii')}",
                     "source": result["image"],
