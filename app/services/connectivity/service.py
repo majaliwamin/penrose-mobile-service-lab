@@ -177,18 +177,34 @@ class ConnectivityWorkspaceService:
             del self.endpoints[key]
 
     def _replace_snapshot(self, transports, endpoints):
-        """Replace only transports covered by a complete, successful scan.
+        """Replace successful transport snapshots without losing device history.
 
-        A failed tool invocation must not make a previously observed device
-        disappear. Retained rows are explicitly marked stale so callers do not
-        mistake old evidence for a current connection.
+        Failed scans are handled separately by _mark_snapshot_stale. A
+        successful scan is authoritative for the selected transports, but
+        matching devices retain their original first_seen timestamp. When a
+        device reappears, its last_seen and confidence are refreshed and stale
+        warning notes are cleared.
         """
         transports = set(transports)
-        for key, item in list(self.endpoints.items()):
-            if item.transport not in transports:
-                continue
-            del self.endpoints[key]
-        self._merge(endpoints)
+        previous = {
+            key: item for key, item in self.endpoints.items()
+            if item.transport in transports
+        }
+        for key in list(previous):
+            self.endpoints.pop(key, None)
+
+        stale_note = "Latest discovery failed; this connection state may be stale."
+        for endpoint in endpoints:
+            key = (endpoint.transport, endpoint.serial)
+            prior = previous.get(key)
+            if prior is not None:
+                endpoint.first_seen = prior.first_seen
+                endpoint.notes = [
+                    note for note in endpoint.notes
+                    if note != stale_note
+                ]
+                endpoint.confidence = "high" if endpoint.transport.startswith("usb_") else endpoint.confidence
+            self._merge([endpoint])
 
     def _mark_snapshot_stale(self, transports):
         """Retain last-known rows after a failed scan, but lower their confidence."""
