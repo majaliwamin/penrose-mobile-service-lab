@@ -22,7 +22,7 @@ class FakeAppleRunner:
     def run(self, executable, args, timeout=None):
         self.calls.append((executable, tuple(args), timeout))
         if args == ["-l"]:
-            return CommandResult(0, UDID + "\\ninvalid-id\\n", "")
+            return CommandResult(0, UDID + "\ninvalid-id\n", "")
         key = args[-1]
         if key in self.missing_keys:
             return CommandResult(1, "", "not available")
@@ -35,7 +35,7 @@ class FakeAppleRunner:
             "CPUArchitecture": "arm64",
             "DeviceClass": "iPhone",
         }
-        return CommandResult(0, values.get(key, "") + "\\n", "")
+        return CommandResult(0, values.get(key, "") + "\n", "")
 
 
 def test_reads_allowlisted_metadata_and_maps_known_iphone():
@@ -59,7 +59,7 @@ def test_unknown_product_type_is_not_guessed():
 
     def run(executable, args, timeout=None):
         if args[-1:] == ["ProductType"]:
-            return CommandResult(0, "iPhone99,99\\n", "")
+            return CommandResult(0, "iPhone99,99\n", "")
         return original(executable, args, timeout)
 
     runner.run = run
