@@ -29,7 +29,7 @@ def test_connectivity_report_api_returns_consolidated_read_only_report(api):
         assert response.status == 200
         report = json.loads(response.read().decode("utf-8"))
 
-    assert report["report_type"] == "technician_diagnostic_report"
+    assert report["report_type"] == "technician_connectivity_diagnostic"
     assert "summary" in report
     assert "findings" in report
     assert "recommendations" in report
@@ -40,7 +40,7 @@ def test_connectivity_report_api_returns_consolidated_read_only_report(api):
 
 def test_connectivity_report_is_listed_in_api_index(api):
     request = urllib.request.Request(
-        api + "/api?role=administrator",
+        api + "/?role=administrator",
         headers={"Accept": "application/json"},
     )
     with urllib.request.urlopen(request, timeout=5) as response:
