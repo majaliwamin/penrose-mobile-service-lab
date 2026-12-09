@@ -517,9 +517,9 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 content = image_path.read_bytes()
                 suffix = image_path.suffix.lower()
                 formats = {
-                    ".png": ("image/png", b"\\x89PNG\\r\\n\\x1a\\n"),
-                    ".jpg": ("image/jpeg", b"\\xff\\xd8\\xff"),
-                    ".jpeg": ("image/jpeg", b"\\xff\\xd8\\xff"),
+                    ".png": ("image/png", b"\x89PNG\r\n\\x1a\n"),
+                    ".jpg": ("image/jpeg", b"\xff\\xd8\xff"),
+                    ".jpeg": ("image/jpeg", b"\xff\\xd8\xff"),
                     ".webp": ("image/webp", b"RIFF"),
                 }
                 image_format = formats.get(suffix)
