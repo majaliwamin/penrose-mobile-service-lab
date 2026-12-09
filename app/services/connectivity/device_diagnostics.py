@@ -12,6 +12,7 @@ import subprocess
 import time
 
 from app.engines.android_diagnostics.engine import is_valid_serial
+
 from .device_identity import classify_android_properties
 
 
