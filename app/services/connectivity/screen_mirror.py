@@ -4,12 +4,9 @@ The service never pairs or connects a device. It launches only a scrcpy child
 process after confirming that the selected serial is already in ADB's
 `device` state. View-only mode is the default; input control is opt-in.
 """
-from __future__ import annotations
-
 import re
 import shutil
 import subprocess
-from collections.abc import Callable
 
 
 _SERIAL_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
@@ -26,9 +23,9 @@ class ScreenMirrorService:
         self,
         connectivity,
         *,
-        popen: Callable = subprocess.Popen,
-        run: Callable = subprocess.run,
-        which: Callable = shutil.which,
+        popen=subprocess.Popen,
+        run=subprocess.run,
+        which=shutil.which,
     ):
         self.connectivity = connectivity
         self._popen = popen
