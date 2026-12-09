@@ -14,12 +14,15 @@ import subprocess
 
 from app.services.diagnostics.redaction import mask_identifier, redact_text
 
+from .device_identity import classify_usb_identity
+
 _ANDROID_HINTS = (
     "android", "adb", "mtp", "samsung", "xiaomi", "redmi", "oppo",
     "vivo", "oneplus", "motorola", "huawei", "honor", "tecno", "infinix",
     "google", "pixel", "vid_18d1", "vid_04e8", "vid_2717",
     "vid_22d9", "vid_2a70", "vid_12d1", "vid_0e8d", "vid_22b8",
-    "vid_0fce", "vid_05c6",
+    "vid_0fce", "vid_05c6", "apple", "iphone", "vid_05ac",
+    "vid_19d2", "vid_2cb7",
 )
 _POWERSHELL_QUERY = (
     "Get-PnpDevice -PresentOnly | "
@@ -61,11 +64,15 @@ def parse_pnp_devices(output):
         if not isinstance(row, dict) or not _looks_like_phone(row):
             continue
         instance_id = str(row.get("InstanceId") or "")
+        friendly_name = row.get("FriendlyName") or "Android/phone USB device"
+        device_class = row.get("Class") or "unknown"
+        identity = classify_usb_identity(instance_id, friendly_name, device_class)
         devices.append({
-            "name": _bounded(row.get("FriendlyName") or "Android/phone USB device", 100),
-            "class": _bounded(row.get("Class") or "unknown", 40),
+            "name": _bounded(friendly_name, 100),
+            "class": _bounded(device_class, 40),
             "status": _bounded(row.get("Status") or "unknown", 40).lower(),
             "instance_id_masked": mask_identifier(instance_id) if instance_id else "",
+            "identification": identity,
         })
     return devices
 

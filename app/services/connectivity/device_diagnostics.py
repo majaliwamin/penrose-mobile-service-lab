@@ -13,6 +13,8 @@ import time
 
 from app.engines.android_diagnostics.engine import is_valid_serial
 
+from .device_identity import classify_android_properties
+
 
 class DeviceDiagnosticsError(RuntimeError):
     """Raised when a safe device diagnostic cannot be completed."""
@@ -27,6 +29,11 @@ _PROPERTY_KEYS = {
     "sdk": "ro.build.version.sdk",
     "build_id": "ro.build.id",
     "security_patch": "ro.build.version.security_patch",
+    "brand": "ro.product.brand",
+    "board_platform": "ro.board.platform",
+    "soc": "ro.soc.model",
+    "hardware": "ro.hardware",
+    "cpu_abi": "ro.product.cpu.abi",
 }
 _ALLOWED_SECTIONS = {"device_info", "battery", "storage"}
 _MAX_OUTPUT = 16_384
@@ -195,6 +202,7 @@ class AndroidDeviceDiagnostics:
             for name, prop in _PROPERTY_KEYS.items():
                 value = self._execute(adb, target, "shell", "getprop", prop).strip()
                 props[name] = value[:160] or None
+            props["identification"] = classify_android_properties(props)
             report["sections"]["device_info"] = props
         if "battery" in selected:
             output = self._execute(adb, target, "shell", "dumpsys", "battery")

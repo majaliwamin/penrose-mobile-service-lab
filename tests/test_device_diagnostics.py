@@ -87,6 +87,8 @@ def test_collects_read_only_device_info_battery_and_storage():
     assert report["read_only"] is True
     assert report["sections"]["device_info"]["manufacturer"] == "samsung"
     assert report["sections"]["device_info"]["android_release"] == "14"
+    assert report["sections"]["device_info"]["identification"]["model_family"] == "Galaxy M13"
+    assert report["sections"]["device_info"]["identification"]["chipset_family"] is None
     assert report["sections"]["battery"]["level_percent"] == 82
     assert report["sections"]["battery"]["status"] == "charging"
     assert report["sections"]["storage"]["used_percent"] == 50.0

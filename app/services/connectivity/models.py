@@ -95,6 +95,9 @@ class DeviceEndpoint:
             "first_seen": self.first_seen,
             "last_seen": self.last_seen,
         }
+        from .device_identity import classify_android_properties
+
+        result["identification"] = classify_android_properties(self.properties)
         if include_target:
             # Local-only action target; never persisted or included in reports.
             result["target"] = self.serial

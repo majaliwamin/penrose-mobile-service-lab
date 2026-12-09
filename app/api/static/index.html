@@ -1791,7 +1791,11 @@ Physical hardware and optional instrument validation are not claimed unless real
       const physical = data.physical_usb || {};
       lines.push(`Windows Plug-and-Play: ${physical.status || "not checked"} — ${physical.detail || "No detail."}`);
       (physical.devices || []).forEach((item) => {
-        lines.push(`  ${item.name || "Phone USB device"} [${item.class || "unknown"} / ${item.status || "unknown"}] ${item.instance_id_masked || ""}`.trim());
+        const identity = item.identification || {};
+        const usbId = identity.vendor_id ? `VID:PID ${identity.vendor_id}:${identity.product_id || "????"}` : "USB ID unavailable";
+        const manufacturer = identity.manufacturer || "Unknown vendor";
+        const mode = identity.usb_mode || "usb_device";
+        lines.push(`  ${item.name || "Phone USB device"} [${item.class || "unknown"} / ${item.status || "unknown"}] ${usbId} · ${manufacturer} · ${mode} · ${item.instance_id_masked || ""}`.trim());
       });
       lines.push("Guidance:");
       (data.guidance || []).forEach((item) => lines.push(`  - ${item}`));

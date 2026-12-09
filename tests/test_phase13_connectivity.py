@@ -241,6 +241,10 @@ def test_windows_pnp_parser_keeps_phone_rows_and_masks_instance_ids():
     assert "Samsung" in devices[0]["name"]
     assert "SERIAL123456" not in json.dumps(devices)
     assert devices[0]["status"] == "ok"
+    assert devices[0]["identification"]["vendor_id"] == "04E8"
+    assert devices[0]["identification"]["product_id"] == "6860"
+    assert devices[0]["identification"]["manufacturer"] == "Samsung"
+    assert devices[0]["identification"]["usb_mode"] == "adb_interface"
 
 
 def test_windows_pnp_diagnostics_uses_fixed_read_only_command(monkeypatch):
