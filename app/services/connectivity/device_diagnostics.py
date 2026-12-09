@@ -62,10 +62,9 @@ class AndroidDeviceDiagnostics:
                 "ADB did not complete the diagnostic command. Refresh connectivity and retry."
             ) from exc
         if result.returncode != 0:
-            detail = (result.stderr or "").strip()
-            safe_detail = re.sub(r"(?i)(serial|device)\\s*[:=]\\s*\\S+", r"\\1=[REDACTED]", detail)
             raise DeviceDiagnosticsError(
-                (safe_detail[:180] or "The device rejected or could not complete a read-only ADB query.")
+                "The device rejected or could not complete a read-only ADB query. "
+                "Refresh connectivity and check the phone is unlocked."
             )
         return (result.stdout or "")[:_MAX_OUTPUT]
 
@@ -153,12 +152,21 @@ class AndroidDeviceDiagnostics:
         if not selected or not selected.issubset(_ALLOWED_SECTIONS):
             raise DeviceDiagnosticsError("Only device_info, battery and storage diagnostics are supported.")
         self.connectivity._require(identity, "discovery")
-        self.connectivity._throttled(identity, "device_diagnostics", mask_identifier(target))
+        masked_target = mask_identifier(target)
+        self.connectivity._throttled(identity, "device_diagnostics", masked_target)
         adb = self._adb_path()
-        self._require_authorised(adb, target)
+        try:
+            self._require_authorised(adb, target)
+        except DeviceDiagnosticsError:
+            self.connectivity._record(
+                "device_diagnostics", identity, "blocked",
+                target_id=masked_target, reason="adb_not_authorised",
+                read_only=True,
+            )
+            raise
         started = self._monotonic()
         report = {
-            "target": mask_identifier(target),
+            "target": masked_target,
             "transport": "adb",
             "read_only": True,
             "generated_at_epoch": int(time.time()),
