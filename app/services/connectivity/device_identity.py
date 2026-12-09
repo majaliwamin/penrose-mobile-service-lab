@@ -108,7 +108,7 @@ def classify_usb_identity(instance_id="", friendly_name="", device_class=""):
 
 def _model_family(manufacturer, model, product, device):
     values = [_normal(value) for value in (model, product, device) if _normal(value)]
-    joined = " ".join(values).upper()
+    joined = " ".join(values).upper().replace("_", "-")
     if not manufacturer:
         for brand in ("SAMSUNG", "TECNO", "INFINIX", "XIAOMI", "REDMI", "OPPO", "VIVO", "ONEPLUS", "HUAWEI", "MOTOROLA", "PIXEL"):
             if brand in joined:
