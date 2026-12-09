@@ -40,7 +40,10 @@ def build_verification_report(usb: dict, mdns: dict, snapshot: dict) -> dict:
         and mdns_status == "unknown"
     )
     stale_count = sum(1 for row in devices if row.get("confidence") == "low")
-    states = {str(row.get("connection_state") or "") for row in devices}
+    states = {
+        str(row.get("connection_state") or "")
+        for row in devices if row.get("confidence") != "low"
+    }
     mdns_states = {str(row.get("connection_state") or "") for row in mdns_rows}
 
     if "authorized" in states or adb.get("summary") == "ready":
