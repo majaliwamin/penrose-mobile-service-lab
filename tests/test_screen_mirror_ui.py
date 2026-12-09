@@ -1,9 +1,9 @@
 """UI and API regression checks for screen mirroring."""
 
-from pathlib import Path
+import pathlib
 
 
-UI_INDEX = Path(__file__).resolve().parents[1] / "app" / "api" / "static" / "index.html"
+UI_INDEX = pathlib.Path(__file__).resolve().parents[1] / "app" / "api" / "static" / "index.html"
 API_SERVER = Path(__file__).resolve().parents[1] / "app" / "api" / "server.py"
 
 
