@@ -27,6 +27,7 @@ def test_approved_manual_is_searchable_and_model_scoped():
                           approved=True, manufacturer="Samsung", model="SM-M135FU",
                           version="rev A", reference="OEM service manual, rev A")
     ])
+    assert not retriever.search("charging port")
     assert not retriever.search("charging port", manufacturer="Samsung", model="SM-A145F")
     result = retriever.search("charging port USB", manufacturer="Samsung", model="SM-M135FU")
     assert result[0]["source_id"] == "m13-manual"
