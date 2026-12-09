@@ -3,7 +3,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.connectivity.screen_mirror import ScreenMirrorError, ScreenMirrorService
+from app.services.connectivity.screen_mirror import (
+    ScreenMirrorError,
+    ScreenMirrorService,
+)
 
 
 class FakeConnectivity:
