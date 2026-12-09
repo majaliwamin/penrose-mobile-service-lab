@@ -105,12 +105,39 @@ class SpecialistAgent:
                 "Separate observed facts from assumptions before selecting a repair.",
             ])
         evidence = context or {}
+        battery = evidence.get("battery") or {}
+        storage = evidence.get("storage") or {}
+        device = evidence.get("device") or {}
+        if isinstance(battery, dict):
+            level = battery.get("level_percent")
+            if isinstance(level, (int, float)) and level <= 15:
+                findings.append(f"The supplied Android snapshot reports a low battery level ({level}%).")
+                actions.append("Charge the device and repeat the observation before running extended diagnostics.")
+            health = battery.get("health")
+            if health and str(health).lower() not in {"good", "unknown", "unavailable"}:
+                findings.append(f"Android reports battery health status '{_clean_text(health, 60)}'; this is software-reported evidence, not a capacity test.")
+                actions.append("Have a technician inspect the battery and charging path; do not infer a safe repair from this field alone.")
+            temperature = battery.get("temperature_tenths_c")
+            if isinstance(temperature, (int, float)) and temperature >= 450:
+                findings.append("The supplied battery telemetry reports a temperature at or above 45°C.")
+                actions.append("Stop prolonged testing, allow the device to cool safely and arrange physical inspection if the reading persists.")
+        if isinstance(storage, dict):
+            used = storage.get("used_percent")
+            if isinstance(used, (int, float)) and used >= 90:
+                findings.append(f"The supplied /data snapshot reports high storage use ({used}%).")
+                actions.append("Review storage through normal Android settings and obtain user approval before deleting any data.")
+        if isinstance(device, dict) and device.get("model"):
+            findings.append(
+                "The supplied device identity reports model "
+                + _clean_text(device.get("model"), 80)
+                + "; confirm this identity before model-specific firmware or repair guidance."
+            )
         if evidence:
-            findings.append("The request includes a bounded diagnostic context summary; conclusions should be limited to the fields actually present.")
+            findings.append("The request includes a bounded diagnostic context summary; conclusions are limited to the fields actually present.")
         return {
             "agent": self.name,
             "category": category,
-            "findings": findings[:6],
+            "findings": findings[:8],
             "recommended_next_steps": list(dict.fromkeys(actions))[:8],
             "evidence_context_keys": sorted(evidence),
             "execution": "analysis_only",
@@ -120,13 +147,42 @@ class SpecialistAgent:
 class ConnectivityAgent(SpecialistAgent):
     name = "connectivity-specialist"
 
+    def analyse(self, question: str, context: dict) -> dict:
+        result = super().analyse(question, context)
+        relevant = result["category"] == "connectivity" or "connectivity" in context
+        if not relevant:
+            result["findings"] = []
+            result["recommended_next_steps"] = []
+        result["category"] = "connectivity"
+        return result
+
 
 class FirmwareAgent(SpecialistAgent):
     name = "firmware-specialist"
 
+    def analyse(self, question: str, context: dict) -> dict:
+        result = super().analyse(question, context)
+        relevant = result["category"] == "firmware" or "firmware" in context
+        if not relevant:
+            result["findings"] = []
+            result["recommended_next_steps"] = []
+        result["category"] = "firmware"
+        return result
+
 
 class RepairSafetyAgent(SpecialistAgent):
     name = "repair-safety-specialist"
+
+    def analyse(self, question: str, context: dict) -> dict:
+        result = super().analyse(question, context)
+        risky = any(word in question.lower() for word in ("repair", "fix", "write", "reset", "unlock", "bypass", "flash"))
+        if not risky:
+            result["findings"] = [
+                "The assistant is advisory-only: device changes remain in the existing permission-gated repair workflow."
+            ]
+            result["recommended_next_steps"] = []
+        result["category"] = "repair_safety"
+        return result
 
 
 class CloudReasoner:
