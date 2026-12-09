@@ -21,12 +21,12 @@ from app import __version__
 from app.core.audit import AuditService
 from app.core.logging import get_logger
 from app.models.firmware import SourceClassification
-from app.services.connectivity.guided_diagnostics import build_verification_report
 from app.services.connectivity.service import (
     ConnectivityBlocked,
     ConnectivityWorkspaceService,
 )
 from app.services.connectivity.validation import ConnectivityValidationError
+from app.services.connectivity.guided_diagnostics import build_verification_report
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.firmware.schemas import DeviceContext
