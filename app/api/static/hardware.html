@@ -64,14 +64,33 @@ const body=document.createElement("tbody");rows.forEach(c=>{const tr=document.cr
 const choose=()=>{$("#selected").textContent=JSON.stringify(c,null,2);body.querySelectorAll(".selected").forEach(x=>x.classList.remove("selected"));tr.classList.add("selected");};
 tr.addEventListener("click",choose);tr.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose();}});body.append(tr);});
 table.append(body);host.append(table);}
+function showBoardPlaceholder(message){
+const group=$("#viewport");group.replaceChildren();
+const rect=document.createElementNS("http://www.w3.org/2000/svg","rect");
+rect.setAttribute("x","30");rect.setAttribute("y","30");rect.setAttribute("width","740");rect.setAttribute("height","460");rect.setAttribute("rx","18");rect.setAttribute("fill","#172554");rect.setAttribute("stroke","#64748b");rect.setAttribute("stroke-dasharray","9 8");group.append(rect);
+const label=document.createElementNS("http://www.w3.org/2000/svg","text");label.setAttribute("x","400");label.setAttribute("y","235");label.setAttribute("text-anchor","middle");label.setAttribute("fill","#e2e8f0");label.setAttribute("font-size","20");label.textContent="Verified board image unavailable";group.append(label);
+const detail=document.createElementNS("http://www.w3.org/2000/svg","text");detail.setAttribute("x","400");detail.setAttribute("y","270");detail.setAttribute("text-anchor","middle");detail.setAttribute("fill","#94a3b8");detail.setAttribute("font-size","13");detail.textContent=message;group.append(detail);
+}
+async function loadBoardImage(){
+const board=$("#board").value,side=$("#side").value;
+if(!board){showBoardPlaceholder("No exact-revision board reference is curated.");return;}
+try{
+const asset=await api("/api/hardware/board-image?board_id="+encodeURIComponent(board)+"&side="+encodeURIComponent(side));
+const group=$("#viewport");group.replaceChildren();
+const image=document.createElementNS("http://www.w3.org/2000/svg","image");
+image.setAttribute("x","35");image.setAttribute("y","30");image.setAttribute("width","730");image.setAttribute("height","460");image.setAttribute("preserveAspectRatio","xMidYMid meet");image.setAttribute("href",asset.data_uri);group.append(image);
+$("#provenance").textContent=JSON.stringify({board_image:asset.source,side:asset.side,sha256:asset.sha256},null,2);
+}catch(error){showBoardPlaceholder(error.message);}
+}
 async function load(){const status=$("#status");status.textContent="Loading catalogue…";
 try{catalogue=await api("/api/hardware/catalogue");const select=$("#board");select.replaceChildren();
 if(!catalogue.boards.length){const o=document.createElement("option");o.value="";o.textContent="No verified board references available";select.append(o);}
 else catalogue.boards.forEach(b=>{const o=document.createElement("option");o.value=b.id;o.textContent=b.manufacturer+" "+b.model+" · "+b.variant+" · "+b.board_revision;select.append(o);});
 renderComponents();$("#provenance").textContent=JSON.stringify({sources:catalogue.sources,safety:catalogue.safety,viewer_capabilities:catalogue.viewer_capabilities},null,2);
+await loadBoardImage();
 status.textContent=catalogue.boards.length?catalogue.boards.length+" verified board record(s) loaded.":"Catalogue is valid but empty. No motherboard image or component location will be fabricated.";
 }catch(e){status.textContent="Unable to load catalogue: "+e.message;}}
-$("#refresh").addEventListener("click",load);$("#board").addEventListener("change",renderComponents);$("#side").addEventListener("change",renderComponents);$("#search").addEventListener("input",renderComponents);
+$("#refresh").addEventListener("click",load);$("#board").addEventListener("change",()=>{renderComponents();loadBoardImage();});$("#side").addEventListener("change",()=>{renderComponents();loadBoardImage();});$("#search").addEventListener("input",renderComponents);
 $("#plus").addEventListener("click",()=>{scale=Math.min(4,scale*1.2);view();});$("#minus").addEventListener("click",()=>{scale=Math.max(.5,scale/1.2);view();});
 $("#reset").addEventListener("click",()=>{scale=1;offset={x:0,y:0};view();});
 $("#stage").addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,ox:offset.x,oy:offset.y};e.currentTarget.setPointerCapture(e.pointerId);});
