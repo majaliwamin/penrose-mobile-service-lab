@@ -2,6 +2,7 @@ include README.md
 include pyproject.toml
 include alembic.ini
 recursive-include app/api/static *.html
+recursive-include app/resources *.json
 recursive-include docs *.md *.json
 recursive-include scripts *.ps1 *.cmd
 recursive-include tools *.py

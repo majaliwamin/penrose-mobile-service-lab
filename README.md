@@ -28,6 +28,10 @@ project combines:
 - **Phase 16 (increment 1)** — read-only Android device health snapshots over
   authorised USB/Wi-Fi ADB: build identity, battery status and /data storage,
   with typed command allowlists, live authorisation checks and audit evidence.
+- **Phase 22 (increment 1)** — authenticated dead-phone intake and evidence-gated
+  board-level assessment for unresponsive devices, including damaged/disconnected
+  charging ports and real technician/instrument measurements. No universal
+  electrical thresholds or unverified component diagnoses are used.
 
 Phase 6–8 analysis is read-only. Phase 9 modifying actions are disabled by
 default and require `PENROSE_REPAIR_ALLOW_MODIFYING=1` for the local process.
@@ -213,6 +217,7 @@ python -m app.main --check
 - [Phase 14 pilot validation and RC packaging](docs/PHASE14_RELEASE_CANDIDATE.md)
 - [RC hardening: hardware, signing, packaging and maintenance](docs/RELEASE_HARDENING.md)
 - [Phase 16 Android diagnostics](docs/PHASE16_ANDROID_DIAGNOSTICS.md)
+- [Phase 22 dead-phone assessment](docs/PHASE22_DEAD_PHONE_ASSESSMENT.md)
 - [Penrose Intelligence Phase 1](docs/PENROSE_INTELLIGENCE_PHASE1.md)
 - [Third-party components and SBOM](docs/SBOM.md)
 

@@ -21,7 +21,7 @@ PROP_FIELDS = {
     "security_patch_level": ("ro.build.version.security_patch",),
     "kernel_version": ("ro.kernel.version",),
     "baseband_version": ("ro.build.version.baseband", "gsm.version.baseband"),
-    "hardware_revision": ("ro.boot.hardware.rev", "ro.boot.revision", "ro.hardware.rev"),
+    "boot_revision_hint": ("ro.boot.hardware.rev", "ro.boot.hardware.revision", "ro.boot.revision", "ro.hardware.rev"),
     "soc": ("ro.soc.model", "ro.board.platform"),
     "cpu_architecture": ("ro.product.cpu.abi",),
     "bootloader_state": ("ro.boot.bootloader", "ro.boot.verifiedbootstate"),
@@ -31,7 +31,7 @@ FASTBOOT_FIELDS = {
     "manufacturer": "product",
     "model": "model",
     "codename": "board",
-    "hardware_revision": "hwrev",
+    "boot_revision_hint": "hwrev",
     "baseband_version": "version-baseband",
     "bootloader_state": "version-bootloader",
 }
@@ -50,6 +50,32 @@ def _add_facts(fields, source, facts, confidence="high"):
     for name, value in facts.items():
         if value not in (None, ""):
             fields[name] = detected(name, value, source, confidence)
+
+
+def _mark_physical_board_revision_unavailable(fields, source):
+    """Do not equate bootloader/firmware revision hints with PCB revision."""
+    fields["hardware_revision"] = unavailable(
+        "hardware_revision",
+        source,
+        "A physical motherboard revision has not been independently verified. "
+        "Android boot properties and Fastboot hwrev are hints, not proof of the PCB revision.",
+    )
+
+
+def _mark_boot_revision_hint(fields, value, source, raw=None):
+    if value:
+        fields["boot_revision_hint"] = inferred(
+            "boot_revision_hint",
+            value,
+            source,
+            "Bootloader-provided revision hint; not verified as the physical motherboard PCB revision.",
+            "low",
+            raw=raw,
+        )
+    else:
+        fields["boot_revision_hint"] = unavailable(
+            "boot_revision_hint", source, "No boot revision hint was exposed."
+        )
 
 
 def _parse_cores(output):
@@ -87,6 +113,16 @@ def collect_device(gateway, serial, mode="adb", thresholds=None):
             props = parse_properties(props_result.stdout)
             for name, keys in PROP_FIELDS.items():
                 _put_property(fields, name, props, keys, source)
+            revision_value = next(
+                (props.get(key) for key in PROP_FIELDS["boot_revision_hint"] if props.get(key)),
+                None,
+            )
+            _mark_boot_revision_hint(
+                fields, revision_value, source,
+                raw=next((f"{key}: {props[key]}" for key in PROP_FIELDS["boot_revision_hint"]
+                          if props.get(key)), None),
+            )
+            _mark_physical_board_revision_unavailable(fields, source)
             partition_values = {
                 key: value for key, value in props.items()
                 if key.startswith("ro.boot.") and ("partition" in key or "slot" in key)
@@ -114,6 +150,9 @@ def collect_device(gateway, serial, mode="adb", thresholds=None):
             reason = props_result.stderr.strip() or "ADB property read failed."
             for name in PROP_FIELDS:
                 fields[name] = unavailable(name, source, reason, status="error")
+            fields["hardware_revision"] = unavailable(
+                "hardware_revision", source, "Physical PCB revision was not verified.", status="error"
+            )
             fields["partition_layout"] = unavailable("partition_layout", source, reason, status="error")
             fields["chipset_family"] = unavailable("chipset_family", source, reason, status="error")
 
@@ -196,7 +235,10 @@ def collect_device(gateway, serial, mode="adb", thresholds=None):
                 match = re.search(rf"^{re.escape(var_name)}:\s*(.+)$", result.stdout, re.MULTILINE)
                 value = match.group(1).strip() if match else None
                 if value and value.lower() not in {"unknown", ""}:
-                    fields[name] = detected(name, value, "fastboot_getvar", "high", raw=result.stdout)
+                    if name == "boot_revision_hint":
+                        _mark_boot_revision_hint(fields, value, "fastboot_getvar", raw=result.stdout)
+                    else:
+                        fields[name] = detected(name, value, "fastboot_getvar", "high", raw=result.stdout)
                 else:
                     fields[name] = unavailable(
                         name, "fastboot_getvar", f"getvar {var_name} returned no usable value."
@@ -205,6 +247,7 @@ def collect_device(gateway, serial, mode="adb", thresholds=None):
                 fields[name] = unavailable(
                     name, "fastboot_getvar", result.stderr.strip() or f"getvar {var_name} failed.", status="error"
                 )
+        _mark_physical_board_revision_unavailable(fields, "fastboot_getvar")
         fields["partition_layout"] = unavailable(
             "partition_layout", "fastboot_getvar",
             "Full partition layout was not collected in read-only fastboot mode.",
@@ -214,7 +257,7 @@ def collect_device(gateway, serial, mode="adb", thresholds=None):
                      "usb_connection", "chipset_family"):
             fields[name] = unavailable(name, "fastboot_getvar", "Property is not available in Fastboot mode.")
     else:
-        for name in (*PROP_FIELDS, "partition_layout", "chipset_family", "cpu_cores", "ram",
+        for name in (*PROP_FIELDS, "hardware_revision", "partition_layout", "chipset_family", "cpu_cores", "ram",
                      "internal_storage", "battery_level", "battery_status", "battery_health", "usb_connection"):
             fields[name] = unavailable(
                 name, "device_enumeration", f"Connection mode '{mode}' does not expose this field."

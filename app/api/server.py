@@ -33,6 +33,11 @@ from app.services.connectivity.service import (
 from app.services.connectivity.validation import ConnectivityValidationError
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
+from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
+from app.services.diagnostics.physical_pcb_verification import (
+    PCBVerificationError,
+    PhysicalPCBVerificationService,
+)
 from app.services.firmware.schemas import DeviceContext
 from app.services.firmware.workspace import FirmwareWorkspaceService
 from app.services.intelligence import PenroseIntelligence
@@ -141,6 +146,14 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     raise APIError(500, "web UI is unavailable") from exc
                 self._send_html(html)
                 return
+            if method == "GET" and path == "/hardware":
+                hardware_ui = Path(__file__).with_name("static") / "hardware.html"
+                try:
+                    html = hardware_ui.read_text(encoding="utf-8")
+                except OSError as exc:
+                    raise APIError(500, "hardware intelligence UI is unavailable") from exc
+                self._send_html(html)
+                return
             if method == "GET":
                 status, payload = self._get(path, query)
             else:
@@ -154,6 +167,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         except ConnectivityValidationError as exc:
             status, payload = 400, {"error": str(exc)}
         except DeviceDiagnosticsError as exc:
+            status, payload = 400, {"error": str(exc)}
+        except PCBVerificationError as exc:
             status, payload = 400, {"error": str(exc)}
         except ValueError as exc:
             status, payload = 400, {"error": str(exc)}
@@ -350,6 +365,87 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 "mode": "hybrid",
                 "execution": "analysis_only",
             }
+
+        if path == "/api/hardware/verification/targets":
+            identity = self._identity(query=query, permission="diagnostics.view")
+            targets = []
+            for device in self.connectivity.devices(identity, include_target=False):
+                device_id = device.get("device_id")
+                identification = device.get("identification")
+                if not isinstance(device_id, str) or not isinstance(identification, dict):
+                    continue
+                if str(device.get("freshness", "")).casefold() != "fresh":
+                    continue
+                detected = {}
+                for field in ("manufacturer", "model", "variant"):
+                    item = identification.get(field)
+                    if not isinstance(item, dict) or item.get("status") != "detected":
+                        break
+                    value = item.get("value")
+                    if not isinstance(value, str) or not value.strip():
+                        break
+                    detected[field] = value.strip()
+                if len(detected) != 3:
+                    continue
+                targets.append({
+                    "device_ref": self.server.pcb_verification.device_reference(device_id),
+                    **detected,
+                    "freshness": "Fresh",
+                    "transport": device.get("transport", "unknown"),
+                })
+            return 200, {"targets": targets, "policy": "fresh_connected_device_and_detected_model_variant_only"}
+        if path == "/api/hardware/verification":
+            self._identity(query=query, permission="diagnostics.view")
+            status_filter = self._query_value(query, "status")
+            limit = self._as_int(self._query_value(query, "limit") or "100", "limit")
+            return 200, {"records": self.server.pcb_verification.list_records(
+                status=status_filter, limit=limit
+            )}
+        if path.startswith("/api/hardware/verification/") and path.endswith("/image"):
+            self._identity(query=query, permission="diagnostics.view")
+            record_id = self._as_int(path.split("/")[-2], "record_id")
+            return 200, self.server.pcb_verification.evidence_image(record_id)
+
+        if path == "/api/hardware/catalogue":
+            self._identity(query=query, permission="diagnostics.view")
+            catalogue_path = Path(__file__).resolve().parents[1] / "resources" / "hardware_intelligence" / "catalogue.json"
+            try:
+                raw_catalogue = json.loads(catalogue_path.read_text(encoding="utf-8"))
+                catalogue = validate_hardware_catalogue(raw_catalogue)
+            except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+                _log.exception("hardware catalogue could not be loaded")
+                raise APIError(503, "hardware reference catalogue is unavailable or invalid") from exc
+            return 200, {
+                "schema_version": 1,
+                "boards": catalogue["boards"],
+                "sources": catalogue["sources"],
+                "components": catalogue["components"],
+                "nets": catalogue["nets"],
+                "test_points": catalogue["test_points"],
+                "repair_cases": catalogue["repair_cases"],
+                "measurements": catalogue["measurements"],
+                "viewer_capabilities": {
+                    "zoom": True, "pan": True, "layer_selection": True,
+                    "component_search": True, "net_tracing": False,
+                    "verified_board_image_available": False,
+                },
+                "safety": {
+                    "exact_board_revision_required": True,
+                    "unverified_images_hidden": True,
+                    "generated_images": False,
+                    "guessed_coordinates": False,
+                },
+            }
+        if path == "/api/hardware/board-image":
+            self._identity(query=query, permission="diagnostics.view")
+            # Browser-selected catalogue entries are not proof of the connected phone.
+            # Until server-side detection exposes an exact physical PCB revision,
+            # never serve an image, even when a curated asset exists.
+            raise APIError(
+                409,
+                "Visual localisation unavailable - exact physical board revision has not been verified by device detection.",
+            )
+
         workspace = self.workspace
         if path == "/":
             return 200, {
@@ -367,7 +463,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "GET /api/connectivity/devices", "GET /api/connectivity/settings",
                     "GET /api/connectivity/usb", "GET /api/connectivity/toolchain",
                     "GET /api/connectivity/apple",
-                    "GET /api/connectivity/audit",
+                    "GET /api/connectivity/audit", "GET /api/connectivity/report",
                     "POST /api/connectivity/device-diagnostics",
                     "POST /api/connectivity/verification",
                     "POST /api/connectivity/refresh", "POST /api/connectivity/mdns",
@@ -402,6 +498,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "GET /api/diagnostics/session/{id}", "GET /api/diagnostics/repair-records",
                     "GET /api/diagnostics/instruments", "GET /api/diagnostics/instrument-capabilities",
                     "GET /api/diagnostics/reports",
+                    "POST /api/diagnostics/dead-phone-assessment", "GET /api/diagnostics/dead-phone-usb-scan",
+                    "GET /api/diagnostics/dead-phone-raw-usb-scan",
                     "POST /api/diagnostics/session", "POST /api/diagnostics/cancel",
                     "POST /api/diagnostics/report", "POST /api/diagnostics/settings",
                     "POST /api/diagnostics/repair-record",
@@ -529,11 +627,53 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             self._identity(query=query, permission="backup.view", legacy_enforce=True)
             return 200, security.list_backups()
 
+        if path == "/api/diagnostics/dead-phone-raw-usb-scan":
+            identity = self._connectivity_identity(query=query, action="usb_diagnostics")
+            from app.services.connectivity.raw_usb import scan_raw_usb
+            result = scan_raw_usb()
+            result.update({
+                "assessment_type": "dead_phone_raw_usb_scan",
+                "device_power_or_state_changed": False,
+                "interpretation": (
+                    "A supported USB boot or recovery interface was enumerated. This confirms only "
+                    "the reported USB mode, not that the phone is otherwise healthy."
+                    if result.get("devices") else
+                    "No allowlisted raw USB mode was enumerated. This does not prove the phone or motherboard is dead."
+                ),
+                "limitations": [
+                    "VID/PID matches identify a USB interface mode, not the exact phone model or PCB revision.",
+                    "Some preloader interfaces are brief and may be missed by a one-time scan.",
+                    "Unknown or vendor-specific IDs are intentionally not classified.",
+                    "No USB interface is claimed and no control, bulk or firmware operation is performed.",
+                ],
+            })
+            return 200, result
+
+        if path == "/api/diagnostics/dead-phone-usb-scan":
+            identity = self._connectivity_identity(query=query, action="usb_diagnostics")
+            evidence = self.connectivity.usb_diagnostics(identity)
+            return 200, {
+                "assessment_type": "dead_phone_read_only_usb_scan",
+                "scope": "host-side ADB and Fastboot enumeration only",
+                "raw_usb_boot_modes_scanned": False,
+                "device_power_or_state_changed": False,
+                "interpretation": (
+                    "No enumeration is not proof of a dead motherboard. "
+                    "A damaged port, cable, driver, host permission, battery or device boot state may prevent detection."
+                ),
+                "evidence": evidence,
+            }
+
         connectivity = self.connectivity
         if path.startswith("/api/connectivity"):
             identity = self._connectivity_identity(query=query, action="view")
             if path == "/api/connectivity":
                 return 200, connectivity.snapshot(identity, include_target=True)
+            if path == "/api/connectivity/report":
+                # Phase 13 exposes the Phase 12 consolidated report using only
+                # evidence already held by the connectivity workspace. This
+                # route deliberately does not trigger discovery or USB commands.
+                return 200, connectivity.technician_report(identity)
             if path == "/api/connectivity/transports":
                 connectivity.require_view(identity)
                 return 200, {"transports": connectivity.assessments(identity)}
@@ -853,6 +993,58 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         raise APIError(404, f"unknown endpoint: {path}")
 
     def _post(self, path, body):
+        if path == "/api/hardware/verification":
+            identity = self._identity(body=body, permission="diagnostics.view")
+            targets = []
+            for device in self.connectivity.devices(identity, include_target=False):
+                device_id = device.get("device_id")
+                identification = device.get("identification")
+                if not isinstance(device_id, str) or not isinstance(identification, dict):
+                    continue
+                if str(device.get("freshness", "")).casefold() != "fresh":
+                    continue
+                detected = {}
+                for field in ("manufacturer", "model", "variant"):
+                    item = identification.get(field)
+                    if not isinstance(item, dict) or item.get("status") != "detected":
+                        break
+                    value = item.get("value")
+                    if not isinstance(value, str) or not value.strip():
+                        break
+                    detected[field] = value.strip()
+                if len(detected) == 3:
+                    targets.append((
+                        self.server.pcb_verification.device_reference(device_id),
+                        detected,
+                    ))
+            device_ref = body.get("device_ref")
+            match = next((item for item in targets if item[0] == device_ref), None)
+            if match is None:
+                raise APIError(409, "The selected device is no longer freshly connected with independently detected model, manufacturer and variant.")
+            return 201, self.server.pcb_verification.submit(
+                body, actor=identity.get("actor", "local-user"),
+                detected_identity=match[1],
+            )
+        if path.startswith("/api/hardware/verification/") and path.endswith("/approve"):
+            identity = self._identity(body=body, permission="diagnostics.view")
+            if identity.get("role") != "administrator":
+                raise PermissionError("administrator role is required for independent PCB evidence approval.")
+            record_id = self._as_int(path.split("/")[-2], "record_id")
+            return 200, self.server.pcb_verification.approve(
+                record_id, verifier=identity.get("actor", "administrator"),
+                confirm=body.get("confirm") is True,
+                verification_reference=body.get("verification_reference"),
+                verification_notes=body.get("verification_notes"),
+            )
+        if path.startswith("/api/hardware/verification/") and path.endswith("/reject"):
+            identity = self._identity(body=body, permission="diagnostics.view")
+            if identity.get("role") != "administrator":
+                raise PermissionError("administrator role is required for independent PCB evidence review.")
+            record_id = self._as_int(path.split("/")[-2], "record_id")
+            return 200, self.server.pcb_verification.reject(
+                record_id, verifier=identity.get("actor", "administrator"),
+                reason=body.get("reason"),
+            )
         if path == "/api/intelligence/chat":
             identity = self._identity(body=body, permission="diagnostics.view")
             return 200, self.server.intelligence.chat(
@@ -863,6 +1055,56 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         permission = self._permission_for_post(path)
         if permission:
             self._identity(body=body, permission=permission)
+
+        if path == "/api/diagnostics/dead-phone-detection":
+            identity = self._connectivity_identity(body=body, action="discovery")
+            snapshot = self.connectivity.refresh(identity)
+            adb_fastboot_devices = [
+                device for device in snapshot.get("devices", [])
+                if device.get("transport") in {"usb_adb", "usb_fastboot"}
+            ]
+            self._connectivity_identity(body=body, action="usb_diagnostics")
+            from app.services.connectivity.raw_usb import scan_raw_usb
+            raw_usb = scan_raw_usb()
+            detected = adb_fastboot_devices + raw_usb.get("devices", [])
+            return 200, {
+                "assessment_type": "dead_phone_usb_discovery",
+                "generated_at": snapshot.get("generated_at"),
+                "scan_status": (
+                    "completed_with_errors"
+                    if snapshot.get("errors") or raw_usb.get("status") != "completed"
+                    else "completed"
+                ),
+                "detected_devices": detected,
+                "detected_device_count": len(detected),
+                "adb_fastboot_count": len(adb_fastboot_devices),
+                "raw_usb": raw_usb,
+                "transport_capabilities": snapshot.get("transports", []),
+                "errors": snapshot.get("errors", []) + raw_usb.get("errors", []),
+                "interpretation": (
+                    "One or more USB communication or boot-mode interfaces were detected. "
+                    "This confirms only the observed interface state, not overall device health."
+                    if detected else
+                    "No supported ADB, Fastboot or allowlisted raw USB interface was detected. "
+                    "This does not prove that the phone or motherboard is electrically dead."
+                ),
+                "limitations": [
+                    "Raw USB identity is VID/PID mode-only and does not establish exact phone model or PCB revision.",
+                    "Some preloader interfaces are brief and may be missed by a one-time scan.",
+                    "Unknown vendor/product IDs are intentionally not classified.",
+                    "No power is applied, no USB interface is claimed and no device state is changed.",
+                    "A phone with a damaged or disconnected USB port must proceed to qualified model-specific board-side assessment.",
+                ],
+            }
+
+        if path == "/api/diagnostics/dead-phone-assessment":
+            self._identity(body=body, permission="diagnostics.view")
+            from app.services.diagnostics.dead_phone_assessment import assess_dead_phone
+            try:
+                payload = body.get("assessment", body)
+                return 200, assess_dead_phone(payload)
+            except (TypeError, ValueError) as exc:
+                raise APIError(400, str(exc)) from exc
 
         connectivity = self.connectivity
         connectivity_actions = {
@@ -1543,6 +1785,7 @@ class FirmwareAPIServer(ThreadingHTTPServer):
             rbac=security.rbac,
         )
         self.device_diagnostics = AndroidDeviceDiagnostics(self.connectivity)
+        self.pcb_verification = PhysicalPCBVerificationService(getattr(workspace, "db_path", None))
         self.intelligence = PenroseIntelligence()
         gateway = getattr(self.diagnostics, "gateway", None)
         register_paths = getattr(self.connectivity, "register_tool_path_target", None)
