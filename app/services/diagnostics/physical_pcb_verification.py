@@ -7,10 +7,9 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import json
 import re
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -29,7 +28,7 @@ class PCBVerificationError(ValueError):
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _required_text(value: Any, field: str, limit: int = 240) -> str:
