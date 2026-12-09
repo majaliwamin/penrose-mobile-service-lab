@@ -13,7 +13,6 @@ from datetime import UTC, datetime
 from app.services.diagnostics.redaction import mask_identifier, redact_text
 
 from .connection_analysis import analyze_usb_connection
-
 from .windows_usb import assess_windows_usb
 
 STATE_ALIASES = {
