@@ -26,6 +26,8 @@ def test_dead_phone_laboratory_page_is_served(api):
         page = response.read().decode("utf-8")
         assert response.status == 200
         assert "Penrose · Dead Phone Laboratory" in page
+        assert 'href="/dead-phone"' in page
+        assert 'onclick="window.location.href' not in page
         assert "Run ADB / Fastboot / raw USB discovery" in page
         assert "/api/diagnostics/dead-phone-assessment" in page
         assert "sessionStorage" in page
