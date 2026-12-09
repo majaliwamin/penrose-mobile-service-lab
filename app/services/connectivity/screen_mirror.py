@@ -154,5 +154,21 @@ class ScreenMirrorService:
 
     def close(self):
         """Stop only the scrcpy child process owned by this service."""
-        if self.status()["running"]:
-            self.stop(identity={"actor": "system", "role": "system"})
+        if not self.status()["running"]:
+            return
+        process = self._process
+        try:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+        except OSError:
+            # Server shutdown must still release the listener if scrcpy exited
+            # between poll and terminate.
+            pass
+        finally:
+            self._process = None
+            self._serial = None
+            self._allow_control = False
