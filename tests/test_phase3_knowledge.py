@@ -45,3 +45,14 @@ def test_empty_and_noise_queries_return_no_results():
     retriever = KnowledgeRetriever()
     assert retriever.search("the and or") == []
     assert retriever.search("") == []
+
+
+def test_penrose_assistant_includes_retrieved_sources_in_analysis():
+    from app.services.intelligence.service import PenroseIntelligence
+
+    assistant = PenroseIntelligence()
+    result = assistant.chat(message="Why does ADB show unauthorized?")
+    references = result["analysis"]["knowledge_references"]
+    assert references
+    assert references[0]["source_id"] == "adb-unauthorized"
+    assert result["execution"] == "analysis_only"
