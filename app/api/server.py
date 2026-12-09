@@ -21,16 +21,21 @@ from app import __version__
 from app.core.audit import AuditService
 from app.core.logging import get_logger
 from app.models.firmware import SourceClassification
+from app.services.connectivity.device_diagnostics import (
+    AndroidDeviceDiagnostics,
+    DeviceDiagnosticsError,
+)
+from app.services.connectivity.guided_diagnostics import build_verification_report
 from app.services.connectivity.service import (
     ConnectivityBlocked,
     ConnectivityWorkspaceService,
 )
 from app.services.connectivity.validation import ConnectivityValidationError
-from app.services.connectivity.guided_diagnostics import build_verification_report
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.firmware.schemas import DeviceContext
 from app.services.firmware.workspace import FirmwareWorkspaceService
+from app.services.intelligence import PenroseIntelligence
 from app.services.maintenance import MaintenanceService
 from app.services.pilot import (
     DeploymentPackageService,
@@ -147,6 +152,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         except PermissionError as exc:
             status, payload = 403, {"error": str(exc)}
         except ConnectivityValidationError as exc:
+            status, payload = 400, {"error": str(exc)}
+        except DeviceDiagnosticsError as exc:
             status, payload = 400, {"error": str(exc)}
         except ValueError as exc:
             status, payload = 400, {"error": str(exc)}
@@ -334,6 +341,15 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         raise APIError(404, f"unknown dashboard endpoint: {path}")
 
     def _get(self, path, query):
+        if path == "/api/intelligence/status":
+            self._identity(query=query, permission="diagnostics.view")
+            return 200, {
+                "assistant": "Penrose Intelligence",
+                "local_specialists": 4,
+                "cloud_configured": self.server.intelligence.cloud.configured(),
+                "mode": "hybrid",
+                "execution": "analysis_only",
+            }
         workspace = self.workspace
         if path == "/":
             return 200, {
@@ -346,10 +362,12 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "GET /api/dashboard/firmware-analytics", "GET /api/dashboard/activity",
                     "GET /api/dashboard/health", "GET /api/dashboard/firmware",
                     "GET /api/dashboard/performance", "GET /api/dashboard/diagnostic-summary",
+                    "GET /api/intelligence/status", "POST /api/intelligence/chat",
                     "GET /api/connectivity", "GET /api/connectivity/transports",
                     "GET /api/connectivity/devices", "GET /api/connectivity/settings",
                     "GET /api/connectivity/usb", "GET /api/connectivity/toolchain",
                     "GET /api/connectivity/audit",
+                    "POST /api/connectivity/device-diagnostics",
                     "POST /api/connectivity/verification",
                     "POST /api/connectivity/refresh", "POST /api/connectivity/mdns",
                     "POST /api/connectivity/connect", "POST /api/connectivity/disconnect",
@@ -832,6 +850,12 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         raise APIError(404, f"unknown endpoint: {path}")
 
     def _post(self, path, body):
+        if path == "/api/intelligence/chat":
+            identity = self._identity(body=body, permission="diagnostics.view")
+            return 200, self.server.intelligence.chat(
+                message=body.get("message"), history=body.get("history"),
+                context=body.get("context"), actor=identity.get("actor", "local-user"),
+            )
         workspace = self.workspace
         permission = self._permission_for_post(path)
         if permission:
@@ -841,6 +865,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         connectivity_actions = {
             "/api/connectivity/refresh": "discovery",
             "/api/connectivity/verification": "discovery",
+            "/api/connectivity/device-diagnostics": "discovery",
             "/api/connectivity/mdns": "mdns",
             "/api/connectivity/connect": "connect",
             "/api/connectivity/disconnect": "disconnect",
@@ -860,6 +885,12 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 mdns = connectivity.mdns(identity)
                 snapshot = connectivity.snapshot(identity)
                 return 200, build_verification_report(usb, mdns, snapshot)
+            if path == "/api/connectivity/device-diagnostics":
+                serial = body.get("serial")
+                sections = body.get("sections")
+                return 200, self.server.device_diagnostics.collect(
+                    serial, sections=sections, identity=identity
+                )
             if path == "/api/connectivity/mdns":
                 return 200, connectivity.mdns(identity)
             if path == "/api/connectivity/connect":
@@ -1508,6 +1539,8 @@ class FirmwareAPIServer(ThreadingHTTPServer):
             audit=security.audit,
             rbac=security.rbac,
         )
+        self.device_diagnostics = AndroidDeviceDiagnostics(self.connectivity)
+        self.intelligence = PenroseIntelligence()
         gateway = getattr(self.diagnostics, "gateway", None)
         register_paths = getattr(self.connectivity, "register_tool_path_target", None)
         if gateway is not None and callable(register_paths):

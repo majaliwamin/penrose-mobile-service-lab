@@ -24,6 +24,10 @@ project combines:
 - **RC hardening** — Android hardware evidence checklist, optional external
   signing, optional instrument capability status, artifact checksum build and an
   admin-only in-process maintenance scheduler.
+- **Penrose Intelligence (Phase 1)** — hybrid assistant foundation with four local specialist roles, optional OpenAI-compatible cloud reasoning, bounded context, session/RBAC protection and analysis-only safety boundaries.
+- **Phase 16 (increment 1)** — read-only Android device health snapshots over
+  authorised USB/Wi-Fi ADB: build identity, battery status and /data storage,
+  with typed command allowlists, live authorisation checks and audit evidence.
 
 Phase 6–8 analysis is read-only. Phase 9 modifying actions are disabled by
 default and require `PENROSE_REPAIR_ALLOW_MODIFYING=1` for the local process.
@@ -208,6 +212,8 @@ python -m app.main --check
 - [Phase 13 multi-transport connectivity](docs/PHASE13_MULTI_TRANSPORT.md)
 - [Phase 14 pilot validation and RC packaging](docs/PHASE14_RELEASE_CANDIDATE.md)
 - [RC hardening: hardware, signing, packaging and maintenance](docs/RELEASE_HARDENING.md)
+- [Phase 16 Android diagnostics](docs/PHASE16_ANDROID_DIAGNOSTICS.md)
+- [Penrose Intelligence Phase 1](docs/PENROSE_INTELLIGENCE_PHASE1.md)
 - [Third-party components and SBOM](docs/SBOM.md)
 
 ## Data location
