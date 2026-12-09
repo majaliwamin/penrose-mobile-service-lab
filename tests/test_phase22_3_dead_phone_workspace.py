@@ -101,3 +101,50 @@ def test_main_navigation_links_to_dead_phone_laboratory(api):
         page = response.read().decode("utf-8")
         assert response.status == 200
         assert 'href="/dead-phone"' in page
+
+
+def test_completed_usb_discovery_with_interface_is_recorded_as_positive_observation():
+    from app.services.diagnostics.dead_phone_assessment import assess_dead_phone
+
+    result = assess_dead_phone({
+        "reported_mode": "no_response",
+        "usb_discovery": {
+            "scan_status": "completed",
+            "detected_devices": [{"channel": "raw_usb", "state": "EDL"}],
+        },
+    })
+    assert result["usb_path_available"] is True
+    assert result["usb_path_status"] == "supported_interface_detected"
+    assert result["usb_discovery_evidence"]["trusted_as_server_verified"] is False
+
+
+def test_empty_completed_usb_discovery_does_not_prove_usb_path_unavailable():
+    from app.services.diagnostics.dead_phone_assessment import assess_dead_phone
+
+    result = assess_dead_phone({
+        "reported_mode": "no_response",
+        "usb_discovery": {"scan_status": "completed", "detected_devices": []},
+    })
+    assert result["usb_path_available"] is None
+    assert result["usb_path_status"] == "no_supported_interface_detected_not_proof_of_unavailability"
+
+
+def test_failed_usb_discovery_remains_unverified():
+    from app.services.diagnostics.dead_phone_assessment import assess_dead_phone
+
+    result = assess_dead_phone({
+        "reported_mode": "no_response",
+        "usb_discovery": {"scan_status": "completed_with_errors", "detected_devices": []},
+    })
+    assert result["usb_path_available"] is None
+    assert result["usb_path_status"] == "not_independently_verified"
+
+
+def test_usb_discovery_rejects_invalid_device_collection():
+    from app.services.diagnostics.dead_phone_assessment import assess_dead_phone
+
+    with pytest.raises(TypeError, match="detected_devices must be a list"):
+        assess_dead_phone({
+            "reported_mode": "no_response",
+            "usb_discovery": {"scan_status": "completed", "detected_devices": {}},
+        })
