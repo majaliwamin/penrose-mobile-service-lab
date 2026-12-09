@@ -45,7 +45,7 @@ def test_reads_allowlisted_metadata_and_maps_known_iphone():
     assert device["ios_version"] == "17.6.1"
     assert device["read_only"] is True
     assert UDID not in str(result)
-    assert all(call[0] in {"idevice_id.exe", "ideviceinfo.exe"} for call in runner.calls)
+    assert all(call[0] in {"idevice_id.exe", "ideviceinfo.exe"} for call in runner.calls)\n    assert runner.calls[1][0] == "ideviceinfo.exe"
     assert runner.calls[0][1] == ("-l",)
     assert len(runner.calls) == 1 + 7
 
