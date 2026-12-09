@@ -1861,7 +1861,12 @@ Physical hardware and optional instrument validation are not claimed unless real
         });
         output.textContent = pretty(report);
         const count = Object.values(report.counts || {}).reduce((sum, value) => sum + Number(value || 0), 0);
-        connStatus(`Verification complete: ${report.overall_status || "unknown"}; ${count} observations/counts. Review the report guidance.`, false);
+        const outcome = String(report.overall_status || "unknown").toLowerCase();
+        const good = ["passed", "connected", "healthy", "success"].includes(outcome);
+        diagStatus("Connectivity verification completed: " + outcome, good ? "completed" : "warning",
+          count + " observations/counts. Review the report guidance; a completed scan does not guarantee every transport or device function works.");
+        diagBeep(good ? diagTones.completed : diagTones.warning);
+        connStatus("Verification complete: " + (report.overall_status || "unknown") + "; " + count + " observations/counts. Review the report guidance.", false);
         return report;
       } catch (error) {
         output.textContent = `Verification failed: ${error.message}\nA failed scan is not evidence that the phone is absent.`;
@@ -1976,7 +1981,6 @@ Physical hardware and optional instrument validation are not claimed unless real
         cancelled ? "The session stopped after the current safe step; review partial results." :
         failed ? "The session did not complete successfully. Review the returned findings." :
         "The diagnostic response was saved. A completed run is not proof that every component passed.");
-      diagBeep(cancelled ? diagTones.aborted : failed ? diagTones.error : diagTones.completed);
       $("#diag-progress").value = cancelled ? 50 : 100;
       if (data.repair_record) $("#diag-repair-records").textContent = pretty(data.repair_record);
     }
@@ -2063,6 +2067,7 @@ Physical hardware and optional instrument validation are not claimed unless real
       try {
         const data = await api("/api/diagnostics/session", { method: "POST", body: JSON.stringify(payload) });
         renderDiagSession(data);
+        diagBeep(data.status === "cancelled" ? diagTones.aborted : ["failed","error","rejected"].includes(String(data.status || "").toLowerCase()) ? diagTones.error : diagTones.completed);
         await refreshDiagHistory();
       } catch (error) {
         showError(error);
@@ -3758,6 +3763,7 @@ Physical hardware and optional instrument validation are not claimed unless real
           body: JSON.stringify({ serial: serial, include_logs: true, audio_consent: false }),
         });
         renderDiagSession(result);
+        diagBeep(result.status === "cancelled" ? diagTones.aborted : ["failed","error","rejected"].includes(String(result.status || "").toLowerCase()) ? diagTones.error : diagTones.completed);
         setLabel(dashDiagnosticSummary(result));
         if (results) results.hidden = false;
         dashQuickStatus("Diagnostic session #" + (result.id ?? "?") + " recorded (" + (result.status || "completed") + ").");
