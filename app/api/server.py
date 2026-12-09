@@ -141,6 +141,14 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     raise APIError(500, "web UI is unavailable") from exc
                 self._send_html(html)
                 return
+            if method == "GET" and path == "/hardware":
+                hardware_ui = Path(__file__).with_name("static") / "hardware.html"
+                try:
+                    html = hardware_ui.read_text(encoding="utf-8")
+                except OSError as exc:
+                    raise APIError(500, "hardware intelligence UI is unavailable") from exc
+                self._send_html(html)
+                return
             if method == "GET":
                 status, payload = self._get(path, query)
             else:
