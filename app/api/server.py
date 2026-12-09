@@ -21,12 +21,16 @@ from app import __version__
 from app.core.audit import AuditService
 from app.core.logging import get_logger
 from app.models.firmware import SourceClassification
+from app.services.connectivity.device_diagnostics import (
+    AndroidDeviceDiagnostics,
+    DeviceDiagnosticsError,
+)
+from app.services.connectivity.guided_diagnostics import build_verification_report
 from app.services.connectivity.service import (
     ConnectivityBlocked,
     ConnectivityWorkspaceService,
 )
 from app.services.connectivity.validation import ConnectivityValidationError
-from app.services.connectivity.guided_diagnostics import build_verification_report
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.firmware.schemas import DeviceContext
@@ -147,6 +151,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         except PermissionError as exc:
             status, payload = 403, {"error": str(exc)}
         except ConnectivityValidationError as exc:
+            status, payload = 400, {"error": str(exc)}
+        except DeviceDiagnosticsError as exc:
             status, payload = 400, {"error": str(exc)}
         except ValueError as exc:
             status, payload = 400, {"error": str(exc)}
@@ -350,6 +356,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "GET /api/connectivity/devices", "GET /api/connectivity/settings",
                     "GET /api/connectivity/usb", "GET /api/connectivity/toolchain",
                     "GET /api/connectivity/audit",
+                    "POST /api/connectivity/device-diagnostics",
                     "POST /api/connectivity/verification",
                     "POST /api/connectivity/refresh", "POST /api/connectivity/mdns",
                     "POST /api/connectivity/connect", "POST /api/connectivity/disconnect",
@@ -841,6 +848,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         connectivity_actions = {
             "/api/connectivity/refresh": "discovery",
             "/api/connectivity/verification": "discovery",
+            "/api/connectivity/device-diagnostics": "discovery",
             "/api/connectivity/mdns": "mdns",
             "/api/connectivity/connect": "connect",
             "/api/connectivity/disconnect": "disconnect",
@@ -860,6 +868,12 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 mdns = connectivity.mdns(identity)
                 snapshot = connectivity.snapshot(identity)
                 return 200, build_verification_report(usb, mdns, snapshot)
+            if path == "/api/connectivity/device-diagnostics":
+                serial = body.get("serial")
+                sections = body.get("sections")
+                return 200, self.server.device_diagnostics.collect(
+                    serial, sections=sections, identity=identity
+                )
             if path == "/api/connectivity/mdns":
                 return 200, connectivity.mdns(identity)
             if path == "/api/connectivity/connect":
@@ -1508,6 +1522,7 @@ class FirmwareAPIServer(ThreadingHTTPServer):
             audit=security.audit,
             rbac=security.rbac,
         )
+        self.device_diagnostics = AndroidDeviceDiagnostics(self.connectivity)
         gateway = getattr(self.diagnostics, "gateway", None)
         register_paths = getattr(self.connectivity, "register_tool_path_target", None)
         if gateway is not None and callable(register_paths):
