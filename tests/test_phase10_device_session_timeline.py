@@ -6,6 +6,15 @@ from app.services.connectivity.models import DeviceEndpoint
 from app.services.connectivity.service import ConnectivityWorkspaceService
 
 
+class _AllowRBAC:
+    """Allow only the expected administrator view permission in unit tests."""
+
+    @staticmethod
+    def require(role, permission):
+        assert role == "administrator"
+        assert permission == "diagnostics.view"
+
+
 def _endpoint(*, state="authorized", seen=None, notes=None):
     return DeviceEndpoint(
         serial="PRIVATE-DEVICE-SERIAL",
@@ -44,6 +53,7 @@ def test_session_timeline_is_bounded_redacted_and_process_local():
     service.endpoints = {("usb_adb", "PRIVATE-DEVICE-SERIAL"): _endpoint()}
     service._session_events = []
     service._session_last_states = {}
+    service.rbac = _AllowRBAC()
 
     service._capture_session_observations()
     timeline = service.session_timeline(identity={"role": "administrator"}, limit=10)
@@ -63,6 +73,7 @@ def test_session_timeline_records_state_transitions_and_caps_history():
     service.endpoints = {("usb_adb", "PRIVATE-DEVICE-SERIAL"): _endpoint()}
     service._session_events = []
     service._session_last_states = {}
+    service.rbac = _AllowRBAC()
 
     service._capture_session_observations()
     service.endpoints[("usb_adb", "PRIVATE-DEVICE-SERIAL")].connection_state = "offline"
