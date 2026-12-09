@@ -12,7 +12,8 @@ import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, delete, func
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.database import init_db, session_scope
 from app.models.device_history import DeviceObservationEvent
@@ -283,7 +284,7 @@ class ConnectivityWorkspaceService:
                     session.execute(delete(DeviceObservationEvent).where(
                         DeviceObservationEvent.id.in_(excess)
                     ))
-        except Exception as exc:
+        except SQLAlchemyError as exc:
             self.errors.append(f"Device history persistence unavailable: {type(exc).__name__}")
 
     def _capture_session_observations(self, *, scan_failed=False):
@@ -351,7 +352,7 @@ class ConnectivityWorkspaceService:
                         "note": "Age is not proof of disconnection.",
                     },
                 }
-            except Exception as exc:
+            except SQLAlchemyError as exc:
                 self.errors.append(f"Device history read unavailable: {type(exc).__name__}")
         return {
             "scope": "current_application_session",
