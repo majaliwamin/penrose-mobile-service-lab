@@ -40,9 +40,10 @@ class ScreenMirrorService:
         if not serial:
             return ""
         if ":" in serial:
-            host, _, port = serial.rpartition(":")
-            return f"{host[:3]}…:{port}" if host else f"…:{port}"
-        return f"…{serial[-4:]}" if len(serial) > 4 else "device"
+            _, _, port = serial.rpartition(":")
+            if port.isdigit():
+                return f"[REDACTED]:{port}"
+        return "[REDACTED]"
 
     def _executables(self):
         configured_adb = self.connectivity.config.tool_paths().get("adb")
