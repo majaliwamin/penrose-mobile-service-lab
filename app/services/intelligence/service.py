@@ -4,6 +4,7 @@ The local specialist layer is always available. An OpenAI-compatible cloud
 provider is optional and disabled unless explicitly configured with environment
 variables. This module never executes device commands or repair operations.
 """
+# ruff: noqa: I001
 import json
 import os
 import re
