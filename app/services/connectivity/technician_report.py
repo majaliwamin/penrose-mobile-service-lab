@@ -13,16 +13,10 @@ def _text(value, limit=240):
     return str(value or "").strip()[:limit]
 
 
-def _confidence(values):
-    levels = {"high": 3, "medium": 2, "low": 1}
-    known = [levels.get(str(value).lower(), 1) for value in values]
-    if not known:
-        return "low"
-    score = min(known)
-    return {3: "high", 2: "medium", 1: "low"}[score]
-
-
 def _finding(code, title, severity, confidence, evidence, causes, actions, limitations=None):
+    severity = {"success": "info", "action": "warning"}.get(severity, severity)
+    if severity not in {"info", "warning", "error", "critical"}:
+        severity = "info"
     return {
         "code": code,
         "title": title,
@@ -34,6 +28,13 @@ def _finding(code, title, severity, confidence, evidence, causes, actions, limit
         "limitations": limitations or [],
         "confirmed_hardware_fault": False,
     }
+
+
+def _count(value):
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
 
 
 def build_technician_report(
@@ -190,13 +191,13 @@ def build_technician_report(
             "read_only": True,
         } if manufacturer else None,
         "transport_reconciliation": {
-            "group_count": int(reconciliation.get("group_count", 0) or 0),
+            "group_count": _count(reconciliation.get("group_count", 0)),
             "policy": _text(reconciliation.get("policy"), 120),
         },
         "history": {
             "persistent": bool(timeline.get("persistent")),
             "scope": _text(timeline.get("scope"), 80) or "unavailable",
-            "event_count": int(timeline.get("event_count", 0) or 0),
+            "event_count": _count(timeline.get("event_count", 0)),
         },
         "collection_errors": [_text(item, 200) for item in (errors or []) if _text(item)],
         "limitations": [
