@@ -55,45 +55,59 @@ def test_verified_exact_board_asset_is_returned_as_data_uri(curated):
 def test_invalid_layer_is_rejected(curated, side):
     root, catalogue, identity = curated
     with pytest.raises(BoardAssetUnavailable):
-        load_verified_board_asset(catalogue, "board-m13-rev1", side, detected_identity=identity, asset_root=root)
+        load_verified_board_asset(
+            catalogue, "board-m13-rev1", side, detected_identity=identity, asset_root=root
+        )
 
 
 def test_missing_board_is_rejected(curated):
-    root, catalogue = curated
+    root, catalogue, identity = curated
     with pytest.raises(BoardAssetUnavailable):
-        load_verified_board_asset(catalogue, "other-board", "front", detected_identity=identity, asset_root=root)
+        load_verified_board_asset(
+            catalogue, "other-board", "front", detected_identity=identity, asset_root=root
+        )
 
 
 def test_unverified_display_rights_are_rejected(curated):
-    root, catalogue = curated
+    root, catalogue, identity = curated
     catalogue["sources"][0]["display_allowed"] = False
     with pytest.raises(BoardAssetUnavailable):
-        load_verified_board_asset(catalogue, "board-m13-rev1", "front", detected_identity=identity, asset_root=root)
+        load_verified_board_asset(
+            catalogue, "board-m13-rev1", "front", detected_identity=identity, asset_root=root
+        )
 
 
 def test_checksum_mismatch_is_rejected(curated):
-    root, catalogue = curated
+    root, catalogue, identity = curated
     catalogue["boards"][0]["assets"][0]["sha256"] = "0" * 64
     with pytest.raises(BoardAssetUnavailable):
-        load_verified_board_asset(catalogue, "board-m13-rev1", "front", asset_root=root)
+        load_verified_board_asset(
+            catalogue, "board-m13-rev1", "front", detected_identity=identity, asset_root=root
+        )
 
 
 def test_path_traversal_is_rejected(curated):
-    root, catalogue = curated
+    root, catalogue, identity = curated
     catalogue["boards"][0]["assets"][0]["path"] = "../outside.png"
     with pytest.raises(BoardAssetUnavailable):
-        load_verified_board_asset(catalogue, "board-m13-rev1", "front", asset_root=root)
+        load_verified_board_asset(
+            catalogue, "board-m13-rev1", "front", detected_identity=identity, asset_root=root
+        )
 
 
 def test_unapproved_file_type_is_rejected(curated):
-    root, catalogue = curated
+    root, catalogue, identity = curated
     catalogue["boards"][0]["assets"][0]["path"] = "m13-front.svg"
     with pytest.raises(BoardAssetUnavailable):
-        load_verified_board_asset(catalogue, "board-m13-rev1", "front", asset_root=root)
+        load_verified_board_asset(
+            catalogue, "board-m13-rev1", "front", detected_identity=identity, asset_root=root
+        )
 
 
 def test_asset_must_be_independently_verified(curated):
-    root, catalogue = curated
+    root, catalogue, identity = curated
     catalogue["boards"][0]["assets"][0]["asset_verified"] = False
     with pytest.raises(BoardAssetUnavailable):
-        load_verified_board_asset(catalogue, "board-m13-rev1", "front", asset_root=root)
+        load_verified_board_asset(
+            catalogue, "board-m13-rev1", "front", detected_identity=identity, asset_root=root
+        )
