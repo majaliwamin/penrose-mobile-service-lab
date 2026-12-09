@@ -2260,7 +2260,7 @@ Physical hardware and optional instrument validation are not claimed unless real
 
     function qaRecordId() {
       const raw = $("#qa-record-id").value.trim();
-      if (!/^[1-9]\\d*$/.test(raw)) return null;
+      if (!/^[1-9]\d*$/.test(raw)) return null;
       const value = Number(raw);
       return Number.isSafeInteger(value) ? value : null;
     }
