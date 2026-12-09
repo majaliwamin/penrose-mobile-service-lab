@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-_USB_ID = re.compile(r"(?:VID|VEN)_([0-9A-F]{4}).*?(?:PID|DEV)_([0-9A-F]{4})", re.I)
+_USB_ID = re.compile(r"(?:VID|VEN)_([0-9A-F]{4}).*?(?:PID|DEV)_([0-9A-F]{4})", re.IGNORECASE)
 
 _USB_VENDORS = {
     "04E8": "Samsung",
@@ -178,7 +178,7 @@ def classify_android_properties(properties=None):
 
 
 __all__ = [
-    "parse_usb_ids",
-    "classify_usb_identity",
     "classify_android_properties",
+    "classify_usb_identity",
+    "parse_usb_ids",
 ]
