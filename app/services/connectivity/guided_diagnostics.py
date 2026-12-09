@@ -1,4 +1,4 @@
-"""Guided, sanitised Android USB and Wi-Fi verification reports.
+""""Guided, sanitised Android USB and Wi-Fi verification reports.
 
 This module converts independent read-only scan evidence into cautious
 technician guidance. A failed scan is never represented as a successful empty
@@ -81,7 +81,7 @@ def build_verification_report(usb: dict, mdns: dict, snapshot: dict) -> dict:
     if mdns_status == "error":
         guidance.append("Wi-Fi discovery scan failed. Check that ADB is installed and that the host firewall permits local discovery; a failed scan does not mean the phone is absent.")
     if mdns_count:
-        guidance.append("A Wi-Fi ADB service was advertised. Advertisement alone does not mean the phone is paired or connected; verify the Wireless debugging screen and use the explicit Pair or Connect action only when intended.")
+        guidance.append("A Wi-Fi ADB service was advertised. This is not proof of pairing or connection; verify the Wireless debugging screen and use the explicit Pair or Connect action only when intended.")
     if mdns_status == "ok" and not mdns_count:
         guidance.append("No Wi-Fi ADB service was advertised. Put the phone and computer on the same non-isolated network, enable Wireless debugging on the phone, and scan again. Guest Wi-Fi and client isolation can block discovery.")
     if stale_count:
