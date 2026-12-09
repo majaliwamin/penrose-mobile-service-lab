@@ -3508,14 +3508,21 @@ Physical hardware and optional instrument validation are not claimed unless real
     }
 
     async function dashQuickConnect() {
+      showTab("connectivity");
+      dashQuickStatus("Opening Connectivity and refreshing USB / Wi-Fi ADB discovery…");
       try {
-        const data = await dashFetch("/api/diagnostics/devices");
-        const count = (data.devices || []).length;
-        const errors = (data.errors || []).length;
-        dashQuickStatus(`${count} device(s) enumerated; ${errors} error(s).`);
-        await dashRefresh();
+        const data = await connRefresh();
+        const devices = data.devices || [];
+        const authorised = devices.filter((device) =>
+          ["authorized", "connected"].includes(device.connection_state)
+        ).length;
+        dashQuickStatus(devices.length + " endpoint(s) found; " + authorised +
+          " authorised. Select an endpoint and use the explicit Connect / Pair controls if needed.");
+        return data;
       } catch (error) {
-        dashQuickStatus(`Connection check failed: ${error.message}`);
+        dashQuickStatus("Device discovery failed: " + error.message);
+        showError(error);
+        throw error;
       }
     }
 
@@ -3530,44 +3537,75 @@ Physical hardware and optional instrument validation are not claimed unless real
       const buttons = [$("#dash-device-diagnostics"), $("#dash-quick-diagnostics")].filter(Boolean);
       const label = $("#dash-device-run-status");
       const results = $("#dash-device-results");
-      const setLabel = (text) => { if (label) label.textContent = text; };
+      const setLabel = (message) => { if (label) label.textContent = message; };
+      if (!state.security.permissions.has("diagnostics.run")) {
+        const message = "Diagnostics permission is required. Sign in with an authorised technician account.";
+        setLabel(message);
+        dashQuickStatus(message);
+        return;
+      }
       buttons.forEach((button) => { button.disabled = true; });
       if (results) results.hidden = true;
-      setLabel("Finding the connected device and running the read-only suite…");
-      dashQuickStatus("Running the full read-only diagnostic suite…");
+      showTab("diagnostics");
+      setLabel("Refreshing connected-device list…");
+      dashQuickStatus("Checking authorised ADB devices before starting diagnostics…");
       try {
-        const devices = await dashFetch("/api/diagnostics/devices");
-        const device = (devices.devices || [])[0] || null;
-        if (!device) {
-          setLabel("No Android device is connected. Connect a phone over USB or Wi-Fi ADB first.");
-          dashQuickStatus("Diagnostics not started: no Android device is connected.");
+        const data = await refreshDiagDevices();
+        const devices = data.devices || [];
+        if (!devices.length) {
+          const message = "No authorised Android ADB device found. Open Connectivity, refresh discovery, then connect or approve the phone.";
+          setLabel(message);
+          dashQuickStatus(message);
           return;
         }
+        let serial = $("#diag-device").value;
+        if (!serial && devices.length === 1) {
+          serial = devices[0].serial;
+          $("#diag-device").value = serial;
+        }
+        if (!serial || !devices.some((device) => device.serial === serial)) {
+          const message = "More than one device is available. Select the intended phone in Device Diagnostics, then press Run Diagnostics again.";
+          setLabel(message);
+          dashQuickStatus(message);
+          return;
+        }
+        setLabel("Running the read-only diagnostic suite on the selected device…");
         const result = await dashFetch("/api/diagnostics/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ serial: device.serial, include_logs: true, audio_consent: false }),
+          body: JSON.stringify({ serial: serial, include_logs: true, audio_consent: false }),
         });
         renderDiagSession(result);
         setLabel(dashDiagnosticSummary(result));
         if (results) results.hidden = false;
-        dashQuickStatus(`Diagnostic session #${result.id ?? "?"} recorded (${result.status || "completed"}).`);
+        dashQuickStatus("Diagnostic session #" + (result.id ?? "?") + " recorded (" + (result.status || "completed") + ").");
         await dashRefresh();
       } catch (error) {
-        setLabel(`Diagnostics failed: ${error.message}`);
-        dashQuickStatus(`Diagnostics failed: ${error.message}`);
+        setLabel("Diagnostics failed: " + error.message);
+        dashQuickStatus("Diagnostics failed: " + error.message);
+        showError(error);
       } finally {
         await dashApplyPermissions();
       }
     }
 
     async function dashQuickReports() {
+      showTab("diagnostics");
+      dashQuickStatus("Loading stored diagnostic reports…");
       try {
         const reports = await dashFetch("/api/diagnostics/reports?limit=20");
-        dashQuickStatus(`${reports.length} stored report artifact(s). Opening diagnostics.`);
-        showTab("diagnostics");
+        const output = $("#diag-reports");
+        output.textContent = reports.length
+          ? pretty(reports)
+          : "No diagnostic reports have been generated yet. Run a diagnostic session first.";
+        await refreshDiagHistory().catch(() => {});
+        dashQuickStatus(reports.length + " stored report artifact(s) loaded in Device Diagnostics → Reports.");
+        return reports;
       } catch (error) {
-        dashQuickStatus(`Report lookup failed: ${error.message}`);
+        $("#diag-reports").textContent = "Report lookup failed: " + error.message;
+        dashQuickStatus("Report lookup failed: " + error.message);
+        showError(error);
+        throw error;
       }
     }
 
@@ -3637,9 +3675,17 @@ Physical hardware and optional instrument validation are not claimed unless real
       },
     }, "Settings update").catch(showError));
 
-    $("#dash-quick-connect").addEventListener("click", () => dashQuickConnect().catch(showError));
-    $("#dash-quick-connectivity").addEventListener("click", () => showTab("connectivity"));
-    $("#dash-quick-diagnostics").addEventListener("click", () => dashQuickDiagnostics().catch(showError));
+    $("#dash-quick-connect").addEventListener("click", () => dashQuickConnect().catch(() => {}));
+    $("#dash-quick-connectivity").addEventListener("click", () => {
+      showTab("connectivity");
+      connRefresh().then((data) => {
+        dashQuickStatus((data.devices || []).length + " endpoint(s) visible in Connectivity.");
+      }).catch((error) => {
+        dashQuickStatus("Connectivity failed to load: " + error.message);
+        showError(error);
+      });
+    });
+    $("#dash-quick-diagnostics").addEventListener("click", () => dashQuickDiagnostics().catch(() => {}));
     // ------------------------------------------------------------- Phase 14
     function pilotSet(id, value) {
       const element = document.getElementById(id);
@@ -3908,9 +3954,13 @@ Physical hardware and optional instrument validation are not claimed unless real
     $("#about-load").addEventListener("click", () => aboutLoad().catch(showError));
 
     $("#dash-quick-import").addEventListener("click", () => {
+      if (!state.security.permissions.has("firmware.manage")) {
+        dashQuickStatus("Firmware import permission is required. Sign in with an authorised firmware-management account.");
+        return;
+      }
       showTab("import");
       $("#import-path").focus();
-      dashQuickStatus("Use the guided import form to validate and store a firmware package.");
+      dashQuickStatus("Firmware Import opened. Choose a package and complete the validation form; importing does not flash the phone.");
     });
     $("#dash-quick-reports").addEventListener("click", () => dashQuickReports().catch(showError));
     $("#dash-device-details-button").addEventListener("click", () => showTab("diagnostics"));
