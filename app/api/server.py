@@ -511,6 +511,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 )
                 if result.get("status") != "available" or not result.get("image"):
                     raise APIError(409, result.get("reason") or "No exact verified board image is available.")
+                if result["image"].get("side") != side:
+                    raise APIError(409, "The curated board reference does not contain the requested board side.")
                 image_path = (resources_root / result["image"]["asset_path"]).resolve()
                 if image_path.stat().st_size > 12 * 1024 * 1024:
                     raise APIError(409, "The verified board image exceeds the 12 MiB delivery limit.")
