@@ -12,7 +12,7 @@
 ## API/service integration
 The connectivity workspace exposes a dedicated Apple diagnostics read endpoint. This is additive; Android USB/ADB/Fastboot discovery remains unchanged.
 
-## Limitations
+## Endpoint\n\nThe read-only API endpoint is `GET /api/connectivity/apple`; it requires the existing connectivity view permission.\n\n## Limitations
 - Requires libimobiledevice binaries (idevice_id and ideviceinfo) on PATH or explicitly configured in the workstation environment.
 - Existing trust relationship is required; this provider never creates one.
 - Recovery/DFU mode identification and exhaustive iPhone/iPad model mapping are not included.
