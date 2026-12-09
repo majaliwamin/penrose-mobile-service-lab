@@ -157,13 +157,13 @@
     .dash-brand strong { display: block; font-size: 14px; letter-spacing: .01em; }
     .dash-brand small { display: block; color: var(--dash-muted); font-size: 11px; }
     .dash-nav { display: flex; flex-direction: column; gap: 2px; }
-    .dash-nav button, .dash-quick button {
+    .dash-nav button, .dash-nav .dash-nav-link, .dash-quick button {
       display: flex; align-items: center; gap: 10px; width: 100%;
       border: 1px solid transparent; border-radius: 8px; padding: 7px 10px;
       background: transparent; color: #aab8dd; font-weight: 600; font-size: 12px;
-      text-align: left; cursor: pointer;
+      text-align: left; cursor: pointer; text-decoration: none;
     }
-    .dash-nav button:hover, .dash-quick button:hover {
+    .dash-nav button:hover, .dash-nav .dash-nav-link:hover, .dash-quick button:hover {
       background: rgba(61, 139, 253, .10); color: #eaf1ff;
     }
     .dash-nav button.active {
