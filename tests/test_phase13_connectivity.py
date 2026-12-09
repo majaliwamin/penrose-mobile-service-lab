@@ -692,3 +692,55 @@ def test_same_device_identifier_keeps_separate_transport_evidence(db_path):
     ]
     assert {item.transport for item in matches} == {"usb_adb", "wifi_adb"}
     assert len({item.device_id for item in matches}) == 1
+
+
+def test_handover_diagnostics_reports_low_confidence_candidate_without_merging(db_path):
+    service, _ = make_service(db_path)
+    from app.services.connectivity.models import DeviceEndpoint
+
+    usb = DeviceEndpoint(
+        serial="PRIVATE-USB-SERIAL", transport="usb_adb",
+        connection_state="authorized", endpoint="PRIVATE-USB-SERIAL",
+        discovery_source="adb devices -l",
+        properties={"manufacturer": "Example", "model": "MNH-Phone", "device": "mnh"},
+    )
+    wifi = DeviceEndpoint(
+        serial="192.168.1.90:5555", transport="wifi_adb",
+        connection_state="authorized", endpoint="192.168.1.90:5555",
+        discovery_source="adb devices -l",
+        properties={"manufacturer": "Example", "model": "MNH-Phone", "device": "mnh"},
+    )
+    service._merge([usb, wifi])
+
+    result = service._handover_diagnostics()
+    assert result["candidate_count"] == 1
+    candidate = result["candidates"][0]
+    assert candidate["assessment"] == "possible_same_device"
+    assert candidate["confidence"] == "low"
+    assert candidate["automatic_merge"] is False
+    assert set(candidate["shared_metadata"]) == {"manufacturer", "model", "device"}
+    assert "PRIVATE-USB-SERIAL" not in json.dumps(result)
+    # Cross-transport evidence remains two separate observations.
+    assert len([
+        item for item in service.endpoints.values()
+        if item.serial in {"PRIVATE-USB-SERIAL", "192.168.1.90:5555"}
+    ]) == 2
+
+
+def test_handover_diagnostics_does_not_match_on_model_alone_when_values_differ(db_path):
+    service, _ = make_service(db_path)
+    from app.services.connectivity.models import DeviceEndpoint
+
+    usb = DeviceEndpoint(
+        serial="USB-ONE", transport="usb_adb", connection_state="authorized",
+        endpoint="USB-ONE", discovery_source="adb devices -l",
+        properties={"model": "Model-A"},
+    )
+    wifi = DeviceEndpoint(
+        serial="192.168.1.91:5555", transport="wifi_adb",
+        connection_state="authorized", endpoint="192.168.1.91:5555",
+        discovery_source="adb devices -l",
+        properties={"model": "Model-B"},
+    )
+    service._merge([usb, wifi])
+    assert service._handover_diagnostics()["candidate_count"] == 0
