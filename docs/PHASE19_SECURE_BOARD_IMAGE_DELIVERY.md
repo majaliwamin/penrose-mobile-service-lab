@@ -12,7 +12,7 @@
 
 ## Live-device identity gate
 
-The image endpoint deliberately returns HTTP 409 until the server-side connectivity pipeline can provide the exact detected manufacturer, model, variant and physical PCB revision for the currently connected device. A browser-selected board record is not trusted identity evidence. Android boot revision hints are not accepted as physical PCB revision evidence. This means no image is currently served for the Galaxy M13 SM-M135FU; this is intentional fail-closed behavior, not a missing-image fallback.
+The image endpoint requires a freshly connected device with live-detected manufacturer, model and variant, plus one unambiguous physical PCB revision independently approved by a different administrator for that same opaque device reference. Android boot revision hints and browser-selected catalogue values are not accepted as physical PCB evidence. The endpoint then resolves the exact revision through the curated `board_references/registry.json`, verifies provenance, rights, image checksum and component-map evidence, and returns only that exact local image. The registry currently has no entries, so no image is currently served for the Galaxy M13 SM-M135FU; this remains an intentional fail-closed result.
 
 
 ## Validation note
