@@ -1033,6 +1033,38 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         if permission:
             self._identity(body=body, permission=permission)
 
+        if path == "/api/diagnostics/dead-phone-detection":
+            identity = self._connectivity_identity(body=body, action="discovery")
+            snapshot = self.connectivity.refresh(identity)
+            devices = snapshot.get("devices", [])
+            usb_devices = [
+                device for device in devices
+                if device.get("transport") in {"usb_adb", "usb_fastboot"}
+            ]
+            return 200, {
+                "assessment_type": "dead_phone_usb_discovery",
+                "generated_at": snapshot.get("generated_at"),
+                "scan_status": "completed_with_errors" if snapshot.get("errors") else "completed",
+                "detected_devices": usb_devices,
+                "detected_device_count": len(usb_devices),
+                "transport_capabilities": snapshot.get("transports", []),
+                "errors": snapshot.get("errors", []),
+                "interpretation": (
+                    "A detected ADB or Fastboot endpoint is positive communication evidence."
+                    if usb_devices else
+                    "No ADB or Fastboot endpoint was detected in this scan. This does not prove "
+                    "that the phone or motherboard is electrically dead."
+                ),
+                "limitations": [
+                    "This scan currently uses Penrose's existing read-only ADB and Fastboot transport.",
+                    "Raw USB boot-mode identification (for example EDL, BROM/Preloader, Download or DFU) "
+                    "is not yet integrated into this endpoint.",
+                    "No power is applied and no device state is changed.",
+                    "A phone with a damaged or disconnected USB port must proceed to qualified "
+                    "model-specific board-side assessment.",
+                ],
+            }
+
         if path == "/api/diagnostics/dead-phone-assessment":
             self._identity(body=body, permission="diagnostics.view")
             from app.services.diagnostics.dead_phone_assessment import assess_dead_phone
