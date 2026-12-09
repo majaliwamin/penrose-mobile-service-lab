@@ -307,7 +307,15 @@ class PenroseIntelligence:
             + "\n".join(f"- {item}" for item in analyses[0]["findings"])
             + "\n\n### Recommended next steps\n"
             + "\n".join(f"{index}. {step}" for index, step in enumerate(local["recommended_next_steps"], 1))
-            + "\n\n**Safety:** " + local["safety"]
+            + (
+                "\\n\\n### Approved knowledge references\\n"
+                + "\\n".join(
+                    "- **" + item["title"] + "** (source: " + item["source_id"] + ")\\n  " + item["excerpt"]
+                    for item in knowledge_results
+                )
+                if knowledge_results else ""
+            )
+            + "\\n\\n**Safety:** " + local["safety"]
         )
         cloud_status = "not_configured"
         if self.cloud.configured():
