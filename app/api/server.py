@@ -36,6 +36,7 @@ from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.firmware.schemas import DeviceContext
 from app.services.firmware.workspace import FirmwareWorkspaceService
 from app.services.maintenance import MaintenanceService
+from app.services.intelligence import IntelligenceError, PenroseIntelligence
 from app.services.pilot import (
     DeploymentPackageService,
     FeedbackIncorporationService,
@@ -340,6 +341,15 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         raise APIError(404, f"unknown dashboard endpoint: {path}")
 
     def _get(self, path, query):
+        if path == "/api/intelligence/status":
+            self._identity(query=query, permission="diagnostics.view")
+            return 200, {
+                "assistant": "Penrose Intelligence",
+                "local_specialists": 4,
+                "cloud_configured": self.server.intelligence.cloud.configured(),
+                "mode": "hybrid",
+                "execution": "analysis_only",
+            }
         workspace = self.workspace
         if path == "/":
             return 200, {
@@ -352,6 +362,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "GET /api/dashboard/firmware-analytics", "GET /api/dashboard/activity",
                     "GET /api/dashboard/health", "GET /api/dashboard/firmware",
                     "GET /api/dashboard/performance", "GET /api/dashboard/diagnostic-summary",
+                    "GET /api/intelligence/status", "POST /api/intelligence/chat",
                     "GET /api/connectivity", "GET /api/connectivity/transports",
                     "GET /api/connectivity/devices", "GET /api/connectivity/settings",
                     "GET /api/connectivity/usb", "GET /api/connectivity/toolchain",
@@ -839,6 +850,12 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         raise APIError(404, f"unknown endpoint: {path}")
 
     def _post(self, path, body):
+        if path == "/api/intelligence/chat":
+            identity = self._identity(body=body, permission="diagnostics.view")
+            return 200, self.server.intelligence.chat(
+                message=body.get("message"), history=body.get("history"),
+                context=body.get("context"), actor=identity.get("actor", "local-user"),
+            )
         workspace = self.workspace
         permission = self._permission_for_post(path)
         if permission:
@@ -1523,6 +1540,7 @@ class FirmwareAPIServer(ThreadingHTTPServer):
             rbac=security.rbac,
         )
         self.device_diagnostics = AndroidDeviceDiagnostics(self.connectivity)
+        self.intelligence = PenroseIntelligence()
         gateway = getattr(self.diagnostics, "gateway", None)
         register_paths = getattr(self.connectivity, "register_tool_path_target", None)
         if gateway is not None and callable(register_paths):
