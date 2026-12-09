@@ -21,8 +21,8 @@ _STOP_WORDS = {
 
 
 def _normalise(value: object, limit: int) -> str:
-    text = re.sub(r"[\\x00-\\x1f\\x7f]", " ", str(value or ""))
-    return re.sub(r"\\s+", " ", text).strip()[:limit]
+    text = re.sub(r"[\x00-\x1f\x7f]", " ", str(value or ""))
+    return re.sub(r"\s+", " ", text).strip()[:limit]
 
 
 def _terms(value: str) -> set[str]:
