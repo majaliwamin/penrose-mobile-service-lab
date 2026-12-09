@@ -21,6 +21,7 @@ from .bluetooth import assess_bluetooth
 from .config import ConnectivityConfig, validate_setting
 from .models import DeviceEndpoint
 from .toolchain import assess_toolchain as assess_toolchain_tools
+from .transport_analysis import analyze_transport
 from .usb import USBTransport
 from .usb_diagnostics import assess_usb as assess_usb_devices
 from .validation import (
@@ -278,6 +279,21 @@ class ConnectivityWorkspaceService:
             self._raw_runner(self.usb),
             timeout=max(1, min(30, self.config.discovery_timeout_seconds)),
         )
+
+    def transport_analysis(self, identity=None):
+        """Explain likely USB/ADB failure points using sanitised read-only scans."""
+        self._require(identity, "view")
+        usb = assess_usb_devices(
+            self._raw_runner(self.usb),
+            timeout=max(1, min(30, self.config.discovery_timeout_seconds)),
+        )
+        tools = self.assess_toolchain()
+        report = analyze_transport(usb, tools)
+        self._record(
+            "transport_analysis", identity, "completed",
+            finding_count=len(report["findings"]), read_only=True,
+        )
+        return report
 
     def devices(self, identity=None, *, include_target=False):
         resolved = self._identity(identity)
