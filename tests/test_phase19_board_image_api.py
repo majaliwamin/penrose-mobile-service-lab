@@ -7,7 +7,7 @@ import urllib.request
 from app.api.server import build_server
 
 
-def test_board_image_route_fails_closed_for_empty_catalogue(tmp_path, isolated_data_dir):
+def test_board_image_route_fails_closed_for_empty_catalogue(isolated_data_dir):
     server = build_server("127.0.0.1", 0, isolated_data_dir / "phase19.sqlite3")
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
