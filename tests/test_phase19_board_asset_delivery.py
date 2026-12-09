@@ -32,12 +32,20 @@ def curated(tmp_path):
             }],
         }],
     }
-    return root, catalogue
+    identity = {
+        "manufacturer": {"value": "Samsung", "status": "detected"},
+        "model": {"value": "Galaxy M13", "status": "detected"},
+        "variant": {"value": "SM-M135FU", "status": "detected"},
+        "hardware_revision": {"value": "REV1", "status": "detected"},
+    }
+    return root, catalogue, identity
 
 
 def test_verified_exact_board_asset_is_returned_as_data_uri(curated):
-    root, catalogue = curated
-    result = load_verified_board_asset(catalogue, "board-m13-rev1", "front", asset_root=root)
+    root, catalogue, identity = curated
+    result = load_verified_board_asset(
+        catalogue, "board-m13-rev1", "front", detected_identity=identity, asset_root=root
+    )
     assert result["mime_type"] == "image/png"
     assert result["data_uri"].startswith("data:image/png;base64,")
     assert result["source"]["rights_basis"] == "owned"
@@ -45,22 +53,22 @@ def test_verified_exact_board_asset_is_returned_as_data_uri(curated):
 
 @pytest.mark.parametrize("side", ["", "both", "unknown", "../front"])
 def test_invalid_layer_is_rejected(curated, side):
-    root, catalogue = curated
+    root, catalogue, identity = curated
     with pytest.raises(BoardAssetUnavailable):
-        load_verified_board_asset(catalogue, "board-m13-rev1", side, asset_root=root)
+        load_verified_board_asset(catalogue, "board-m13-rev1", side, detected_identity=identity, asset_root=root)
 
 
 def test_missing_board_is_rejected(curated):
     root, catalogue = curated
     with pytest.raises(BoardAssetUnavailable):
-        load_verified_board_asset(catalogue, "other-board", "front", asset_root=root)
+        load_verified_board_asset(catalogue, "other-board", "front", detected_identity=identity, asset_root=root)
 
 
 def test_unverified_display_rights_are_rejected(curated):
     root, catalogue = curated
     catalogue["sources"][0]["display_allowed"] = False
     with pytest.raises(BoardAssetUnavailable):
-        load_verified_board_asset(catalogue, "board-m13-rev1", "front", asset_root=root)
+        load_verified_board_asset(catalogue, "board-m13-rev1", "front", detected_identity=identity, asset_root=root)
 
 
 def test_checksum_mismatch_is_rejected(curated):
