@@ -367,7 +367,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "GET /api/connectivity/devices", "GET /api/connectivity/settings",
                     "GET /api/connectivity/usb", "GET /api/connectivity/toolchain",
                     "GET /api/connectivity/apple",
-                    "GET /api/connectivity/audit",
+                    "GET /api/connectivity/audit", "GET /api/connectivity/report",
                     "POST /api/connectivity/device-diagnostics",
                     "POST /api/connectivity/verification",
                     "POST /api/connectivity/refresh", "POST /api/connectivity/mdns",
@@ -534,6 +534,11 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             identity = self._connectivity_identity(query=query, action="view")
             if path == "/api/connectivity":
                 return 200, connectivity.snapshot(identity, include_target=True)
+            if path == "/api/connectivity/report":
+                # Phase 13 exposes the Phase 12 consolidated report using only
+                # evidence already held by the connectivity workspace. This
+                # route deliberately does not trigger discovery or USB commands.
+                return 200, connectivity.technician_report(identity)
             if path == "/api/connectivity/transports":
                 connectivity.require_view(identity)
                 return 200, {"transports": connectivity.assessments(identity)}
