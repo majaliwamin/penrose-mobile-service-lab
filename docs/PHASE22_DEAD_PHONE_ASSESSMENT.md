@@ -89,8 +89,34 @@ mode observations, scan errors and explicit limitations. It is a fresh
 read-only scan, not a power-on test; it cannot see a phone whose USB interface
 never enumerates.
 
-The browser workflow, persistent dead-phone assessment history, validated live
-instrument protocols and continuous connect/disconnect monitoring are not yet
-integrated. The raw USB mode table and scanner have automated mocked coverage,
+## Phase 22.3 browser laboratory workspace
+
+The authenticated technician workspace is served at `/dead-phone` on the same
+origin as the Penrose application. It reuses the existing browser session token
+from `sessionStorage` and submits requests to the existing permission-gated
+assessment and detection APIs.
+
+The workspace provides:
+- Device intake for manufacturer, model, independently verified physical PCB
+  revision and reported symptom.
+- Explicit technician-triggered ADB/Fastboot/raw USB discovery, with the
+  backend's scan status, errors, limitations and interpretation shown as
+  returned.
+- Manual capture of supported voltage, current and resistance observations,
+  with exact units, source and evidence reference.
+- Bench-supply safety confirmations; the assessment API rejects missing
+  confirmations or missing bench-supply readings.
+- Structured display of the conservative assessment response and next steps.
+
+The workspace does not create simulated readings, claim live instrument
+integration, infer a component fault, or persist a case history. It is a
+same-origin browser interface; an active Penrose session with the required
+diagnostic permissions is needed. The interface does not provide photo upload
+or board-image localisation in this phase.
+
+Persistent dead-phone assessment history, validated live instrument protocols
+and continuous connect/disconnect monitoring remain future work. The raw USB
+mode table and scanner have automated mocked coverage, but have not yet been
+validated against physical phones or every supported host USB backend. The raw USB mode table and scanner have automated mocked coverage,
 but have not yet been validated against physical phones or every supported
 host USB backend.
