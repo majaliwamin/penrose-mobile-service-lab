@@ -33,6 +33,7 @@ from app.services.connectivity.service import (
 from app.services.connectivity.validation import ConnectivityValidationError
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
+from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
 from app.services.firmware.schemas import DeviceContext
 from app.services.firmware.workspace import FirmwareWorkspaceService
 from app.services.intelligence import PenroseIntelligence
@@ -361,10 +362,6 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
 
         if path == "/api/hardware/catalogue":
             self._identity(query=query, permission="diagnostics.view")
-            from app.services.diagnostics.hardware_catalogue import (
-                validate_hardware_catalogue,
-            )
-
             catalogue_path = Path(__file__).resolve().parents[1] / "resources" / "hardware_intelligence" / "catalogue.json"
             try:
                 raw_catalogue = json.loads(catalogue_path.read_text(encoding="utf-8"))
@@ -393,6 +390,16 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "guessed_coordinates": False,
                 },
             }
+        if path == "/api/hardware/board-image":
+            self._identity(query=query, permission="diagnostics.view")
+            # Browser-selected catalogue entries are not proof of the connected phone.
+            # Until server-side detection exposes an exact physical PCB revision,
+            # never serve an image, even when a curated asset exists.
+            raise APIError(
+                409,
+                "Visual localisation unavailable - exact physical board revision has not been verified by device detection.",
+            )
+
         workspace = self.workspace
         if path == "/":
             return 200, {
