@@ -13,7 +13,7 @@ button{width:auto;background:#087e91;border-color:#16a6b6;font-weight:700;cursor
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.form label{margin:0}.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}.checks label{display:flex;align-items:flex-start;gap:8px;font-weight:500;margin:0}.checks input{width:auto;margin-top:4px}
 .actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:13px}.measure{display:grid;grid-template-columns:1.25fr .7fr .55fr 1.2fr auto;gap:7px;margin:8px 0;align-items:center}.measure button{padding:7px 10px;background:#592b36;border-color:#a84d5c}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#07101c;border:1px solid #293a50;border-radius:8px;padding:13px;max-height:460px;overflow:auto;color:#cde8f4;font:12px/1.55 ui-monospace,monospace}
-.result{border-left:3px solid var(--cyan);padding:10px 13px;background:#0b1a2b;border-radius:5px;margin:10px 0}.status{font-weight:700;color:var(--amber)}.small{font-size:12px}.hidden{display:none}
+.result{border-left:3px solid var(--cyan);padding:10px 13px;background:#0b1a2b;border-radius:5px;margin:10px 0}.thermal-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.thermal-item{border:1px solid var(--line);border-radius:9px;padding:10px;background:#091526}.thermal-item img{display:block;width:100%;max-height:320px;object-fit:contain;background:#050b13;border-radius:6px;margin:8px 0}.thermal-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.thermal-compare img{width:100%;max-height:440px;object-fit:contain;background:#050b13;border-radius:8px}.status{font-weight:700;color:var(--amber)}.small{font-size:12px}.hidden{display:none}
 @media(max-width:620px){main{padding:12px}.measure{grid-template-columns:1fr 1fr}.measure input:last-of-type{grid-column:1/-1}}
 </style></head>
 <body><header><h1>Penrose · Dead Phone Laboratory</h1><p>Evidence-led intake, USB discovery and technician-recorded electrical observations.</p></header>
@@ -41,6 +41,22 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#07101c;border:1px so
 <div class="actions"><button id="assess">Create evidence assessment</button></div><div id="assessment-status" class="result muted">No assessment submitted.</div><pre id="assessment-output">Assessment output will appear here.</pre></section>
 </div>
 <section class="panel"><h2>3 · Interpretation boundaries</h2><ul class="muted"><li>No USB enumeration does not prove the motherboard is dead.</li><li>A detected supported interface confirms only that interface was observed. An empty scan does not prove the physical USB path is unavailable.</li><li>Browser-submitted scan observations are recorded as client evidence, not cryptographically verified server attestations.</li><li>USB VID/PID mode detection does not establish exact phone model or PCB revision.</li><li>Measurements are recorded, not judged against universal voltage/current/resistance thresholds.</li><li>No component-level failure is confirmed without corroborating, model-specific evidence.</li></ul><p class="small muted">This initial workspace does not save a permanent case history and does not claim live multimeter or bench-supply integration. Evidence references should identify the actual instrument record or technician note.</p></section>
+<section class="panel">
+<h2>4 · Thermal image evidence and comparison</h2>
+<p class="muted small">Upload a real thermal-camera export or screenshot. Images are saved with a checksum and case reference. Visual colour palettes are not converted into temperatures.</p>
+<div class="form">
+<label>Technician case reference<input id="thermal-case" maxlength="100" placeholder="e.g. PH-2026-0041"></label>
+<label>Thermal camera / export source<input id="thermal-instrument" maxlength="160" placeholder="Camera make/model or export source"></label>
+<label>Capture timestamp (optional)<input id="thermal-captured" maxlength="80" placeholder="Date/time shown by camera"></label>
+<label>Thermal image (PNG/JPEG/WebP)<input id="thermal-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
+</div>
+<div class="actions"><button id="thermal-upload">Save thermal evidence</button><button class="secondary" id="thermal-refresh">Load case captures</button></div>
+<div id="thermal-status" class="result muted">No thermal images loaded.</div>
+<div id="thermal-gallery" class="thermal-gallery"></div>
+<h3>Compare two captures</h3>
+<p class="muted small">Select exactly two captures from the same case reference to view them side by side. This is a visual comparison only.</p>
+<div id="thermal-compare" class="thermal-compare"></div>
+</section>
 </main>
 <script>
 "use strict";
@@ -55,5 +71,57 @@ $("add-measurement").addEventListener("click",addMeasurement);
 $("bench").addEventListener("change",()=> $("bench-gates").classList.toggle("hidden",$("bench").value!=="yes"));
 $("scan").addEventListener("click",async()=>{const b=$("scan");b.disabled=true;$("scan-status").textContent="Scanning…";try{const data=await api("/api/diagnostics/dead-phone-detection",{method:"POST",body:JSON.stringify({})});lastUsbDiscovery={scan_status:data.scan_status,detected_devices:Array.isArray(data.detected_devices)?data.detected_devices:[],generated_at:data.generated_at||null};$("scan-status").textContent=data.interpretation+" Scan status: "+data.scan_status;$("scan-output").textContent=JSON.stringify(data,null,2);}catch(e){$("scan-status").textContent=e.message;$("scan-output").textContent="";}finally{b.disabled=false;}});
 $("assess").addEventListener("click",async()=>{const b=$("assess");b.disabled=true;$("assessment-status").textContent="Validating and submitting evidence…";const bench=$("bench").value==="yes";const payload={manufacturer:$("manufacturer").value.trim(),model:$("model").value.trim(),physical_board_revision:$("board").value.trim(),reported_mode:$("mode").value,measurements:collectMeasurements(),usb_discovery:lastUsbDiscovery||undefined,bench_supply_used:bench,qualified_technician_confirmed:$("qualified").checked,manufacturer_procedure_confirmed:$("procedure").checked,polarity_verified:$("polarity").checked,current_limit_verified:$("limit").checked};try{const data=await api("/api/diagnostics/dead-phone-assessment",{method:"POST",body:JSON.stringify(payload)});$("assessment-status").textContent=data.diagnostic_conclusion.summary+" State: "+data.state;$("assessment-output").textContent=JSON.stringify(data,null,2);}catch(e){$("assessment-status").textContent=e.message;$("assessment-output").textContent="Assessment rejected. Correct the evidence or safety confirmations and retry.";}finally{b.disabled=false;}});
+let thermalRecords=[];
+function readFileAsDataUrl(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(new Error("Could not read selected image."));reader.readAsDataURL(file);});}
+function thermalImageUrl(record){return "/api/diagnostics/thermal-image-evidence/"+encodeURIComponent(record.evidence_id);}
+async function loadThermalCaptures(){
+ const caseRef=$("thermal-case").value.trim();if(!caseRef){$("thermal-status").textContent="Enter the technician case reference first.";return;}
+ $("thermal-status").textContent="Loading saved captures…";$("thermal-gallery").replaceChildren();$("thermal-compare").replaceChildren();
+ try{
+  const data=await api("/api/diagnostics/thermal-image-evidence?case_reference="+encodeURIComponent(caseRef));
+  thermalRecords=data.items||[];$("thermal-status").textContent=thermalRecords.length+" saved capture(s) for case "+caseRef+".";
+  thermalRecords.forEach(record=>{
+   const card=document.createElement("article");card.className="thermal-item";
+   const title=document.createElement("strong");title.textContent=record.instrument+" · "+(record.captured_at||record.created_at||"time not recorded");
+   const meta=document.createElement("p");meta.className="muted small";meta.textContent="SHA-256 "+String(record.sha256||"").slice(0,16)+"… · "+(record.dimensions?.width||"unknown")+" × "+(record.dimensions?.height||"unknown");
+   const img=document.createElement("img");img.alt="Saved thermal evidence image";
+   const choose=document.createElement("label");choose.style.display="flex";choose.style.alignItems="center";choose.style.gap="8px";
+   const check=document.createElement("input");check.type="checkbox";check.className="thermal-choice";check.value=record.evidence_id;check.style.width="auto";
+   const label=document.createElement("span");label.textContent="Select for side-by-side comparison";choose.append(check,label);
+   card.append(title,meta,img,choose);$("thermal-gallery").append(card);
+   api(thermalImageUrl(record)).then(imageData=>{img.src="data:"+imageData.evidence.mime_type+";base64,"+imageData.image_base64;}).catch(error=>{meta.textContent+=" · Image unavailable: "+error.message;});
+   check.addEventListener("change",renderThermalComparison);
+  });
+ }catch(error){$("thermal-status").textContent=error.message;}
+}
+function renderThermalComparison(){
+ const selected=[...document.querySelectorAll(".thermal-choice:checked")];
+ if(selected.length>2){selected[selected.length-1].checked=false;$("thermal-status").textContent="Select no more than two captures.";return;}
+ $("thermal-compare").replaceChildren();
+ selected.forEach(input=>{
+  const record=thermalRecords.find(item=>item.evidence_id===input.value);if(!record)return;
+  const wrap=document.createElement("div");const caption=document.createElement("p");caption.className="small";caption.textContent=record.instrument+" · "+(record.captured_at||record.created_at||"time not recorded");
+  const img=document.createElement("img");img.alt="Thermal capture comparison";
+  wrap.append(caption,img);$("thermal-compare").append(wrap);
+  api(thermalImageUrl(record)).then(data=>{img.src="data:"+data.evidence.mime_type+";base64,"+data.image_base64;}).catch(()=>{caption.textContent+=" · Could not load image";});
+ });
+}
+$("thermal-refresh").addEventListener("click",loadThermalCaptures);
+$("thermal-upload").addEventListener("click",async()=>{
+ const button=$("thermal-upload"),file=$("thermal-file").files[0],caseRef=$("thermal-case").value.trim(),instrument=$("thermal-instrument").value.trim();
+ if(!file||!caseRef||!instrument){$("thermal-status").textContent="Provide a case reference, camera/export source and image.";return;}
+ if(file.size>700*1024){$("thermal-status").textContent="Image exceeds the 700 KiB upload limit.";return;}
+ button.disabled=true;$("thermal-status").textContent="Validating and saving original image…";
+ try{
+  const dataUrl=await readFileAsDataUrl(file),comma=dataUrl.indexOf(",");
+  if(comma<0)throw new Error("Selected file could not be encoded.");
+  const mime=dataUrl.slice(5,dataUrl.indexOf(";"));
+  const payload={case_reference:caseRef,instrument,mime_type:mime,image_base64:dataUrl.slice(comma+1),captured_at:$("thermal-captured").value.trim()||null,annotations:[]};
+  const saved=await api("/api/diagnostics/thermal-image-evidence",{method:"POST",body:JSON.stringify(payload)});
+  $("thermal-status").textContent="Saved evidence "+saved.evidence_id+" · SHA-256 "+saved.sha256;
+  $("thermal-file").value="";await loadThermalCaptures();
+ }catch(error){$("thermal-status").textContent="Save failed: "+error.message;}
+ finally{button.disabled=false;}
+});
 addMeasurement();
 </script></body></html>
