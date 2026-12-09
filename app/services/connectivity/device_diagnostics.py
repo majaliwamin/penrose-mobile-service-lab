@@ -96,7 +96,7 @@ class AndroidDeviceDiagnostics:
     def _parse_battery(output):
         values = {}
         for line in output.splitlines():
-            match = re.match(r"\\s*(level|scale|status|health|plugged|voltage|temperature):\\s*(-?\\d+)", line)
+            match = re.match(r"\s*(level|scale|status|health|plugged|voltage|temperature):\s*(-?\d+)", line)
             if match:
                 values[match.group(1)] = int(match.group(2))
         level = values.get("level")
