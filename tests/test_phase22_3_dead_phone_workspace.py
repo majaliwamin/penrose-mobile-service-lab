@@ -44,3 +44,51 @@ def test_dead_phone_assessment_api_returns_conservative_intake(api):
     assert result["state"] == "awaiting_qualified_measurements"
     assert result["diagnostic_conclusion"]["status"] == "not_confirmed"
     assert result["measurements"] == []
+
+ 
+
+def test_dead_phone_report_does_not_claim_usb_availability_from_symptom():
+    from app.services.diagnostics.dead_phone_assessment import assess_dead_phone
+
+    result = assess_dead_phone({"reported_mode": "no_response"})
+    assert result["usb_path_available"] is None
+    assert result["usb_path_status"] == "not_independently_verified"
+
+
+def test_dead_phone_measurements_reject_non_list_with_type_error():
+    from app.services.diagnostics.dead_phone_assessment import assess_dead_phone
+
+    with pytest.raises(TypeError, match="measurements must be a list"):
+        assess_dead_phone({"measurements": {}})
+
+
+@pytest.mark.parametrize(
+    "missing_gate",
+    [
+        "qualified_technician_confirmed",
+        "manufacturer_procedure_confirmed",
+        "polarity_verified",
+        "current_limit_verified",
+    ],
+)
+def test_dead_phone_bench_supply_requires_every_safety_gate(missing_gate):
+    from app.services.diagnostics.dead_phone_assessment import assess_dead_phone
+
+    payload = {
+        "reported_mode": "no_response",
+        "bench_supply_used": True,
+        "qualified_technician_confirmed": True,
+        "manufacturer_procedure_confirmed": True,
+        "polarity_verified": True,
+        "current_limit_verified": True,
+        "measurements": [{
+            "metric": "bench_supply_voltage",
+            "value": 0.0,
+            "unit": "V",
+            "source": "instrument",
+            "evidence_reference": "bench-log-001",
+        }],
+    }
+    payload[missing_gate] = False
+    with pytest.raises(ValueError, match="bench-supply evidence requires"):
+        assess_dead_phone(payload)
