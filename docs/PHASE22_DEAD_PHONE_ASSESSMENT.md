@@ -59,7 +59,7 @@ service documentation and appropriate ESD/electrical precautions.
 ## API integration
 
 The authenticated loopback API exposes \`POST /api/diagnostics/dead-phone-assessment\`
-under the existing \`diagnostics.view\` permission. Submit the assessment object
+under the existing \`diagnostics.run\\` route gate and the additional \\`diagnostics.view\` permission. Submit the assessment object
 as the request body (or under an \`assessment\` property). Invalid metrics,
 units, provenance or bench-supply safety confirmations are rejected with HTTP
 400. The endpoint returns a structured assessment response; it does not persist
