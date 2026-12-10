@@ -492,7 +492,17 @@ See [§9.4](#94-physical-run-log). Until a run appears there, this phase makes
 
 ### 9.4 Physical run log
 
-> Status: **pending on-handset approval of the MediaProjection consent dialog.**
+> Status: **blocked / pending on-handset approval of the MediaProjection consent
+> dialog.**
+
+**Attempt 2026-12-10.** After the implementation commit, `adb kill-server &&
+adb start-server` reported an empty device list and `adb mdns services` returned
+no services. The previously observed wireless handset
+(`SM-M135FU`, serial `adb-RZ8W408X4SH-…._adb-tls-connect._tcp`) was no longer
+reachable, so no install, consent, frame, input or evidence could be produced in
+this run. No physical verification is claimed. To unblock: reconnect the handset
+by USB or wireless ADB, confirm `adb devices -l` shows it, then repeat the
+operator quick start (§10) and record the results here.
 
 Baseline device observed during development (discovery only, no mirror claim):
 Samsung `SM-M135FU`, Android 14 / API 34, `armeabi-v7a`, 1080×2408 @ 450 dpi,
