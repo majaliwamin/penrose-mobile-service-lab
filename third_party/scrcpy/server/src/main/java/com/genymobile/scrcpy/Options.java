@@ -25,7 +25,7 @@ public class Options {
     private Ln.Level logLevel = Ln.Level.DEBUG;
     private int scid = -1; // 31-bit non-negative value, or -1
     private boolean video = true;
-    private boolean audio = true;
+    private boolean audio = false; // Penrose default: video-only sessions
     private int maxSize;
     private int minSizeAlignment = 1;
     private VideoCodec videoCodec = VideoCodec.H264;
@@ -39,7 +39,7 @@ public class Options {
     private float angle;
     private boolean tunnelForward;
     private Rect crop;
-    private boolean control = true;
+    private boolean control = false; // Penrose default: view-only; control requires explicit opt-in
     private int displayId;
     private String cameraId;
     private Size cameraSize;
@@ -101,6 +101,11 @@ public class Options {
 
     public boolean getAudio() {
         return audio;
+    }
+
+    /** Enforce Penrose's video-only session policy before capture starts. */
+    void applyPenroseSessionPolicy() {
+        audio = false;
     }
 
     public int getMaxSize() {
