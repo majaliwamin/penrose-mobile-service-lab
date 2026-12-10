@@ -1,0 +1,854 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Penrose remote device workstation</title>
+<style>
+:root{color-scheme:dark;--bg:#080f1b;--panel:#0f1a2b;--panel2:#111f33;--line:#2b3d55;--ink:#e2e8f0;--muted:#93a4bb;--accent:#22d3ee;--ok:#34d399;--warn:#fbbf24;--bad:#f87171}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#123 0,var(--bg) 55%);color:var(--ink);font:14px/1.5 system-ui,"Segoe UI",sans-serif;min-height:100vh}
+header{padding:18px 24px;border-bottom:1px solid var(--line);display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header h1{margin:0;font-size:21px;letter-spacing:.2px}
+header .sub{color:var(--muted);font-size:13px}
+header a{color:var(--accent);text-decoration:none;margin-left:auto}
+main{display:grid;grid-template-columns:305px minmax(360px,1fr) 340px;gap:14px;padding:16px;max-width:1700px;margin:auto;align-items:start}
+@media(max-width:1100px){main{grid-template-columns:1fr}.center{order:-1}}
+.panel{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:12px;padding:14px}
+.panel h2{margin:0 0 10px;font-size:14px;text-transform:uppercase;letter-spacing:.08em;color:#b7c7dc}
+.panel h3{margin:16px 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.muted{color:var(--muted)}.small{font-size:12px}.mono{font-family:ui-monospace,Consolas,monospace}
+.badge{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:12px;color:var(--muted)}
+.badge.ok{color:var(--ok);border-color:#166534}.badge.warn{color:var(--warn);border-color:#854d0e}.badge.bad{color:var(--bad);border-color:#7f1d1d}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+button{font:inherit;font-weight:650;color:var(--ink);background:#155e75;border:1px solid #0e7490;border-radius:8px;padding:8px 12px;cursor:pointer}
+button:hover{filter:brightness(1.12)}button:disabled{opacity:.42;cursor:not-allowed}
+button.ghost{background:transparent;border-color:var(--line);color:var(--accent)}
+button.danger{background:#7f1d1d;border-color:#b91c1c}
+button.small{padding:5px 9px;font-size:12px}
+input,select{font:inherit;color:var(--ink);background:#0a1626;border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+label{display:grid;gap:5px;color:var(--muted);font-size:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.stack{display:grid;gap:8px}
+.notice{border:1px solid #854d0e;background:#3a2506;color:#fde68a;border-radius:9px;padding:10px;font-size:13px}
+.notice.info{border-color:#155e75;background:#082f3a;color:#a5f3fc}
+.notice.bad{border-color:#7f1d1d;background:#3b0a0a;color:#fecaca}
+.device{border:1px solid var(--line);border-radius:9px;padding:9px;display:grid;gap:2px;cursor:pointer;background:#0a1626}
+.device.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.device strong{font-size:13px}.device .meta{font-size:12px;color:var(--muted)}
+.center{display:grid;gap:12px}
+.handset{display:grid;place-items:center;padding:20px 10px 8px;border:1px solid var(--line);border-radius:14px;background:radial-gradient(500px 300px at 50% 0,#12263e 0,#0a1422 70%)}
+.phone{position:relative;width:min(100%,330px);aspect-ratio:9/19.5;border-radius:42px;padding:11px;background:linear-gradient(150deg,#3c4a5c,#111925 45%,#27364a);box-shadow:0 30px 70px #000a,inset 0 0 0 2px #6b7d92}
+.phone::after{content:"";position:absolute;right:-3px;top:23%;width:3px;height:44px;border-radius:3px;background:#39485c}
+.phone::before{content:"";position:absolute;left:50%;top:16px;transform:translateX(-50%);width:86px;height:20px;border-radius:12px;background:#050a11;z-index:3}
+.screen{position:relative;width:100%;height:100%;border-radius:32px;overflow:hidden;background:#000;display:grid;place-items:center}
+.viewport{position:absolute;inset:0;overflow:hidden;display:grid;place-items:center;touch-action:none;cursor:crosshair}
+#mirror{transform-origin:center center;max-width:100%;max-height:100%;display:block;background:#000}
+#fallback{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none;background:#000}
+.screen .overlay{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:22px;color:var(--muted);background:#000c;z-index:4}
+.screen .overlay[hidden]{display:none}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;padding:8px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.metric{border:1px solid var(--line);border-radius:8px;padding:8px;background:#0a1626}
+.metric b{display:block;font-size:16px;font-variant-numeric:tabular-nums}.metric span{font-size:11px;color:var(--muted)}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+pre{white-space:pre-wrap;overflow:auto;max-height:180px;background:#060d17;border:1px solid var(--line);border-radius:8px;padding:9px;font-size:11.5px;color:#a9bad0}
+.evidence{border:1px solid var(--line);border-radius:9px;padding:9px;display:grid;gap:7px;background:#0a1626}
+.evidence img{width:100%;border-radius:6px;border:1px solid var(--line);background:#000;aspect-ratio:9/19.5;object-fit:contain}
+.evidence .id{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:var(--accent);word-break:break-all}
+.evidence a{color:var(--accent);font-size:12px}
+.session-head{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.toggle{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:12px}
+.toggle input{width:auto}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Remote device workstation</h1>
+    <div class="sub">Penrose-owned capture agent · typed ADB control · real screenshot and recording evidence</div>
+  </div>
+  <a href="/ui?ui=1">← Laboratory UI</a>
+</header>
+
+<main>
+  <section class="panel left">
+    <div class="session-head">
+      <h2 style="margin:0">Device &amp; consent</h2>
+      <span id="featureBadge" class="badge warn"><span class="dot"></span>checking</span>
+    </div>
+    <div id="featureNotice" class="notice info" style="margin-top:10px">Checking the Phase 24 feature flag and ADB.</div>
+
+    <h3>Connected handsets</h3>
+    <div id="devices" class="stack small muted" role="status">Loading ADB devices…</div>
+    <div class="row" style="margin-top:8px">
+      <button class="ghost small" id="refreshDevices" type="button">Refresh devices</button>
+    </div>
+
+    <h3>Session</h3>
+    <div class="stack">
+      <label>Repair case reference <span class="muted small">(optional, 1–64 safe characters)</span>
+        <input id="caseRef" placeholder="e.g. R-2026-0142" autocomplete="off">
+      </label>
+      <label>Diagnostic session id <span class="muted small">(optional integer)</span>
+        <input id="diagnosticId" inputmode="numeric" placeholder="e.g. 12" autocomplete="off">
+      </label>
+      <label class="toggle"><input type="checkbox" id="consent"> I have the owner's authorisation to mirror this handset and send technician input.</label>
+      <div class="row">
+        <button id="connectBtn" type="button" disabled>Open session</button>
+        <button id="startBtn" class="ghost" type="button" disabled>Start mirroring</button>
+        <button id="stopBtn" class="danger" type="button" disabled>Stop &amp; clean up</button>
+      </div>
+      <div id="sessionState" class="small muted">No remote session.</div>
+    </div>
+
+    <h3>Technician input</h3>
+    <div class="stack" id="inputTools">
+      <div class="keypad">
+        <button class="ghost" data-key="back" type="button">Back</button>
+        <button class="ghost" data-key="home" type="button">Home</button>
+        <button class="ghost" data-key="recent" type="button">Recents</button>
+        <button class="ghost" data-key="volume_up" type="button">Vol +</button>
+        <button class="ghost" data-key="volume_down" type="button">Vol −</button>
+        <button class="ghost" data-key="enter" type="button">Enter</button>
+      </div>
+      <div class="row">
+        <button class="ghost small" data-scroll="up" type="button">Scroll ↑</button>
+        <button class="ghost small" data-scroll="down" type="button">Scroll ↓</button>
+        <button class="ghost small" data-scroll="left" type="button">Scroll ←</button>
+        <button class="ghost small" data-scroll="right" type="button">Scroll →</button>
+      </div>
+      <div class="row">
+        <select id="rotation" aria-label="Rotation">
+          <option value="0">Rotation 0°</option>
+          <option value="1">Rotation 90°</option>
+          <option value="2">Rotation 180°</option>
+          <option value="3">Rotation 270°</option>
+        </select>
+        <button class="ghost small" id="rotateBtn" type="button">Apply rotation</button>
+      </div>
+      <div class="row">
+        <input id="textValue" placeholder="ASCII text to type on the handset" autocomplete="off">
+        <button class="ghost small" id="sendText" type="button">Type text</button>
+      </div>
+      <div class="row">
+        <button class="danger small" id="powerBtn" type="button">Simulate power</button>
+        <span class="small muted">Requires explicit confirmation.</span>
+      </div>
+      <div id="inputStatus" class="small muted" role="status"></div>
+    </div>
+
+    <h3>Evidence</h3>
+    <div class="row">
+      <button id="screenshotBtn" class="small" type="button">Capture screenshot</button>
+      <button id="recordBtn" class="small ghost" type="button">Start recording</button>
+      <button id="recordStopBtn" class="small ghost" type="button" disabled>Stop recording</button>
+    </div>
+    <div id="recordState" class="small muted" style="margin-top:6px">No recording.</div>
+    <div id="evidenceStatus" class="small muted" style="margin-top:6px" role="status"></div>
+  </section>
+
+  <section class="center">
+    <div class="handset">
+      <div class="phone">
+        <div class="screen">
+          <div class="viewport" id="viewport">
+            <canvas id="mirror" width="360" height="800" aria-label="Live device screen"></canvas>
+            <img id="fallback" alt="Fallback still frame from the device">
+          </div>
+          <div class="overlay" id="screenOverlay">Select a device, confirm authorisation and start mirroring.<br><span class="small">The handset will show its own MediaProjection consent dialog.</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="toolbar">
+      <span id="streamBadge" class="badge"><span class="dot"></span>no stream</span>
+      <button class="ghost small" id="zoomOut" type="button">Zoom −</button>
+      <span class="small muted" id="zoomLabel">100%</span>
+      <button class="ghost small" id="zoomIn" type="button">Zoom +</button>
+      <button class="ghost small" id="zoomReset" type="button">Reset view</button>
+      <span class="small muted">Shift-drag (or right-drag) to pan · wheel to zoom</span>
+    </div>
+    <div class="panel">
+      <div class="metrics">
+        <div class="metric"><b id="mFps">–</b><span>fps (agent)</span></div>
+        <div class="metric"><b id="mKbps">–</b><span>kbps</span></div>
+        <div class="metric"><b id="mLatency">–</b><span>latency ms</span></div>
+        <div class="metric"><b id="mFrames">–</b><span>frames</span></div>
+        <div class="metric"><b id="mDropped">–</b><span>dropped</span></div>
+        <div class="metric"><b id="mReconnect">–</b><span>reattaches</span></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <span id="codecBadge" class="badge">codec –</span>
+        <span id="resolutionBadge" class="badge">– × –</span>
+        <span id="orientationBadge" class="badge">rotation –</span>
+        <span id="durationBadge" class="badge">session –</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel right">
+    <h2>Device identity</h2>
+    <div id="identity" class="small muted">No device selected.</div>
+    <h3>Safety boundaries</h3>
+    <div class="small muted">
+      Capture only with on-device consent and a visible foreground notification.
+      Secure windows are never bypassed. A screen observation is not a hardware diagnosis.
+      Input uses typed <span class="mono">adb shell input</span> argument arrays, never a shell string.
+    </div>
+    <h3>Session metrics</h3>
+    <pre id="metricsJson" class="mono">No session.</pre>
+    <h3>Evidence trail</h3>
+    <div id="evidenceList" class="stack small muted">No evidence captured in this browser session.</div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const TOKEN_KEY = "penrose_session_token";
+const authToken = () => sessionStorage.getItem(TOKEN_KEY) || "";
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  feature: null, devices: [], selectedRef: null, session: null,
+  sessionToken: "", ws: null, decoder: null, generation: null,
+  frameWidth: 0, frameHeight: 0, rotation: 0,
+  panelWidth: 0, panelHeight: 0,
+  seq: 0, polling: null, fallbackTimer: null, fallbackActive: false,
+  zoom: 1, panX: 0, panY: 0, dragging: null,
+  recordStartedAt: null, evidence: [], seenEvidence: new Set(),
+  streamNote: "", lastPointer: null,
+};
+
+async function apiGet(path) {
+  const response = await fetch(path, {headers: authToken() ? {"X-Session-Token": authToken()} : {}});
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+  return data;
+}
+async function apiPost(path, payload) {
+  const headers = {"Content-Type": "application/json"};
+  if (authToken()) headers["X-Session-Token"] = authToken();
+  const response = await fetch(path, {method: "POST", headers, body: JSON.stringify(payload || {})});
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+  return data;
+}
+function setText(id, value) { const node = $(id); if (node) node.textContent = value; }
+function badge(id, text, kind) {
+  const node = $(id); if (!node) return;
+  node.className = "badge" + (kind ? " " + kind : "");
+  node.innerHTML = `<span class="dot"></span>${text}`;
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+function notice(text, kind) {
+  const node = $("featureNotice");
+  node.className = "notice" + (kind ? " " + kind : "");
+  node.textContent = text;
+  node.hidden = false;
+}
+
+/* ------------------------------------------------------------------ status */
+async function refreshFeature() {
+  try {
+    const status = await apiGet("/api/remote/status");
+    state.feature = status;
+    if (!status.enabled) {
+      badge("featureBadge", "disabled", "warn");
+      notice("Phase 24 is disabled. Set PENROSE_PHASE24_REMOTE_WORKSTATION=1 and restart the server to opt in. Nothing contacts the handset while the flag is off.");
+      $("connectBtn").disabled = true;
+      return;
+    }
+    if (!status.agent_apk_present) {
+      badge("featureBadge", "agent APK missing", "warn");
+      notice("The Penrose capture agent APK is not built. Run scripts/build_android_agent.ps1, then refresh.", "bad");
+    } else {
+      badge("featureBadge", "enabled", "ok");
+      notice(`Feature enabled. Agent APK: ${status.agent_apk_name}. Input is rate limited to ${status.limits.input_per_second}/s.`, "info");
+    }
+    await loadDevices();
+  } catch (error) {
+    badge("featureBadge", "unavailable", "bad");
+    notice(`Remote workstation status failed: ${error.message}`, "bad");
+  }
+}
+
+async function loadDevices() {
+  const node = $("devices");
+  try {
+    const data = await apiGet("/api/remote/devices");
+    state.devices = data.devices || [];
+    if (!state.devices.length) {
+      node.innerHTML = `<div class="notice info">No adb device is available. Connect USB or pair wireless debugging, then refresh.</div>`;
+      $("connectBtn").disabled = true;
+      return;
+    }
+    node.innerHTML = state.devices.map((device) => {
+      const selected = device.device_ref === state.selectedRef ? " selected" : "";
+      const pairing = device.pairing === "paired_not_connected" ? "paired, not connected" : device.pairing;
+      const battery = device.battery && device.battery.level != null ? `${device.battery.level}% ${device.battery.status}` : "battery unknown";
+      return `<div class="device${selected}" data-ref="${escapeHtml(device.device_ref)}" role="button" tabindex="0">
+        <strong>${escapeHtml(device.manufacturer || "")} ${escapeHtml(device.model || "Android device")}</strong>
+        <span class="meta">${escapeHtml(device.transport)} · ${escapeHtml(device.state)} · ${escapeHtml(pairing)}</span>
+        <span class="meta">${escapeHtml(device.android || "")} · ${escapeHtml(battery)}</span>
+        <span class="meta mono">${escapeHtml(device.serial_masked || "")}</span>
+      </div>`;
+    }).join("");
+    node.querySelectorAll(".device").forEach((element) => {
+      const choose = () => {
+        state.selectedRef = element.dataset.ref;
+        node.querySelectorAll(".device").forEach((item) => item.classList.toggle("selected", item === element));
+        renderIdentity();
+        updateButtons();
+      };
+      element.addEventListener("click", choose);
+      element.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") choose(); });
+    });
+    if (!state.selectedRef && state.devices.length) {
+      state.selectedRef = state.devices[0].device_ref;
+      node.querySelector(".device")?.classList.add("selected");
+    }
+    renderIdentity();
+    updateButtons();
+  } catch (error) {
+    node.innerHTML = `<div class="notice bad">${escapeHtml(error.message)}</div>`;
+  }
+}
+
+function currentDevice() {
+  return state.devices.find((item) => item.device_ref === state.selectedRef) || null;
+}
+
+function renderIdentity() {
+  const device = currentDevice();
+  if (!device) { setText("identity", "No device selected."); return; }
+  const session = state.session;
+  const stream = session && session.stream ? session.stream : null;
+  const battery = device.battery || {};
+  const panel = (stream && stream.width ? `${stream.width}×${stream.height}` : (device.panel ? `${device.panel.width}×${device.panel.height}` : "unknown"));
+  $("identity").innerHTML = `
+    <div><strong>${escapeHtml(device.manufacturer || "")} ${escapeHtml(device.model || "")}</strong></div>
+    <div>ADB state: <span class="mono">${escapeHtml(device.state)}</span> · transport <span class="mono">${escapeHtml(device.transport)}</span></div>
+    <div>Pairing: <span class="mono">${escapeHtml(device.pairing)}</span> · connection <span class="mono">${escapeHtml(device.connection)}</span></div>
+    <div>Android ${escapeHtml(device.android || "unknown")} · serial ${escapeHtml(device.serial_masked || "")}</div>
+    <div>Battery ${battery.level == null ? "unknown" : escapeHtml(battery.level) + "%"} ${escapeHtml(battery.status || "")} · external power ${battery.external_power ? "yes" : "no"}</div>
+    <div>Stream ${escapeHtml(panel)} · rotation ${escapeHtml(device.rotation ?? "unknown")}</div>`;
+}
+
+function updateButtons() {
+  const session = state.session;
+  const streaming = !!(session && session.stream && session.stream.streaming);
+  const active = !!(session && ["awaiting_consent", "starting", "streaming", "interrupted"].includes(session.state));
+  $("connectBtn").disabled = !state.feature?.enabled || !state.selectedRef || !$("consent").checked || active;
+  $("startBtn").disabled = !session || streaming || !state.feature?.enabled;
+  $("stopBtn").disabled = !session;
+  $("screenshotBtn").disabled = !session || !["connected", "streaming", "interrupted"].includes(session.state);
+  $("recordBtn").disabled = !streaming || !!session.recording;
+  $("recordStopBtn").disabled = !session || !session.recording;
+  $("sendText").disabled = !streaming;
+  $("powerBtn").disabled = !streaming;
+  $("rotateBtn").disabled = !streaming;
+  document.querySelectorAll("[data-key],[data-scroll]").forEach((button) => { button.disabled = !streaming; });
+}
+
+/* ----------------------------------------------------------------- session */
+async function openSession() {
+  if (!$("consent").checked) { notice("Explicit authorisation is required before a session can be opened.", "bad"); return; }
+  if (!state.selectedRef) { notice("Select a connected handset first.", "bad"); return; }
+  try {
+    const caseRef = $("caseRef").value.trim();
+    const diagnostic = $("diagnosticId").value.trim();
+    const session = await apiPost("/api/remote/sessions", {
+      device_ref: state.selectedRef,
+      consent: true,
+      case_reference: caseRef || null,
+      diagnostic_session_id: diagnostic === "" ? null : diagnostic,
+    });
+    state.session = session;
+    state.sessionToken = session.session_token || state.sessionToken;
+    setText("sessionState", `Session ${session.session_id} opened for ${session.device.model || "device"}. Next: start mirroring and approve the handset dialog.`);
+    notice(session.next || "Session open.", "info");
+    startPolling();
+    updateButtons();
+  } catch (error) {
+    notice(`Session could not be opened: ${error.message}`, "bad");
+  }
+}
+
+async function startMirroring() {
+  if (!state.session) return;
+  const id = state.session.session_id;
+  try {
+    setText("sessionState", "Launching the Penrose capture agent… the handset will ask for screen-capture consent.");
+    const session = await apiPost(`/api/remote/sessions/${id}/start`, {});
+    applySession(session);
+    if (session.next) notice(session.next, "info");
+  } catch (error) {
+    notice(`Mirroring could not start: ${error.message}`, "bad");
+  }
+}
+
+async function stopSession(reason) {
+  if (!state.session) return;
+  const id = state.session.session_id;
+  try {
+    await apiPost(`/api/remote/sessions/${id}/stop`, {reason: reason || "technician_stopped"});
+  } catch (error) {
+    /* Cleanup continues even if the device already vanished. */
+  }
+  closeStream();
+  stopFallback();
+  clearInterval(state.polling); state.polling = null;
+  state.session = null;
+  state.sessionToken = "";
+  setText("sessionState", "Remote session stopped and cleaned up.");
+  setText("screenOverlay", "Session stopped. Start a new session to mirror again."); $("screenOverlay").hidden = false;
+  setText("recordState", "No recording.");
+  state.recordStartedAt = null;
+  badge("streamBadge", "no stream");
+  updateButtons();
+}
+
+function startPolling() {
+  if (state.polling) return;
+  state.polling = setInterval(pollSession, 2000);
+}
+
+async function pollSession() {
+  if (!state.session) { clearInterval(state.polling); state.polling = null; return; }
+  const id = state.session.session_id;
+  try {
+    const session = await apiGet(`/api/remote/sessions/${id}`);
+    applySession(session);
+  } catch (error) {
+    if (/404|not found/i.test(error.message)) {
+      notice("The server no longer knows this session (it may have been stopped or pruned).", "bad");
+      closeStream(); stopFallback(); clearInterval(state.polling); state.polling = null;
+      state.session = null; updateButtons();
+    } else {
+      setText("sessionState", `Polling failed: ${error.message}`);
+    }
+  }
+}
+
+function applySession(session) {
+  state.session = session;
+  const streaming = !!(session.stream && session.stream.streaming);
+  if (session.stream) {
+    state.frameWidth = session.stream.width || state.frameWidth;
+    state.frameHeight = session.stream.height || state.frameHeight;
+    state.rotation = session.stream.rotation ?? session.rotation ?? 0;
+    if (session.stream.dropped_frames >= 0) setText("mDropped", session.stream.dropped_frames);
+    setText("mFps", session.stream.fps ?? "–");
+    setText("mKbps", session.stream.bitrate_kbps ?? "–");
+    setText("mLatency", session.stream.latency_ms ?? "–");
+    setText("mFrames", session.stream.frames_received ?? "–");
+    setText("mReconnect", session.reconnects ?? 0);
+    setText("codecBadge", `codec ${session.stream.codec || "–"}`);
+    setText("resolutionBadge", `${session.stream.width || "–"} × ${session.stream.height || "–"}`);
+    setText("orientationBadge", `rotation ${session.stream.rotation ?? session.rotation ?? "–"}`);
+    state.panelWidth = session.device.panel?.width || state.panelWidth;
+    state.panelHeight = session.device.panel?.height || state.panelHeight;
+  }
+  setText("durationBadge", `session ${session.duration_seconds ?? 0}s`);
+  setText("mFps", session.stream?.fps ?? "–");
+  const stateText = {
+    connected: "Session open. Start mirroring when ready.",
+    awaiting_consent: "Waiting for the technician to approve MediaProjection consent on the handset.",
+    starting: "Capture agent starting…",
+    streaming: "Live stream active. The foreground notification must stay visible on the handset.",
+    interrupted: `Stream interrupted: ${session.state_reason || "reconnecting"}. Polling will reattach and request a keyframe.`,
+    stopped: "Session stopped.",
+    aborted: "Session aborted.",
+  }[session.state] || session.state;
+  setText("sessionState", `Session ${session.session_id} · ${session.duration_seconds}s · ${stateText}`);
+  badge("streamBadge", streaming ? "live" : session.state, streaming ? "ok" : (session.state === "awaiting_consent" ? "warn" : ""));
+  $("screenOverlay").hidden = streaming || state.fallbackActive;
+  if (streaming && !state.ws && !state.fallbackActive) openStream();
+  if (!streaming) { closeStream(); }
+  if (session.recording) {
+    state.recordStartedAt = session.recording.started_at;
+    setText("recordState", `Recording ${session.recording.duration_seconds ?? 0}s · ${session.recording.size} · consent provable while stream active.`);
+    $("recordStopBtn").disabled = false; $("recordBtn").disabled = true;
+  } else {
+    setText("recordState", state.recordStartedAt ? "Recording stopped; evidence saved." : "No recording.");
+    $("recordStopBtn").disabled = true;
+  }
+  $("metricsJson").textContent = JSON.stringify({
+    session_id: session.session_id,
+    state: session.state,
+    stream: session.stream,
+    last_input: session.last_input,
+    reconnects: session.reconnects,
+  }, null, 2);
+  updateButtons();
+  renderIdentity();
+}
+
+/* ------------------------------------------------------------------ stream */
+async function openStream() {
+  if (!state.session) return;
+  const id = state.session.session_id;
+  if (typeof VideoDecoder === "undefined") {
+    startFallback("WebCodecs is unavailable in this browser. Showing the documented low-rate still-frame fallback.");
+    return;
+  }
+  try {
+    const ticket = await apiPost(`/api/remote/sessions/${id}/stream-ticket`, {});
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${scheme}://${location.host}/api/remote/sessions/${id}/stream?ticket=${encodeURIComponent(ticket.ticket)}`);
+    ws.binaryType = "arraybuffer";
+    state.ws = ws;
+    state.generation = null;
+    ws.onopen = () => { badge("streamBadge", "negotiating", "warn"); };
+    ws.onmessage = (event) => { if (event.data instanceof ArrayBuffer) handleFrame(event.data); };
+    ws.onerror = () => { badge("streamBadge", "socket error", "bad"); };
+    ws.onclose = () => {
+      if (state.ws === ws) state.ws = null;
+      if (state.fallbackActive) return;
+      if (state.session && state.session.stream?.streaming) {
+        startFallback("Live WebSocket closed. Falling back to still frames until the server reattaches.");
+      } else {
+        badge("streamBadge", "stream closed");
+      }
+    };
+  } catch (error) {
+    startFallback(`Live stream ticket failed: ${error.message}. Using still frames.`);
+  }
+}
+
+function closeStream() {
+  const ws = state.ws;
+  state.ws = null;
+  if (ws) { try { ws.close(); } catch (e) { /* already closed */ } }
+  resetDecoder();
+}
+
+function resetDecoder() {
+  const decoder = state.decoder;
+  state.decoder = null;
+  if (decoder) { try { decoder.close(); } catch (e) { /* already closed */ } }
+}
+
+function handleFrame(buffer) {
+  if (buffer.byteLength < 18) return;
+  const view = new DataView(buffer);
+  const bytes = new Uint8Array(buffer);
+  if (bytes[0] !== 80 || bytes[1] !== 78 || bytes[2] !== 82 || bytes[3] !== 49) return;
+  const type = bytes[4];
+  const flags = bytes[5];
+  const pts = Number(view.getBigUint64(6, false));
+  const length = view.getUint32(14, false);
+  if (length > buffer.byteLength - 18) return;
+  const payload = bytes.subarray(18, 18 + length);
+  if (type === 2) { handleConfig(payload); return; }
+  if (type === 3) { decodeVideo(payload, flags, pts); return; }
+  if (type === 4) { /* device stats arrive through polling */ return; }
+  if (type === 5) { badge("streamBadge", "agent ended", "warn"); closeStream(); return; }
+}
+
+function handleConfig(payload) {
+  let config = null;
+  try { config = JSON.parse(new TextDecoder().decode(payload)); } catch (e) { return; }
+  const width = Number(config.width), height = Number(config.height);
+  if (!width || !height) return;
+  if (width !== state.frameWidth || height !== state.frameHeight || config.rotation !== state.rotation) {
+    state.generation = (state.generation ?? 0) + 1;
+    resetDecoder();
+  }
+  state.frameWidth = width; state.frameHeight = height;
+  state.rotation = Number(config.rotation || 0);
+  const canvas = $("mirror");
+  canvas.width = width; canvas.height = height;
+  const screen = canvas.closest(".screen");
+  if (screen) screen.style.aspectRatio = `${width} / ${height}`;
+  applyTransform();
+  setText("resolutionBadge", `${width} × ${height}`);
+  setText("orientationBadge", `rotation ${state.rotation}`);
+}
+
+function ensureDecoder() {
+  if (state.decoder && state.decoder.state === "configured") return state.decoder;
+  resetDecoder();
+  const decoder = new VideoDecoder({
+    output: (frame) => {
+      try {
+        const canvas = $("mirror");
+        const context = canvas.getContext("2d", {alpha: false});
+        if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
+          canvas.width = frame.displayWidth; canvas.height = frame.displayHeight;
+        }
+        context.drawImage(frame, 0, 0, canvas.width, canvas.height);
+      } finally {
+        frame.close();
+      }
+    },
+    error: (error) => {
+      setText("inputStatus", `Decoder error: ${error.message}`);
+      startFallback(`WebCodecs decoder error: ${error.message}. Using still frames.`);
+    },
+  });
+  try {
+    decoder.configure({codec: "avc1.42E01E", optimizeForLatency: true, avc: {format: "annexb"}});
+  } catch (error) {
+    startFallback(`WebCodecs could not configure H.264: ${error.message}. Using still frames.`);
+    return null;
+  }
+  state.decoder = decoder;
+  return decoder;
+}
+
+function decodeVideo(payload, flags, pts) {
+  if (state.fallbackActive) return;
+  const keyframe = !!(flags & 1);
+  if (!keyframe && !state.gotKeyframe) return;
+  if (keyframe) state.gotKeyframe = true;
+  const decoder = ensureDecoder();
+  if (!decoder) return;
+  if (decoder.decodeQueueSize > 12 && !keyframe) return;
+  try {
+    decoder.decode(new EncodedVideoChunk({
+      type: keyframe ? "key" : "delta",
+      timestamp: pts,
+      data: payload,
+    }));
+  } catch (error) {
+    setText("inputStatus", `Decode failed: ${error.message}`);
+  }
+}
+
+/* --------------------------------------------------------------- fallback */
+function startFallback(reason) {
+  if (state.fallbackActive) return;
+  closeStream();
+  state.fallbackActive = true;
+  state.gotKeyframe = false;
+  $("fallback").style.display = "block";
+  $("screenOverlay").hidden = true;
+  badge("streamBadge", "still-frame fallback", "warn");
+  notice(reason, "bad");
+  const tick = async () => {
+    if (!state.fallbackActive || !state.session) return;
+    try {
+      const result = await apiGet(`/api/remote/sessions/${state.session.session_id}/snapshot?session_token=${encodeURIComponent(state.sessionToken)}`);
+      $("fallback").src = `data:image/png;base64,${result.data}`;
+      setText("resolutionBadge", `${result.width} × ${result.height}`);
+      setText("orientationBadge", `rotation ${result.rotation}`);
+    } catch (error) { /* keep retrying while the session is active */ }
+  };
+  tick();
+  state.fallbackTimer = setInterval(tick, 1000);
+}
+
+function stopFallback() {
+  state.fallbackActive = false;
+  state.gotKeyframe = false;
+  if (state.fallbackTimer) { clearInterval(state.fallbackTimer); state.fallbackTimer = null; }
+  $("fallback").style.display = "none";
+  $("fallback").removeAttribute("src");
+}
+
+/* ------------------------------------------------------------------- input */
+async function sendInput(command) {
+  if (!state.session) return;
+  command.seq = ++state.seq;
+  command.generation = state.generation ?? state.session?.stream?.generation ?? 0;
+  try {
+    const result = await apiPost(`/api/remote/sessions/${state.session.session_id}/input`, {command});
+    setText("inputStatus", `Accepted ${result.kind} #${result.seq} (confirmed by ADB exit status).`);
+  } catch (error) {
+    setText("inputStatus", `Rejected: ${error.message}`);
+  }
+}
+
+function normalizedPoint(event, canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  if (x < 0 || y < 0 || x > rect.width || y > rect.height) return null;
+  return {x: x / rect.width, y: y / rect.height};
+}
+
+function installPointerInput() {
+  const canvas = $("mirror");
+  const viewport = $("viewport");
+  canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+  viewport.addEventListener("pointerdown", (event) => {
+    if (event.button === 1 || event.button === 2 || event.shiftKey) {
+      state.dragging = {mode: "pan", x: event.clientX, y: event.clientY, panX: state.panX, panY: state.panY};
+      viewport.setPointerCapture(event.pointerId);
+      return;
+    }
+    if (event.button !== 0) return;
+    const point = normalizedPoint(event, canvas);
+    if (!point) return;
+    state.lastPointer = {x: point.x, y: point.y, started: performance.now(), clientX: event.clientX, clientY: event.clientY};
+    viewport.setPointerCapture(event.pointerId);
+  });
+  viewport.addEventListener("pointermove", (event) => {
+    if (!state.dragging) return;
+    state.panX = state.dragging.panX + (event.clientX - state.dragging.x);
+    state.panY = state.dragging.panY + (event.clientY - state.dragging.y);
+    applyTransform();
+  });
+  viewport.addEventListener("pointerup", (event) => {
+    if (state.dragging) { state.dragging = null; return; }
+    const start = state.lastPointer;
+    state.lastPointer = null;
+    if (!start) return;
+    const end = normalizedPoint(event, canvas);
+    if (!end) return;
+    const duration = Math.round(performance.now() - start.started);
+    const dx = Math.abs(event.clientX - start.clientX);
+    const dy = Math.abs(event.clientY - start.clientY);
+    if (dx < 9 && dy < 9) {
+      if (duration >= 600) sendInput({kind: "longpress", x: start.x, y: start.y, duration_ms: Math.min(2000, Math.max(600, duration))});
+      else sendInput({kind: "tap", x: start.x, y: start.y});
+    } else {
+      sendInput({kind: "swipe", x: start.x, y: start.y, to_x: end.x, to_y: end.y, duration_ms: Math.min(5000, Math.max(60, duration))});
+    }
+  });
+  viewport.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    adjustZoom(event.deltaY < 0 ? 0.15 : -0.15);
+  }, {passive: false});
+}
+
+function adjustZoom(delta) {
+  state.zoom = Math.max(1, Math.min(4, Math.round((state.zoom + delta) * 100) / 100));
+  if (state.zoom === 1) { state.panX = 0; state.panY = 0; }
+  setText("zoomLabel", `${Math.round(state.zoom * 100)}%`);
+  applyTransform();
+}
+
+function applyTransform() {
+  const canvas = $("mirror");
+  canvas.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+}
+
+/* ----------------------------------------------------------------- evidence */
+async function captureScreenshot() {
+  if (!state.session) return;
+  $("screenshotBtn").disabled = true;
+  setText("evidenceStatus", "Capturing a real PNG from the device…");
+  try {
+    const record = await apiPost(`/api/remote/sessions/${state.session.session_id}/screenshot`, {});
+    setText("evidenceStatus", `Screenshot ${record.evidence_id} saved (${record.size_bytes} bytes, sha256 ${record.sha256.slice(0, 16)}…).`);
+    await loadEvidence();
+  } catch (error) {
+    setText("evidenceStatus", `Screenshot failed: ${error.message}`);
+  } finally {
+    $("screenshotBtn").disabled = false;
+    updateButtons();
+  }
+}
+
+async function toggleRecording(start) {
+  if (!state.session) return;
+  try {
+    if (start) {
+      const result = await apiPost(`/api/remote/sessions/${state.session.session_id}/record/start`, {});
+      setText("recordState", `Recording started at ${result.size}, limit ${result.time_limit_seconds}s.`);
+      $("recordStopBtn").disabled = false; $("recordBtn").disabled = true;
+    } else {
+      setText("recordState", "Stopping and pulling the MP4 from the device…");
+      const record = await apiPost(`/api/remote/sessions/${state.session.session_id}/record/stop`, {});
+      setText("recordState", `Recording ${record.evidence_id} saved (${record.duration_seconds}s, ${record.size_bytes} bytes).`);
+      await loadEvidence();
+    }
+  } catch (error) {
+    setText("recordState", `Recording error: ${error.message}`);
+  }
+  updateButtons();
+}
+
+async function loadEvidence() {
+  const node = $("evidenceList");
+  try {
+    const data = await apiGet("/api/remote/evidence?limit=20");
+    state.evidence = data.evidence || [];
+    if (!state.evidence.length) { node.innerHTML = `<div class="muted">No evidence captured yet.</div>`; return; }
+    node.innerHTML = state.evidence.map((record) => `
+      <div class="evidence" data-evidence="${escapeHtml(record.evidence_id)}">
+        <div class="id">${escapeHtml(record.evidence_id)}</div>
+        <div class="small">${escapeHtml(record.kind)} · ${escapeHtml(record.media_type)} · ${escapeHtml(record.size_bytes)} bytes</div>
+        <div class="small muted">${escapeHtml(record.captured_at)} · case ${escapeHtml(record.case_reference || "—")}</div>
+        <div class="small mono">sha256 ${escapeHtml(String(record.sha256).slice(0, 24))}…</div>
+        <div class="small muted">${escapeHtml(record.capture_method)}</div>
+        <a href="#" data-download="${escapeHtml(record.evidence_id)}">Open ${record.kind === "recording" ? "MP4" : "PNG"}</a>
+      </div>`).join("");
+    for (const record of state.evidence) {
+      if (record.kind !== "screenshot" || state.seenEvidence.has(record.evidence_id)) continue;
+      state.seenEvidence.add(record.evidence_id);
+      const card = node.querySelector(`[data-evidence="${CSS.escape(record.evidence_id)}"]`);
+      try {
+        const response = await fetch(`/api/remote/evidence/${record.evidence_id}/file`, {headers: authToken() ? {"X-Session-Token": authToken()} : {}});
+        if (response.ok) {
+          const blob = await response.blob();
+          const image = document.createElement("img");
+          image.src = URL.createObjectURL(blob);
+          image.alt = `Screenshot ${record.evidence_id}`;
+          card.prepend(image);
+        }
+      } catch (error) { /* metadata remains visible */ }
+    }
+    node.querySelectorAll("[data-download]").forEach((link) => {
+      link.addEventListener("click", async (event) => {
+        event.preventDefault();
+        const id = link.dataset.download;
+        const response = await fetch(`/api/remote/evidence/${id}/file`, {headers: authToken() ? {"X-Session-Token": authToken()} : {}});
+        if (!response.ok) { setText("evidenceStatus", "Evidence file is unavailable."); return; }
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        window.open(url, "_blank", "noopener");
+        setTimeout(() => URL.revokeObjectURL(url), 120000);
+      });
+    });
+  } catch (error) {
+    node.innerHTML = `<div class="notice bad">Evidence list failed: ${escapeHtml(error.message)}</div>`;
+  }
+}
+
+/* ------------------------------------------------------------------ wiring */
+$("refreshDevices").addEventListener("click", loadDevices);
+$("consent").addEventListener("change", updateButtons);
+$("connectBtn").addEventListener("click", openSession);
+$("startBtn").addEventListener("click", startMirroring);
+$("stopBtn").addEventListener("click", () => stopSession("technician_stopped"));
+$("screenshotBtn").addEventListener("click", captureScreenshot);
+$("recordBtn").addEventListener("click", () => toggleRecording(true));
+$("recordStopBtn").addEventListener("click", () => toggleRecording(false));
+$("sendText").addEventListener("click", () => {
+  const value = $("textValue").value;
+  if (!value) return;
+  sendInput({kind: "text", text: value});
+});
+$("textValue").addEventListener("keydown", (event) => { if (event.key === "Enter") $("sendText").click(); });
+$("rotateBtn").addEventListener("click", () => sendInput({kind: "rotate", rotation: Number($("rotation").value)}));
+$("powerBtn").addEventListener("click", () => {
+  if (!window.confirm("Simulate the physical power button? This can turn the handset screen off or on. Continue?")) return;
+  sendInput({kind: "power", confirm: true});
+});
+document.querySelectorAll("[data-key]").forEach((button) => {
+  button.addEventListener("click", () => sendInput({kind: "key", key: button.dataset.key}));
+});
+document.querySelectorAll("[data-scroll]").forEach((button) => {
+  button.addEventListener("click", () => sendInput({kind: "scroll", direction: button.dataset.scroll}));
+});
+$("zoomIn").addEventListener("click", () => adjustZoom(0.25));
+$("zoomOut").addEventListener("click", () => adjustZoom(-0.25));
+$("zoomReset").addEventListener("click", () => { state.zoom = 1; state.panX = 0; state.panY = 0; setText("zoomLabel", "100%"); applyTransform(); });
+installPointerInput();
+
+refreshFeature().then(loadEvidence);
+setInterval(() => {
+  if (state.session && state.session.state === "streaming") {
+    const started = Date.parse(state.session.created_at || "");
+    if (!isNaN(started)) setText("durationBadge", `session ${Math.round((Date.now() - started) / 1000)}s`);
+  }
+}, 1000);
+window.addEventListener("beforeunload", () => { closeStream(); stopFallback(); });
+</script>
+</body>
+</html>
