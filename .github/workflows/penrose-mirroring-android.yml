@@ -1,0 +1,41 @@
+name: Penrose native mirroring Android server
+
+on:
+  pull_request:
+    paths:
+      - "third_party/scrcpy/**"
+      - ".github/workflows/penrose-mirroring-android.yml"
+  push:
+    branches: [main]
+    paths:
+      - "third_party/scrcpy/**"
+
+permissions:
+  contents: read
+
+jobs:
+  android-server:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android API 36
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build and test Penrose-derived Android capture server
+        run: |
+          chmod +x third_party/scrcpy/gradlew
+          third_party/scrcpy/gradlew -p third_party/scrcpy :server:test :server:assembleRelease --no-daemon
+
+      - name: Verify server artifact exists
+        run: test -s third_party/scrcpy/server/build/outputs/apk/release/server-release-unsigned.apk
