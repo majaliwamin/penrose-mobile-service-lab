@@ -89,7 +89,7 @@ async function refreshRegistry(){
  const items=data.instruments||[];$("registry-count").textContent=items.length+" instruments";
  $("registry").innerHTML=items.length?items.map(x=>'<tr><td>'+esc(x.instrument_id)+'</td><td>'+esc(x.manufacturer+" "+x.model)+'</td><td>'+esc(x.kind)+'</td><td>'+esc(x.protocol_status)+'</td><td>'+esc(x.calibration_status)+'</td><td>'+esc(x.status)+'</td></tr>').join(""):'<tr><td colspan="6">No instruments registered.</td></tr>';
  const active=items.filter(x=>x.status==="registered");
- $("measurement-instrument").innerHTML=active.length?active.map(x=>'<option value="'+x.id+'">'+esc(x.manufacturer+" "+x.model+" · "+x.instrument_id)+'</option>').join(""):'<option value="">Register an instrument first</option>';
+ $("measurement-instrument").innerHTML=active.length?active.map(x=>'<option value="'+x.id+'" data-source-id="'+esc(x.instrument_id)+'">'+esc(x.manufacturer+" "+x.model+" · "+x.instrument_id)+'</option>').join(""):'<option value="">Register an instrument first</option>';
 }
 async function refreshHistory(){
  const data=await api("/api/diagnostics/instrument-measurements?limit=200");
@@ -114,7 +114,7 @@ $("save-measurement").addEventListener("click",async()=>{
   const selected=$("measurement-instrument").selectedOptions[0];
   if(!instrumentId||!selected)throw new Error("Register and select an instrument first.");
   const label=selected.textContent;
-  const sourceId=label.split(" · ").pop();
+  const sourceId=$("measurement-instrument").selectedOptions[0].dataset.sourceId;
   const evidence={
    evidence_id:"manual-"+crypto.randomUUID(),metric:$("metric").value,value:$("value").value,unit:$("unit").value,
    source_type:"technician",source_id:sourceId,source_protocol_status:"not_applicable",
