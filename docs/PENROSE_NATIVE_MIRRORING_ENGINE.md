@@ -93,3 +93,15 @@ PR #46 currently launches an external scrcpy executable in a native desktop wind
 
 - scrcpy upstream: https://github.com/Genymobile/scrcpy
 - Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+
+## Initial upstream implementation audit (v5.0.1)
+
+The upstream implementation is a multi-language system, not a single Python module or an MP3/video player:
+
+- Android capture/control server: Java under `server/src/main/java/com/genymobile/scrcpy`; Gradle Android application build, compile SDK 36, minimum Android API 21.
+- Host-side client: C under `app/src`, including ADB transport, socket/tunnel handling, demuxing, decoding, rendering and input handling.
+- Host build: Meson; the upstream build declares FFmpeg libraries (`libavformat`, `libavcodec`, `libavutil`, `libswresample`), SDL3 and optional libusb, plus platform-specific graphics/decoder dependencies.
+- The upstream README describes USB and TCP/IP transport, video and audio forwarding, and keyboard/mouse control. Penrose's first delivery will focus on video-only, view-only by default; audio and input control remain separately gated features.
+
+This audit means a faithful source-derived implementation needs both an Android-side Java build and a host-side native build. It cannot be honestly delivered as a Python-only wrapper. M1 must produce a reproducible Windows build first, including an explicit dependency/licence inventory, before source files are imported or rewritten.
