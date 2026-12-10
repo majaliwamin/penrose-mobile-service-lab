@@ -7,9 +7,13 @@ Wireless TLS pairing is not implemented by this adapter.
 """
 from __future__ import annotations
 
+import logging
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from io import BytesIO
-from typing import Callable, Iterable
+
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class NativeADBUnavailable(RuntimeError):
@@ -64,12 +68,11 @@ class NativeADBTransport:
             connected = device.connect(rsa_keys=list(rsa_keys), auth_timeout_s=min(float(timeout_s), 15.0))
             if connected is False:
                 raise ConnectionError("ADB device did not accept the connection.")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - redact third-party transport exceptions at the boundary.
             try:
                 device.close()
-            except Exception:
-                pass
-            # Avoid returning library exception text, which may contain identifiers.
+            except OSError as close_exc:
+                _LOGGER.debug("Failed ADB handle cleanup (%s).", type(close_exc).__name__)
             raise NativeADBConnectionError(
                 f"USB ADB authorization or transport failed ({type(exc).__name__})."
             ) from None
@@ -95,7 +98,7 @@ class NativeADBTransport:
             raise ValueError("timeout_s must be between 1 and 60 seconds.")
         try:
             return self._device.shell(command, transport_timeout_s=float(timeout_s))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - redact third-party transport exceptions.
             raise NativeADBConnectionError(
                 f"Native ADB shell operation failed ({type(exc).__name__})."
             ) from None
@@ -115,7 +118,7 @@ class NativeADBTransport:
             raise ValueError("timeout_s must be between 1 and 120 seconds.")
         try:
             self._device.push(BytesIO(content), destination, transport_timeout_s=float(timeout_s))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - redact third-party transport exceptions.
             raise NativeADBConnectionError(
                 f"Native ADB payload transfer failed ({type(exc).__name__})."
             ) from None
@@ -127,7 +130,8 @@ class NativeADBTransport:
         if device is not None:
             try:
                 device.close()
-            except Exception:
+            except OSError as exc:
+                _LOGGER.debug("Native ADB transport close failed (%s).", type(exc).__name__)
                 return {"closed": False, "detail": "Transport close reported an error."}
         return {"closed": True, "detail": "Native ADB transport closed."}
 
