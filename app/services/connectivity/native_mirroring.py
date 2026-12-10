@@ -14,6 +14,7 @@ import time
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from typing import ClassVar
 
 
 class NativeMirroringError(ValueError):
@@ -51,7 +52,7 @@ class NativeMirroringService:
     Session creation never fabricates a frame and never starts a host process.
     """
 
-    ALLOWED_STATES = {"created", "gateway_connected", "streaming", "stopped", "expired"}
+    ALLOWED_STATES: ClassVar[frozenset[str]] = frozenset(\n        {"created", "gateway_connected", "streaming", "stopped", "expired"}\n    )
 
     def __init__(self, connectivity, *, clock=None, ttl_seconds=900):
         self.connectivity = connectivity
@@ -232,4 +233,4 @@ class NativeMirroringService:
             return {**session.public_dict(), "video_available": False}
 
 
-__all__ = ["NativeMirroringError", "NativeMirrorSession", "NativeMirroringService"]
+__all__ = ["NativeMirrorSession", "NativeMirroringError", "NativeMirroringService"]
