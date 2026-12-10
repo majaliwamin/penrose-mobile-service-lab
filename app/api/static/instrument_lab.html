@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Penrose · Instrument Laboratory</title>
+<style>
+:root{color-scheme:dark;--bg:#08111f;--panel:#111e31;--line:#2b3b52;--ink:#e5edf7;--muted:#9aabc0;--cyan:#43d4e8;--amber:#f6c66b;--red:#ff8585;--green:#72dfad}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0,#162b46,#08111f 55%);color:var(--ink);font:14px/1.5 system-ui,Segoe UI,sans-serif}
+header{padding:20px clamp(16px,4vw,42px);background:#0d1a2d;border-bottom:1px solid var(--line)}header h1{margin:0;font-size:22px}header p{margin:5px 0 0;color:var(--muted)}
+main{max-width:1440px;margin:auto;padding:20px;display:grid;gap:16px}.notice{padding:12px 14px;border:1px solid #805c22;background:#35280f;color:#ffe0a0;border-radius:9px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px}.panel{background:linear-gradient(145deg,#14233a,#0f1a2c);border:1px solid var(--line);border-radius:12px;padding:17px;min-width:0}
+h2{font-size:16px;margin:0 0 13px}h3{font-size:14px;margin:16px 0 8px;color:#c8d8eb}.muted{color:var(--muted)}label{display:grid;gap:5px;color:#c3d1e2;font-weight:600;margin-bottom:11px}
+input,select,textarea,button{font:inherit;color:var(--ink);background:#091526;border:1px solid #40536d;border-radius:7px;padding:9px 10px;min-width:0;width:100%}
+button{width:auto;background:#087e91;border-color:#16a6b6;font-weight:700;cursor:pointer}button.secondary{background:transparent;color:var(--cyan)}button:disabled{opacity:.55;cursor:wait}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.form label{margin:0}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:13px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#07101c;border:1px solid #293a50;border-radius:8px;padding:13px;max-height:320px;overflow:auto;color:#cde8f4;font:12px/1.55 ui-monospace,monospace}
+.status{padding:10px 12px;border-radius:7px;background:#0b1a2b;border-left:3px solid var(--cyan);margin:10px 0}.ok{color:var(--green)}.bad{color:var(--red)}
+.table-wrap{overflow:auto;max-height:480px;border:1px solid var(--line);border-radius:8px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);white-space:nowrap}code{color:#a5f3fc}
+@media(max-width:620px){main{padding:12px}}
+</style></head>
+<body>
+<header><h1>Penrose · Instrument Laboratory</h1><p>Workshop instrument registry, evidence capture and measurement history.</p></header>
+<main>
+<div class="notice">Evidence integrity: instrument registration does not prove connection or protocol support. This workspace records technician-entered observations only until a specific instrument protocol has been independently implemented and validated. No device is powered or probed by this page.</div>
+<div id="status" class="status">Checking your Penrose session…</div>
+<div class="grid">
+<section class="panel">
+<h2>1 · Register workshop instrument</h2>
+<div class="form">
+<label>Instrument ID<input id="instrument-id" maxlength="180" placeholder="e.g. meter:bench-01"></label>
+<label>Instrument type<select id="instrument-kind"><option value="multimeter">Multimeter</option><option value="bench_power_supply">Bench power supply</option><option value="oscilloscope">Oscilloscope</option><option value="thermal_camera">Thermal camera</option><option value="usb_analyser">USB analyser</option><option value="logic_analyser">Logic analyser</option><option value="battery_analyser">Battery analyser</option><option value="other">Other</option></select></label>
+<label>Manufacturer<input id="instrument-manufacturer" maxlength="120" placeholder="Manufacturer"></label>
+<label>Model<input id="instrument-model" maxlength="160" placeholder="Model"></label>
+<label>Serial (optional; will be masked)<input id="instrument-serial" maxlength="80" placeholder="Optional asset serial"></label>
+<label>Calibration status<select id="instrument-calibration"><option value="unknown">Unknown</option><option value="current">Current (documented)</option><option value="expired">Expired</option><option value="not_applicable">Not applicable</option></select></label>
+</div>
+<p class="muted">Protocol status is deliberately set to <code>unsupported</code> until Penrose has a reviewed, validated adapter. Do not label a device as protocol-validated here.</p>
+<div class="actions"><button id="register">Register instrument</button><button class="secondary" id="refresh-instruments">Refresh registry</button></div>
+</section>
+<section class="panel">
+<h2>2 · Record a measurement</h2>
+<div class="form">
+<label>Registered instrument<select id="measurement-instrument"><option value="">Load registry first</option></select></label>
+<label>Measurement type<select id="metric"><option value="voltage">Voltage</option><option value="current">Current</option><option value="resistance">Resistance</option><option value="diode_drop">Diode drop</option><option value="temperature">Temperature</option><option value="frequency">Frequency</option></select></label>
+<label>Measured value<input id="value" type="number" step="any" placeholder="Actual reading"></label>
+<label>Unit<select id="unit"><option>V</option><option>mV</option><option>A</option><option>mA</option><option>uA</option><option>ohm</option><option>kohm</option><option>Mohm</option><option>degC</option><option>Hz</option><option>kHz</option><option>MHz</option></select></label>
+<label>Phone manufacturer<input id="phone-manufacturer" maxlength="100" placeholder="Exact manufacturer"></label>
+<label>Exact phone model<input id="phone-model" maxlength="120" placeholder="Exact model code"></label>
+<label>Physical PCB revision<input id="board-revision" maxlength="120" placeholder="Technician reported unless approved"></label>
+<label>Approved PCB verification record ID (optional)<input id="pcb-verification-id" type="number" min="1" step="1" placeholder="Only an approved record ID"></label>
+<label>Diagnostic session ID (optional)<input id="session-id" type="number" min="1" step="1" placeholder="Existing session ID"></label>
+<label>Repair case ID (optional)<input id="repair-id" type="number" min="1" step="1" placeholder="Existing repair record ID"></label>
+<label>Evidence reference<input id="evidence-reference" maxlength="500" placeholder="Photo, worksheet or attachment reference"></label>
+<label>Technician/operator<input id="operator" maxlength="120" placeholder="Technician identifier"></label>
+<label>Test conditions<input id="conditions" maxlength="300" placeholder="e.g. battery disconnected; DC mode"></label>
+</div>
+<p class="muted small">Enter at least one existing session ID or repair case ID. Model and PCB revision must be entered accurately. Without an approved PCB verification record ID, the revision is stored as technician-reported and cannot be used for reference comparison. Manual readings are always labelled as technician-entered.</p>
+<div class="actions"><button id="save-measurement">Save measurement</button><button class="secondary" id="refresh-history">Refresh history</button></div>
+</section>
+</div>
+<section class="panel">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0">3 · Registered instruments</h2><span id="registry-count" class="muted">—</span></div>
+<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>ID</th><th>Instrument</th><th>Type</th><th>Protocol</th><th>Calibration</th><th>Status</th></tr></thead><tbody id="registry"><tr><td colspan="6" class="muted">No registry data loaded.</td></tr></tbody></table></div>
+</section>
+<section class="panel">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0">4 · Measurement history</h2><span id="history-count" class="muted">—</span></div>
+<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Observed</th><th>Metric</th><th>Value</th><th>Source</th><th>Phone / PCB</th><th>Case / Session</th><th>Evidence</th></tr></thead><tbody id="history"><tr><td colspan="7" class="muted">No history loaded.</td></tr></tbody></table></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const token=()=>sessionStorage.getItem("penrose_session_token")||"";
+const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+function status(message,good=true){$("status").innerHTML=esc(message);$("status").className="status "+(good?"ok":"bad");}
+async function api(path,method="GET",body){
+ const headers={"Accept":"application/json"};if(token())headers["X-Session-Token"]=token();
+ if(body){headers["Content-Type"]="application/json";}
+ const response=await fetch(path,{method,headers,body:body?JSON.stringify(body):undefined,cache:"no-store"});
+ const data=await response.json().catch(()=>({error:"Server returned a non-JSON response"}));
+ if(!response.ok)throw new Error(data.error||("HTTP "+response.status));return data;
+}
+const unitOptions={
+ voltage:["V","mV"],current:["A","mA","uA"],resistance:["ohm","kohm","Mohm"],
+ diode_drop:["V","mV"],temperature:["degC"],frequency:["Hz","kHz","MHz"]
+};
+$("metric").addEventListener("change",()=>{$("unit").innerHTML=unitOptions[$("metric").value].map(v=>'<option>'+v+'</option>').join("");});
+async function refreshRegistry(){
+ const data=await api("/api/diagnostics/instrument-registry");
+ const items=data.instruments||[];$("registry-count").textContent=items.length+" instruments";
+ $("registry").innerHTML=items.length?items.map(x=>'<tr><td>'+esc(x.instrument_id)+'</td><td>'+esc(x.manufacturer+" "+x.model)+'</td><td>'+esc(x.kind)+'</td><td>'+esc(x.protocol_status)+'</td><td>'+esc(x.calibration_status)+'</td><td>'+esc(x.status)+'</td></tr>').join(""):'<tr><td colspan="6">No instruments registered.</td></tr>';
+ const active=items.filter(x=>x.status==="registered");
+ $("measurement-instrument").innerHTML=active.length?active.map(x=>'<option value="'+x.id+'" data-source-id="'+esc(x.instrument_id)+'">'+esc(x.manufacturer+" "+x.model+" · "+x.instrument_id)+'</option>').join(""):'<option value="">Register an instrument first</option>';
+}
+async function refreshHistory(){
+ const data=await api("/api/diagnostics/instrument-measurements?limit=200");
+ const items=data.measurements||[];$("history-count").textContent=items.length+" records";
+ $("history").innerHTML=items.length?items.map(x=>{
+ const e=x.evidence||{};return '<tr><td>'+esc(x.observed_at)+'</td><td>'+esc(x.metric)+'</td><td>'+esc(x.value+" "+x.unit)+'</td><td>'+esc(x.source_type+" · "+x.actor)+'</td><td>'+esc((e.manufacturer||"")+" "+(e.model||"")+" / "+(e.physical_board_revision||""))+'</td><td>'+esc("repair "+(x.repair_record_id??"—")+" / session "+(x.diagnostic_session_id??"—"))+'</td><td>'+esc(e.evidence_reference||"")+'</td></tr>';
+ }).join(""):'<tr><td colspan="7">No measurements recorded.</td></tr>';
+}
+$("register").addEventListener("click",async()=>{
+ try{
+  const payload={instrument_id:$("instrument-id").value.trim(),kind:$("instrument-kind").value,manufacturer:$("instrument-manufacturer").value.trim(),model:$("instrument-model").value.trim(),serial_masked:$("instrument-serial").value.trim()||null,protocol_status:"unsupported",calibration_status:$("instrument-calibration").value};
+  const result=await api("/api/diagnostics/instrument-registry","POST",{instrument:payload});
+  status("Instrument registered. This does not indicate a live connection or validated read protocol.");
+  await refreshRegistry();
+ }catch(error){status(error.message,false);}
+});
+$("save-measurement").addEventListener("click",async()=>{
+ try{
+  const instrumentId=$("measurement-instrument").value;
+  const session=$("session-id").value.trim(),repair=$("repair-id").value.trim();
+  if(!session&&!repair)throw new Error("Enter an existing diagnostic session ID or repair case ID.");
+  const selected=$("measurement-instrument").selectedOptions[0];
+  if(!instrumentId||!selected)throw new Error("Register and select an instrument first.");
+  const sourceId=$("measurement-instrument").selectedOptions[0].dataset.sourceId;
+  const evidence={
+   evidence_id:"manual-"+crypto.randomUUID(),metric:$("metric").value,value:$("value").value,unit:$("unit").value,
+   source_type:"technician",source_id:sourceId,source_protocol_status:"not_applicable",
+   observed_at:new Date().toISOString(),operator:$("operator").value.trim(),
+   evidence_reference:$("evidence-reference").value.trim(),
+   manufacturer:$("phone-manufacturer").value.trim(),model:$("phone-model").value.trim(),
+   physical_board_revision:$("board-revision").value.trim(),physical_board_revision_status:$("pcb-verification-id").value.trim()?"independently_verified":"technician_reported",pcb_verification_record_id:$("pcb-verification-id").value.trim()?Number($("pcb-verification-id").value):null,calibration_status:"unknown",
+   conditions:{method:"technician_manual_entry",description:$("conditions").value.trim()}
+  };
+  const body={instrument_record_id:Number(instrumentId),evidence};
+  if(session)body.diagnostic_session_id=Number(session);if(repair)body.repair_record_id=Number(repair);
+  await api("/api/diagnostics/instrument-measurement","POST",body);
+  status("Measurement saved as a technician-entered observation. It is not a machine-acquired reading.");
+  await refreshHistory();
+ }catch(error){status(error.message,false);}
+});
+$("refresh-instruments").addEventListener("click",()=>refreshRegistry().then(()=>status("Instrument registry refreshed.")).catch(e=>status(e.message,false)));
+$("refresh-history").addEventListener("click",()=>refreshHistory().then(()=>status("Measurement history refreshed.")).catch(e=>status(e.message,false)));
+(async()=>{
+ if(!token()){status("No active Penrose session token found. Sign in through the main workspace, then reopen this laboratory.",false);return;}
+ try{await refreshRegistry();await refreshHistory();status("Instrument laboratory ready. No hardware connection has been initiated.");}
+ catch(error){status(error.message,false);}
+})();
+</script></body></html>
