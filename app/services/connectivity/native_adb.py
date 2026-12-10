@@ -12,7 +12,6 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from io import BytesIO
 
-
 _LOGGER = logging.getLogger(__name__)
 
 
