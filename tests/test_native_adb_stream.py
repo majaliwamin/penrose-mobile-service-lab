@@ -51,6 +51,7 @@ class FakeDevice:
 def install_adb_shell_stubs(monkeypatch):
     constants = SimpleNamespace(CLSE=b"CLSE", WRTE=b"WRTE")
     package = ModuleType("adb_shell")
+    package.__path__ = []
     package.constants = constants
     message_module = ModuleType("adb_shell.adb_message")
     message_module.AdbMessage = FakeADBMessage
