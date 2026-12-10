@@ -113,3 +113,13 @@ This audit means a faithful source-derived implementation needs both an Android-
 - Added `app/services/connectivity/native_mirroring.py` for consent-gated Penrose session lifecycle and one-time gateway authentication.
 - Added `app/services/connectivity/penrose_mirror_protocol.py`, a bounded parser for the server's codec header, session metadata, codec-configuration packets, key-frame flags, timestamps and encoded video payloads. It handles H.264, H.265, AV1, VP8 and VP9 identifiers and rejects malformed, truncated or oversized packets.
 - The parser is not a video decoder or WebRTC transport. No browser video is claimed until the host engine connects the ADB socket, decodes frames and negotiates the browser stream.
+
+
+## M3 progress — encoded capture pipeline
+
+- Added `app/services/connectivity/native_video_capture.py` as a Penrose-owned stream-consumption layer.
+- The pipeline reads the real scrcpy-derived socket byte stream using the bounded protocol reader, reports codec/session metadata and forwards encoded packets to a caller-supplied decoder adapter.
+- It tracks packet count, payload bytes, codec-configuration packets and key frames without retaining screen content.
+- It propagates malformed-stream and decoder-callback errors to the session owner; the owner must close the underlying socket to interrupt a blocked read.
+- Added tests for H.264 packet forwarding, codec configuration, key-frame accounting, resolution changes, oversized packets and stop behavior.
+- This is an encoded-frame ingestion stage only. It does not yet open the Android socket, launch the server, decode frames, or deliver WebRTC/browser video. Those remain required before Penrose can claim live mirroring.
