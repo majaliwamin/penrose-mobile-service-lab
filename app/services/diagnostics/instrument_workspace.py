@@ -8,7 +8,7 @@ from app.core.database import get_session, init_db, session_scope
 from app.models.diagnostics import DiagnosticSession, RepairRecord
 from app.models.instruments import DiagnosticInstrument, InstrumentMeasurement
 from app.services.diagnostics.instrument_evidence import validate_instrument_evidence
-from app.services.diagnostics.redaction import mask_identifier, redact_value
+from app.services.diagnostics.redaction import mask_identifier, redact_text, redact_value
 from app.services.diagnostics.physical_pcb_verification import PhysicalPCBVerificationService
 
 
@@ -147,6 +147,9 @@ class InstrumentWorkspaceService:
             if session.query(InstrumentMeasurement).filter_by(evidence_id=evidence.evidence_id).first():
                 raise ValueError("evidence_id has already been recorded")
             item = evidence.to_dict()
+            item["operator"] = redact_text(item.get("operator"))
+            item["evidence_reference"] = redact_text(item.get("evidence_reference"))
+            item["notes"] = redact_text(item.get("notes")) if item.get("notes") else None
             row = InstrumentMeasurement(
                 instrument_record_id=instrument_record_id,
                 diagnostic_session_id=diagnostic_session_id,
