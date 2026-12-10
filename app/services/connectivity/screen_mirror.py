@@ -5,6 +5,7 @@ It never streams a fabricated frame or accepts arbitrary command arguments.
 """
 from __future__ import annotations
 
+from datetime import UTC, datetime
 import os
 import shutil
 import subprocess
@@ -110,8 +111,7 @@ class ScreenMirrorService:
             self._process = process
             self._device_id = endpoint.device_id
             self._mode = mode
-            from datetime import datetime, timezone
-            self._started_at = datetime.now(timezone.utc).isoformat()
+            self._started_at = datetime.now(UTC).isoformat()
             self.connectivity._record(
                 "screen_mirror_start", identity, "started",
                 target_id=endpoint.device_id, transport=mode,
