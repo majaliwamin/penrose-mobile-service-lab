@@ -83,7 +83,7 @@ def test_instrument_protocol_must_be_validated_in_registry_and_evidence(tmp_path
         service.record_measurement({
             "instrument_record_id": instrument["id"],
             "repair_record_id": repair_id,
-            "evidence": evidence(source_type="instrument", protocol="validated"),
+            "evidence": evidence(source_id="meter:bench-02", source_type="instrument", protocol="validated"),
         })
 
 
