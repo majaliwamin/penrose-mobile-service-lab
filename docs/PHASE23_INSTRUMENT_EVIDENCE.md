@@ -105,3 +105,11 @@ Newly registered instruments default to unsupported protocol status; a future
 adapter implementation must be reviewed and validated before instrument-
 acquired readings can be accepted. Technicians can still record clearly labelled
 manual observations against registered workshop assets.
+
+### Technician interface
+
+The main workspace navigation exposes `Instrument Lab`, served at
+`/instrument-lab`. The page supports asset registration, technician-entered
+measurement capture and history review. It reuses the existing same-origin
+Penrose session token and calls the permission-protected APIs. It does not
+attempt device discovery or instrument I/O.
