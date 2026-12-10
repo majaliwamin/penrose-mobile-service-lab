@@ -4,6 +4,7 @@ This module records measurements; it does not diagnose components or invent
 reference limits. A measurement is comparable only to a reference for the same
 device model and independently verified physical board revision.
 """
+
 from __future__ import annotations
 
 import math
