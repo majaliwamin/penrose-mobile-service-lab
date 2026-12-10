@@ -10,7 +10,15 @@ on:
     paths:
       - "third_party/scrcpy/**"
       - "app/services/connectivity/native_mirroring.py"
+      - "app/services/connectivity/native_adb.py"
+      - "app/services/connectivity/native_android_server.py"
+      - "app/services/connectivity/native_video_capture.py"
+      - "app/services/connectivity/penrose_mirror_protocol.py"
       - "tests/test_native_mirroring.py"
+      - "tests/test_native_adb.py"
+      - "tests/test_native_android_server.py"
+      - "tests/test_native_video_capture.py"
+      - "tests/test_penrose_mirror_protocol.py"
       - "docs/PENROSE_NATIVE_MIRRORING_ENGINE.md"
 
 permissions:
