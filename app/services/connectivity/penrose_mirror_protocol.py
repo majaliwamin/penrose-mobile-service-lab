@@ -6,8 +6,6 @@ separate host-engine stages. The reader is deliberately bounded and rejects
 truncated or oversized packets before allocating their payload buffers.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import BinaryIO
 
