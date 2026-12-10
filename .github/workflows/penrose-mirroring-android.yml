@@ -1,0 +1,71 @@
+name: Penrose native mirroring Android server
+
+on:
+  pull_request:
+    paths:
+      - "third_party/scrcpy/**"
+      - ".github/workflows/penrose-mirroring-android.yml"
+  push:
+    branches: ["**"]
+    paths:
+      - "third_party/scrcpy/**"
+      - "app/services/connectivity/native_mirroring.py"
+      - "app/services/connectivity/native_adb.py"
+      - "app/services/connectivity/native_android_server.py"
+      - "app/services/connectivity/native_video_capture.py"
+      - "app/services/connectivity/penrose_mirror_protocol.py"
+      - "tests/test_native_mirroring.py"
+      - "tests/test_native_adb.py"
+      - "tests/test_native_android_server.py"
+      - "tests/test_native_video_capture.py"
+      - "tests/test_penrose_mirror_protocol.py"
+      - "docs/PENROSE_NATIVE_MIRRORING_ENGINE.md"
+
+permissions:
+  contents: read
+
+jobs:
+  android-server:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android API 36
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build and test Penrose-derived Android capture server
+        run: |
+          chmod +x third_party/scrcpy/gradlew
+          for attempt in 1 2 3; do
+            third_party/scrcpy/gradlew -p third_party/scrcpy :server:test :server:packagePenroseServerArtifact --no-daemon --max-workers=2 && exit 0
+            echo "Android source build attempt $attempt failed; retrying after dependency backoff."
+            sleep 20
+          done
+          exit 1
+
+      - name: Verify source-built Penrose server artifact and digest
+        run: |
+          test -s third_party/scrcpy/build/penrose-artifacts/penrose-server.jar
+          test -s third_party/scrcpy/build/penrose-artifacts/penrose-server.sha256
+          cd third_party/scrcpy/build/penrose-artifacts
+          sha256sum --check penrose-server.sha256
+
+      - name: Publish build artifact for Penrose packaging
+        uses: actions/upload-artifact@v4
+        with:
+          name: penrose-android-server-v5.0.1
+          path: third_party/scrcpy/build/penrose-artifacts/
+          if-no-files-found: error
+          retention-days: 14
