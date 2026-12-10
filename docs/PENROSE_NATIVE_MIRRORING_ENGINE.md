@@ -134,3 +134,5 @@ This audit means a faithful source-derived implementation needs both an Android-
 - Added launcher tests for digest mismatch, invalid process IDs, startup-marker failures, view-only arguments, device metadata and process cleanup.
 - The current stream adapter uses private multiplexing primitives from the pinned `adb-shell` dependency; this is isolated behind Penrose's adapter and needs a real USB-device soak test before production use.
 - Still outstanding: package the reproducible Android artifact and digest manifest into Penrose releases, run the full Python test/lint workflows, validate the ADB stream against a physical Android phone, decode H.264 frames, and deliver them to the browser over WebRTC. No live browser mirroring is claimed yet.
+
+- Added a Gradle packaging task that builds the Android server from the pinned Java source, writes a Penrose-named `penrose-server.jar` app_process payload, and generates its SHA-256 manifest. CI verifies the digest and publishes the build output as a short-lived workflow artifact for Penrose packaging; no standalone scrcpy executable is produced or required.
