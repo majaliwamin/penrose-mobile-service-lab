@@ -6,7 +6,10 @@ from io import BytesIO
 import pytest
 
 from app.services.connectivity.native_video_capture import NativeVideoCapturePipeline
-from app.services.connectivity.penrose_mirror_protocol import EncodedVideoPacket, MirrorProtocolError
+from app.services.connectivity.penrose_mirror_protocol import (
+    EncodedVideoPacket,
+    MirrorProtocolError,
+)
 
 
 def u32(value):
