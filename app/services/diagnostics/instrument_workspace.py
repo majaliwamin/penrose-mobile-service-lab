@@ -45,13 +45,16 @@ class InstrumentWorkspaceService:
         metadata = payload.get("metadata") or {}
         if not isinstance(metadata, dict):
             raise TypeError("metadata must be an object")
+        serial_masked = payload.get("serial_masked")
+        if serial_masked:
+            serial_masked = mask_identifier(_text(serial_masked, "serial_masked", 80))
         # Registry creation is an administrative record, not proof of connection.
         with session_scope(self.db_path) as session:
             if session.query(DiagnosticInstrument).filter_by(instrument_id=instrument_id).first():
                 raise ValueError("instrument_id is already registered")
             row = DiagnosticInstrument(
                 instrument_id=instrument_id, kind=kind, manufacturer=manufacturer,
-                model=model, serial_masked=mask_identifier(payload.get("serial_masked")) if payload.get("serial_masked") else None,
+                model=model, serial_masked=serial_masked,
                 status="registered", protocol_status=protocol,
                 calibration_status=calibration,
                 calibration_due_at=payload.get("calibration_due_at"),
