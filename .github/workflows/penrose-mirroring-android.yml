@@ -6,7 +6,7 @@ on:
       - "third_party/scrcpy/**"
       - ".github/workflows/penrose-mirroring-android.yml"
   push:
-    branches: [main]
+    branches: ["**"]
     paths:
       - "third_party/scrcpy/**"
 
