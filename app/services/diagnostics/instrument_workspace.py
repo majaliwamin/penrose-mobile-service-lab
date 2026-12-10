@@ -7,6 +7,7 @@ from app.core.database import get_session, init_db, session_scope
 from app.models.diagnostics import DiagnosticSession, RepairRecord
 from app.models.instruments import DiagnosticInstrument, InstrumentMeasurement
 from app.services.diagnostics.instrument_evidence import validate_instrument_evidence
+from app.services.diagnostics.redaction import mask_identifier, redact_value
 
 
 def _json(value):
@@ -50,11 +51,11 @@ class InstrumentWorkspaceService:
                 raise ValueError("instrument_id is already registered")
             row = DiagnosticInstrument(
                 instrument_id=instrument_id, kind=kind, manufacturer=manufacturer,
-                model=model, serial_masked=payload.get("serial_masked"),
+                model=model, serial_masked=mask_identifier(payload.get("serial_masked")) if payload.get("serial_masked") else None,
                 status="registered", protocol_status=protocol,
                 calibration_status=calibration,
                 calibration_due_at=payload.get("calibration_due_at"),
-                metadata_json=_json(metadata),
+                metadata_json=_json(redact_value(metadata)),
             )
             session.add(row)
             session.flush()
