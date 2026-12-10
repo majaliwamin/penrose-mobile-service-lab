@@ -58,6 +58,8 @@ class InstrumentEvidence:
     manufacturer: str
     model: str
     physical_board_revision: str
+    physical_board_revision_status: str
+    pcb_verification_record_id: int | None
     calibration_status: str
     calibration_due_at: str | None = None
     uncertainty: float | None = None
@@ -94,6 +96,22 @@ def validate_instrument_evidence(payload: dict[str, Any]) -> InstrumentEvidence:
         raise ValueError("unsupported source_protocol_status")
     if source_type == "instrument" and protocol != "validated":
         raise ValueError("instrument readings require a validated read protocol; use technician for manual entry")
+
+    board_status = _required_text(
+        payload.get("physical_board_revision_status"), "physical_board_revision_status", 40
+    ).lower()
+    if board_status not in {"independently_verified", "technician_reported", "unknown"}:
+        raise ValueError("invalid physical_board_revision_status")
+    board_record_id = payload.get("pcb_verification_record_id")
+    if board_status == "independently_verified":
+        try:
+            board_record_id = int(board_record_id)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("an approved PCB verification record ID is required for independently verified revisions") from exc
+        if board_record_id < 1:
+            raise ValueError("pcb_verification_record_id must be positive")
+    elif board_record_id is not None:
+        raise ValueError("PCB verification record ID is only valid for independently verified revisions")
 
     calibration = _required_text(payload.get("calibration_status"), "calibration_status", 30).lower()
     if calibration not in CALIBRATION_STATES:
@@ -132,6 +150,8 @@ def validate_instrument_evidence(payload: dict[str, Any]) -> InstrumentEvidence:
         manufacturer=_required_text(payload.get("manufacturer"), "manufacturer", 100),
         model=_required_text(payload.get("model"), "model", 120),
         physical_board_revision=_required_text(payload.get("physical_board_revision"), "physical_board_revision", 120),
+        physical_board_revision_status=board_status,
+        pcb_verification_record_id=board_record_id,
         calibration_status=calibration,
         calibration_due_at=calibration_due,
         uncertainty=uncertainty,
@@ -156,6 +176,13 @@ def compare_to_reference(
         return {"status": "unavailable", "reason": "No reference record was supplied."}
 
     identity_fields = ("manufacturer", "model", "physical_board_revision", "metric", "unit")
+    missing = [key for key in identity_fields if not str(reference.get(key, "")).strip()]
+    if missing:
+        return {"status": "insufficient_context", "reason": "Reference identity and measurement fields are required.",
+                "missing_fields": missing}
+    if item.get("physical_board_revision_status") != "independently_verified" or reference.get("physical_board_revision_status") != "independently_verified":
+        return {"status": "insufficient_identity_verification",
+                "reason": "Both observed and reference PCB revisions must be independently verified."}
     mismatches = [key for key in identity_fields if
                   str(item.get(key, "")).strip().casefold() !=
                   str(reference.get(key, "")).strip().casefold()]
