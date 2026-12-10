@@ -21,6 +21,7 @@ def evidence(source_id="meter:bench-01", source_type="technician",
         "manufacturer": "Samsung",
         "model": "SM-M135F",
         "physical_board_revision": "REV-verified-1",
+        "physical_board_revision_status": "technician_reported",
         "calibration_status": "unknown",
         "conditions": {"power_state": "disconnected", "probe_mode": "DC"},
     }
