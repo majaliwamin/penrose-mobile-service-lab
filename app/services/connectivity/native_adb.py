@@ -8,6 +8,7 @@ Wireless TLS pairing is not implemented by this adapter.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from io import BytesIO
 from typing import Callable, Iterable
 
 
@@ -60,7 +61,9 @@ class NativeADBTransport:
         factory = self._usb_device_factory or self._load_usb_factory()
         device = factory(serial=serial.strip(), default_transport_timeout_s=float(timeout_s))
         try:
-            connected = device.connect(rsa_keys=list(rsa_keys), auth_timeout_s=min(float(timeout_s), 15.0))\n            if connected is False:\n                raise ConnectionError("ADB device did not accept the connection.")
+            connected = device.connect(rsa_keys=list(rsa_keys), auth_timeout_s=min(float(timeout_s), 15.0))
+            if connected is False:
+                raise ConnectionError("ADB device did not accept the connection.")
         except Exception as exc:
             try:
                 device.close()
@@ -112,11 +115,6 @@ class NativeADBTransport:
             raise ValueError("timeout_s must be between 1 and 120 seconds.")
         try:
             self._device.push(BytesIO(content), destination, transport_timeout_s=float(timeout_s))
-        except TypeError:
-            # adb-shell 0.4.x accepts the transport timeout as a keyword on push
-            # in supported releases; a TypeError is surfaced rather than silently
-            # retrying a potentially partial transfer.
-            raise NativeADBConnectionError("The installed adb-shell push API is incompatible.") from None
         except Exception as exc:
             raise NativeADBConnectionError(
                 f"Native ADB payload transfer failed ({type(exc).__name__})."
