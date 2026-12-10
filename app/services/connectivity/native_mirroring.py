@@ -52,7 +52,9 @@ class NativeMirroringService:
     Session creation never fabricates a frame and never starts a host process.
     """
 
-    ALLOWED_STATES: ClassVar[frozenset[str]] = frozenset(\n        {"created", "gateway_connected", "streaming", "stopped", "expired"}\n    )
+    ALLOWED_STATES: ClassVar[frozenset[str]] = frozenset(
+        {"created", "gateway_connected", "streaming", "stopped", "expired"}
+    )
 
     def __init__(self, connectivity, *, clock=None, ttl_seconds=900):
         self.connectivity = connectivity
