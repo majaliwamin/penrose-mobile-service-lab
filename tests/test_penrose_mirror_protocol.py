@@ -55,7 +55,7 @@ def test_reads_codec_configuration_packet():
 
 
 def test_reads_dynamic_session_resize_metadata():
-    stream = BytesIO(b"av1\x00" + session() + session(720, 1600, resized=True))
+    stream = BytesIO(b"\x00av1" + session() + session(720, 1600, resized=True))
     reader = ScrcpyVideoStreamReader(stream)
     reader.read_header()
     update = reader.read_next()
