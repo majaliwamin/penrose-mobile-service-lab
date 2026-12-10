@@ -3,13 +3,13 @@ import struct
 import pytest
 
 from app.services.connectivity.adb_transport import (
+    ADB_AUTH,
+    ADB_CNXN,
+    AUTH_TOKEN,
     ADBAuthenticationRequired,
     ADBPacket,
     ADBProtocolError,
     ADBTCPTransport,
-    ADB_AUTH,
-    ADB_CNXN,
-    AUTH_TOKEN,
 )
 
 
