@@ -14,7 +14,7 @@ from app import __version__
 from app.core.config import db_path as default_db_path
 
 _REQUIRED_DIRS = ("logs", "backups", "support_bundles")
-EXPECTED_ALEMBIC_HEAD = "008_device_history"
+EXPECTED_ALEMBIC_HEAD = "009_phase23_instruments"
 
 
 def _migration_version(path):
