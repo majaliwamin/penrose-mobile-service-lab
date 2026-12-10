@@ -99,3 +99,9 @@ remains attributable.
 The initial implementation records provenance and history only. It does not
 open hardware connections, acquire measurements, attest calibration, or
 automatically diagnose faults.
+
+Protocol validation cannot be self-attested through the registration API.
+Newly registered instruments default to unsupported protocol status; a future
+adapter implementation must be reviewed and validated before instrument-
+acquired readings can be accepted. Technicians can still record clearly labelled
+manual observations against registered workshop assets.
