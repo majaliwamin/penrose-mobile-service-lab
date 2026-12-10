@@ -57,3 +57,45 @@ between board revisions.
 Automated tests cover numeric validity, units/provenance, protocol gating,
 timezone requirements, board-revision matching and reference-condition
 matching. Hardware-in-the-loop validation is not claimed.
+
+
+## Persistent workshop workspace
+
+The instrument workspace adds two persistent records:
+
+- `diagnostic_instruments`: workshop asset registry, with registered/retired
+  lifecycle, manufacturer/model, adapter kind, protocol state and calibration
+  metadata. Registration is not proof of physical connection.
+- `instrument_measurements`: immutable measurement snapshots linked to a
+  registered instrument and optionally to a diagnostic session and/or repair
+  record. The full validated evidence payload is retained with the record.
+
+### API
+
+- `GET /api/diagnostics/instrument-registry` — list registered assets.
+- `POST /api/diagnostics/instrument-registry` — register a workshop instrument.
+- `POST /api/diagnostics/instrument-registry/{id}/retire` — retire an asset.
+- `GET /api/diagnostics/instrument-measurements` — retrieve measurement history,
+  filterable by instrument, diagnostic session, repair record or metric.
+- `POST /api/diagnostics/instrument-measurement` — persist a validated
+  measurement against a registered asset and case/session.
+
+Read access requires the diagnostics view permission; write access requires
+the diagnostics run permission. Measurement creation requires an existing
+registered, non-retired instrument and an existing diagnostic session or
+repair record. The evidence source identifier must exactly match the registered
+instrument identifier. Machine-acquired readings additionally require the
+protocol to be marked validated in both the registry and evidence payload.
+
+### Data integrity
+
+Duplicate evidence identifiers are rejected. Records preserve the original
+observation timestamp and separately record when Penrose stored the evidence.
+Measurements are append-only through this API; corrections should be captured
+as a new evidence item rather than silently rewriting a prior observation.
+The registry supports retirement rather than deletion so historical evidence
+remains attributable.
+
+The initial implementation records provenance and history only. It does not
+open hardware connections, acquire measurements, attest calibration, or
+automatically diagnose faults.
