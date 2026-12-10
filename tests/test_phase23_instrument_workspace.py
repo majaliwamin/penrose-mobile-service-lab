@@ -1,8 +1,11 @@
+import base64
+
 import pytest
 
 from app.core.database import session_scope
 from app.models.diagnostics import DiagnosticSession, RepairRecord
 from app.services.diagnostics.instrument_workspace import InstrumentWorkspaceService
+from app.services.diagnostics.physical_pcb_verification import PhysicalPCBVerificationService
 
 
 def evidence(source_id="meter:bench-01", source_type="technician",
@@ -146,3 +149,54 @@ def test_registry_cannot_self_attest_validated_protocol(tmp_path):
             "model": "DMM-600",
             "protocol_status": "validated",
         })
+
+
+
+def test_independent_revision_requires_matching_approved_pcb_record(tmp_path):
+    db_path = str(tmp_path / "instruments.db")
+    service, repair_id, _ = setup_case(db_path)
+    pcb = PhysicalPCBVerificationService(db_path)
+    pending = pcb.submit(
+        {
+            "device_ref": "a" * 32,
+            "manufacturer": "Samsung",
+            "model": "SM-M135F",
+            "variant": "SM-M135F/DS",
+            "board_revision": "REV-verified-1",
+            "pcb_marking": "BOARD-MARKING-01",
+            "source_url": "https://example.com/board-reference",
+            "source_title": "Board reference",
+            "image_base64": base64.b64encode(
+                b"\\x89PNG\\r\\n\\x1a\\n" + b"test-image-data"
+            ).decode("ascii"),
+        },
+        actor="technician-a",
+        detected_identity={
+            "manufacturer": "Samsung",
+            "model": "SM-M135F",
+            "variant": "SM-M135F/DS",
+        },
+    )
+    approved = pcb.approve(
+        pending["id"],
+        verifier="independent-reviewer",
+        confirm=True,
+        verification_reference="https://example.com/authoritative-board-document",
+        verification_notes="Board marking and revision independently checked against the cited reference.",
+    )
+    instrument = service.register_instrument({
+        "instrument_id": "meter:bench-01",
+        "kind": "multimeter",
+        "manufacturer": "Example Instruments",
+        "model": "DMM-100",
+    })
+    observation = evidence()
+    observation["physical_board_revision_status"] = "independently_verified"
+    observation["pcb_verification_record_id"] = approved["id"]
+    result = service.record_measurement({
+        "instrument_record_id": instrument["id"],
+        "repair_record_id": repair_id,
+        "evidence": observation,
+    })
+    assert result["evidence"]["physical_board_revision_status"] == "independently_verified"
+    assert result["evidence"]["pcb_verification_record_id"] == approved["id"]
