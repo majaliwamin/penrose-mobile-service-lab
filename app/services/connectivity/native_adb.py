@@ -60,7 +60,7 @@ class NativeADBTransport:
         factory = self._usb_device_factory or self._load_usb_factory()
         device = factory(serial=serial.strip(), default_transport_timeout_s=float(timeout_s))
         try:
-            device.connect(rsa_keys=list(rsa_keys), auth_timeout_s=min(float(timeout_s), 15.0))
+            connected = device.connect(rsa_keys=list(rsa_keys), auth_timeout_s=min(float(timeout_s), 15.0))\n            if connected is False:\n                raise ConnectionError("ADB device did not accept the connection.")
         except Exception as exc:
             try:
                 device.close()
@@ -111,7 +111,7 @@ class NativeADBTransport:
         if not 1.0 <= float(timeout_s) <= 120.0:
             raise ValueError("timeout_s must be between 1 and 120 seconds.")
         try:
-            self._device.push(content, destination, timeout_s=float(timeout_s))
+            self._device.push(BytesIO(content), destination, transport_timeout_s=float(timeout_s))
         except TypeError:
             # adb-shell 0.4.x accepts the transport timeout as a keyword on push
             # in supported releases; a TypeError is surfaced rather than silently
