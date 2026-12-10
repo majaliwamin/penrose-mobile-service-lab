@@ -30,3 +30,32 @@ dependencies {
 }
 
 apply from: "$project.rootDir/config/android-checkstyle.gradle"
+
+
+// Produce the Android app_process payload consumed by the Penrose Device Engine.
+// The APK is a DEX ZIP with an intentionally empty manifest; Android's
+// app_process loads its classes.dex through CLASSPATH. It is not installed.
+tasks.register('packagePenroseServerArtifact') {
+    dependsOn 'assembleRelease'
+    doLast {
+        def sourceApk = layout.buildDirectory.file('outputs/apk/release/server-release-unsigned.apk').get().asFile
+        if (!sourceApk.isFile() || sourceApk.length() == 0) {
+            throw new GradleException('Penrose Android server APK was not produced.')
+        }
+
+        def outputDir = rootProject.layout.buildDirectory.dir('penrose-artifacts').get().asFile
+        outputDir.mkdirs()
+        def serverJar = new File(outputDir, 'penrose-server.jar')
+        java.nio.file.Files.copy(
+            sourceApk.toPath(),
+            serverJar.toPath(),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING
+        )
+
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+                .digest(serverJar.bytes)
+                .encodeHex()
+                .toString()
+        new File(outputDir, 'penrose-server.sha256').text = "${digest}  penrose-server.jar\n"
+    }
+}
