@@ -35,7 +35,7 @@ def _required_text(value: Any, field_name: str, limit: int = 240) -> str:
 def _timestamp(value: Any) -> str:
     raw = _required_text(value, "observed_at", 80)
     try:
-        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))  # noqa: FURB162
     except ValueError as exc:
         raise ValueError("observed_at must be an ISO-8601 timestamp") from exc
     if parsed.tzinfo is None or parsed.utcoffset() is None:
@@ -219,4 +219,4 @@ def compare_to_reference(
     }
 
 
-__all__ = ["InstrumentEvidence", "METRICS", "compare_to_reference", "validate_instrument_evidence"]
+__all__ = ["METRICS", "InstrumentEvidence", "compare_to_reference", "validate_instrument_evidence"]
