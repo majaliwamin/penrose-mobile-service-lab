@@ -6,7 +6,7 @@ separate host-engine stages. The reader is deliberately bounded and rejects
 truncated or oversized packets before allocating their payload buffers.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass  # noqa: I001
 
 
 SESSION_FLAG = 1 << 63
