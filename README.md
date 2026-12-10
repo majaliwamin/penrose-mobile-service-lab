@@ -261,6 +261,16 @@ Set `PENROSE_DATA_DIR` to use another directory.
   performed.
 
 
+### Live Android screen mirroring
+
+Open `http://127.0.0.1:8765/screen-mirror` to launch an authorised Android
+screen through scrcpy using either USB ADB or an already paired Wi-Fi ADB
+connection. Install the official scrcpy release on the Penrose host computer,
+or set `PENROSE_SCRCPY_PATH`. The mirror opens in a native desktop window on
+that same computer; it is not streamed into the browser. Mouse/keyboard control
+is optional and disabled by default. See [Screen mirroring setup](docs/SCREEN_MIRRORING.md)
+for the full setup and privacy limitations.
+
 ### Dead Phone Laboratory (Phase 22.3)
 
 Open the integrated technician workspace at `/dead-phone` from the application navigation. It provides device intake, explicit ADB/Fastboot/raw USB discovery, manual evidence-backed electrical measurement capture, bench-supply safety gates, and conservative assessment output. It requires an authenticated Penrose session with the appropriate diagnostic permissions. It does not provide live instrument readings, permanent case history, or automatic component-fault diagnosis.
