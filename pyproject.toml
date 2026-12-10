@@ -16,7 +16,7 @@ dependencies = [
 ui = ["PySide6>=6.6"]
 tools = ["construct>=2.10", "protobuf>=4.25", "lz4>=4.3", "zstandard>=0.22"]
 test = ["pytest>=8.0"]
-instruments = ["pyserial>=3.5", "pyusb>=1.2", "hidapi>=0.14", "pyvisa>=1.14"]
+instruments = ["pyserial>=3.5", "pyusb>=1.2", "hidapi>=0.14", "pyvisa>=1.14"]\nnative-adb = ["adb-shell[usb]>=0.4.4"]
 
 [project.scripts]
 android-diagnostics = "app.engines.android_diagnostics.cli:main"
