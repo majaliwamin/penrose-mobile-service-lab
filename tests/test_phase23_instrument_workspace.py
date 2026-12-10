@@ -133,3 +133,15 @@ def test_duplicate_evidence_id_is_rejected(tmp_path):
     service.record_measurement(body)
     with pytest.raises(ValueError, match="already been recorded"):
         service.record_measurement(body)
+
+
+def test_registry_cannot_self_attest_validated_protocol(tmp_path):
+    service = InstrumentWorkspaceService(str(tmp_path / "instruments.db"))
+    with pytest.raises(ValueError, match="cannot be self-declared"):
+        service.register_instrument({
+            "instrument_id": "meter:unverified",
+            "kind": "multimeter",
+            "manufacturer": "Example Instruments",
+            "model": "DMM-600",
+            "protocol_status": "validated",
+        })
