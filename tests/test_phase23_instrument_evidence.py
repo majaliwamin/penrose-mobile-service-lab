@@ -21,6 +21,7 @@ def payload(**overrides):
         "manufacturer": "Samsung",
         "model": "SM-M135F",
         "physical_board_revision": "REV-verified-1",
+        "physical_board_revision_status": "technician_reported",
         "calibration_status": "unknown",
         "conditions": {"power_state": "disconnected", "probe_mode": "DC"},
     }
@@ -60,13 +61,16 @@ def test_timezone_is_mandatory():
 
 
 def test_reference_comparison_requires_exact_board_identity_and_conditions():
-    item = validate_instrument_evidence(payload()).to_dict()
+    item = validate_instrument_evidence(payload(
+        physical_board_revision_status="independently_verified", pcb_verification_record_id=123
+    )).to_dict()
     reference = {
         "reference_id": "ref-123",
         "source": "manufacturer service manual page 42",
         "manufacturer": "Samsung",
         "model": "SM-M135F",
         "physical_board_revision": "REV-verified-1",
+        "physical_board_revision_status": "independently_verified",
         "metric": "voltage",
         "unit": "V",
         "value": 3.8,
@@ -79,11 +83,14 @@ def test_reference_comparison_requires_exact_board_identity_and_conditions():
 
 
 def test_reference_for_another_board_revision_is_not_comparable():
-    item = validate_instrument_evidence(payload()).to_dict()
+    item = validate_instrument_evidence(payload(
+        physical_board_revision_status="independently_verified", pcb_verification_record_id=123
+    )).to_dict()
     reference = {
         "reference_id": "ref-123", "source": "document",
         "manufacturer": "Samsung", "model": "SM-M135F",
-        "physical_board_revision": "REV-other", "metric": "voltage",
+        "physical_board_revision": "REV-other",
+        "physical_board_revision_status": "independently_verified", "metric": "voltage",
         "unit": "V", "value": 3.8,
         "conditions": {"power_state": "disconnected", "probe_mode": "DC"},
     }
