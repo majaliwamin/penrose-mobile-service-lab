@@ -1,0 +1,42 @@
+name: Penrose native mirroring Python checks
+
+on:
+  pull_request:
+    paths:
+      - "app/services/connectivity/native_*.py"
+      - "app/services/connectivity/penrose_mirror_protocol.py"
+      - "tests/test_native_*.py"
+      - "tests/test_penrose_mirror_protocol.py"
+      - "pyproject.toml"
+      - ".github/workflows/penrose-mirroring-python.yml"
+  push:
+    branches: ["**"]
+    paths:
+      - "app/services/connectivity/native_*.py"
+      - "app/services/connectivity/penrose_mirror_protocol.py"
+      - "tests/test_native_*.py"
+      - "tests/test_penrose_mirror_protocol.py"
+      - "pyproject.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  python-mirroring:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install Penrose test and native USB transport dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test,native-adb]" ruff
+      - name: Lint native mirroring implementation
+        run: |
+          ruff check app/services/connectivity/native_adb.py app/services/connectivity/native_android_server.py app/services/connectivity/native_video_capture.py app/services/connectivity/native_mirroring.py app/services/connectivity/penrose_mirror_protocol.py tests/test_native_adb.py tests/test_native_adb_stream.py tests/test_native_android_server.py tests/test_native_video_capture.py tests/test_native_mirroring.py tests/test_penrose_mirror_protocol.py
+      - name: Run native mirroring tests
+        run: |
+          python -m pytest -q tests/test_native_adb.py tests/test_native_adb_stream.py tests/test_native_android_server.py tests/test_native_video_capture.py tests/test_native_mirroring.py tests/test_penrose_mirror_protocol.py
