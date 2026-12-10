@@ -41,6 +41,7 @@ class NativeAndroidVideoSession:
     scid: int
     socket_name: str
     stream: object
+    device_name: str
     closed: bool = False
 
     def close(self) -> dict:
@@ -132,6 +133,17 @@ class NativeAndroidServerLauncher:
                 raise NativeServerLaunchError(
                     "The Android server connected but did not send its expected startup marker."
                 )
+            device_meta = bytearray()
+            while len(device_meta) < 64:
+                chunk = stream.read(64 - len(device_meta))
+                if not chunk:
+                    raise NativeServerLaunchError(
+                        "The Android server closed before sending device metadata."
+                    )
+                device_meta.extend(chunk)
+            device_name = bytes(device_meta).split(b"\x00", 1)[0].decode(
+                "utf-8", errors="replace"
+            )
         except Exception as exc:
             try:
                 self.transport.shell(
@@ -153,6 +165,7 @@ class NativeAndroidServerLauncher:
             scid=scid,
             socket_name=socket_name,
             stream=stream,
+            device_name=device_name,
         )
 
 
