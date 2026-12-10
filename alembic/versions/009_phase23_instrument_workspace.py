@@ -3,7 +3,9 @@
 Revision ID: 009_phase23_instruments
 Revises: 008_device_history
 """
+
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "009_phase23_instruments"
