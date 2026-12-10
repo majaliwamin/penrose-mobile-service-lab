@@ -12,3 +12,18 @@ This directory contains source files copied from the official scrcpy project.
 - Licence: Apache License 2.0. See `LICENSE` in this directory.
 
 Penrose-specific integration and modifications will be maintained separately and recorded here. Do not remove upstream copyright headers. When modifying imported files, document the change and retain required attribution and licence notices. Audit transitive build dependencies independently before distributing compiled artifacts.
+
+
+## Android server build
+
+The imported Android server module is built from source with the pinned Gradle wrapper and Android API 36. From the repository root:
+
+```powershell
+.\third_party\scrcpy\gradlew.bat -p third_party\scrcpy :server:test :server:assembleRelease
+```
+
+The Android server artifact is produced at `third_party/scrcpy/server/build/outputs/apk/release/server-release-unsigned.apk`. This APK is a transport payload containing the server code; it is not a user-installed Penrose or scrcpy app. The Android server is pushed for the duration of an authorized ADB session and is removed/cleaned up according to the upstream lifecycle.
+
+The initial Penrose patch keeps the upstream Android package namespace for compatibility with the source-derived protocol. The server is modified to default to video-only and view-only operation, and Penrose forces audio off before capture starts. The host engine must explicitly request control only after a separately consented and authorized session.
+
+The upstream native C desktop client has not been imported into Penrose. Penrose's next source work is the host-side transport/decoder/stream bridge; the native desktop SDL window must not be used as the browser presentation layer.
