@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import socket
 import struct
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 ADB_VERSION = 0x01000001
 ADB_MAX_PAYLOAD = 1024 * 1024
@@ -40,11 +40,13 @@ class ADBPacket:
         if len(self.payload) > ADB_MAX_PAYLOAD:
             raise ADBProtocolError("ADB payload exceeds the 1 MiB protocol limit.")
         checksum = sum(self.payload) & 0xFFFFFFFF
-        return struct.pack("<6I", self.command, self.arg0, self.arg1,
-                           len(self.payload), checksum, self.command ^ 0xFFFFFFFF) + self.payload
+        return struct.pack(
+            "<6I", self.command, self.arg0, self.arg1,
+            len(self.payload), checksum, self.command ^ 0xFFFFFFFF,
+        ) + self.payload
 
     @classmethod
-    def decode_from(cls, header: bytes, payload: bytes) -> "ADBPacket":
+    def decode_from(cls, header: bytes, payload: bytes) -> ADBPacket:
         if len(header) != 24:
             raise ADBProtocolError("ADB packet header must be exactly 24 bytes.")
         command, arg0, arg1, length, checksum, magic = struct.unpack("<6I", header)
@@ -77,9 +79,14 @@ class ADBTCPTransport:
     after a signature attempt is rejected. This class stores no key material.
     """
 
-    def __init__(self, *, timeout: float = 8.0, connector: Callable = socket.create_connection,
-                 signer: Callable[[bytes], bytes] | None = None,
-                 public_key_payload: Callable[[], bytes] | None = None):
+    def __init__(
+        self,
+        *,
+        timeout: float = 8.0,
+        connector: Callable = socket.create_connection,
+        signer: Callable[[bytes], bytes] | None = None,
+        public_key_payload: Callable[[], bytes] | None = None,
+    ):
         if not 1 <= float(timeout) <= 60:
             raise ValueError("timeout must be between 1 and 60 seconds")
         self.timeout = float(timeout)
@@ -115,7 +122,7 @@ class ADBTCPTransport:
         self.socket = self.connector((host, port), timeout=self.timeout)
         try:
             self.socket.settimeout(self.timeout)
-            banner = b"host::features=shell_v2,cmd,stat_v2,ls_v2;\x00"
+            banner = b"host::features=shell_v2,cmd,stat_v2,ls_v2;\\x00"
             self._send(ADBPacket(ADB_CNXN, ADB_VERSION, ADB_MAX_PAYLOAD, banner))
             auth_attempts = 0
             public_key_sent = False
@@ -124,8 +131,12 @@ class ADBTCPTransport:
                 if packet.command == ADB_CNXN:
                     self.max_payload = min(max(packet.arg1, 4096), ADB_MAX_PAYLOAD)
                     self.connected = True
-                    return {"status": "connected", "transport": "adb_tcp",
-                            "authenticated": True, "max_payload": self.max_payload}
+                    return {
+                        "status": "connected",
+                        "transport": "adb_tcp",
+                        "authenticated": True,
+                        "max_payload": self.max_payload,
+                    }
                 if packet.command != ADB_AUTH or packet.arg0 != AUTH_TOKEN:
                     raise ADBProtocolError("Unexpected ADB response during connection negotiation.")
                 auth_attempts += 1
@@ -160,5 +171,11 @@ class ADBTCPTransport:
                 pass
 
 
-__all__ = ["ADBAuthenticationRequired", "ADBPacket", "ADBProtocolError",
-           "ADBTCPTransport", "ADB_VERSION", "ADB_MAX_PAYLOAD"]
+__all__ = [
+    "ADB_MAX_PAYLOAD",
+    "ADB_VERSION",
+    "ADBAuthenticationRequired",
+    "ADBPacket",
+    "ADBProtocolError",
+    "ADBTCPTransport",
+]
