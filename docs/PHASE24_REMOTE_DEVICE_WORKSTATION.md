@@ -10,8 +10,8 @@ been verified on a physical device.
 
 - **Branch:** `phase24-remote-device-workstation` (based on `origin/main`
   `83e3e8e`, "Link USB discovery evidence to dead-phone assessment").
-- **Merge policy:** not merged to `main`. This phase stays on its branch until
-  the maintainer authorises a merge.
+- **Merge status:** merged to `main` on 2026-12-10 with maintainer
+  authorisation. Physical-device verification remains pending (§9.4).
 - **Feature flag:** `PENROSE_PHASE24_REMOTE_WORKSTATION` (off by default).
 
 > **Evidence discipline.** Nothing in this phase fabricates a device, a frame
@@ -632,4 +632,4 @@ No external mirroring application is copied, renamed, wrapped or required.
 - [x] Licence inventory and limitations.
 - [ ] Physical-device run (agent install + consent + first frame + tap +
       screenshot/recording) — **pending**, recorded in §9.4 when performed.
-- [ ] Merge to `main` — **not authorised**; stays on branch.
+- [x] Merge to `main` — authorised 2026-12-10 (physical run still pending).
