@@ -20,6 +20,7 @@ from .firmware import (
     SignatureStatus,
     SourceClassification,
 )
+from .instruments import DiagnosticInstrument, InstrumentMeasurement
 from .maintenance import MaintenanceJob, MaintenanceRun
 from .pilot import (
     FeedbackDisposition,
@@ -78,6 +79,8 @@ __all__ = [
     "DiagnosticResult",
     "DiagnosticSession",
     "DiagnosticSetting",
+    "DiagnosticInstrument",
+    "InstrumentMeasurement",
     "FeedbackDisposition",
     "FirmwareFormat",
     "FirmwarePackage",
