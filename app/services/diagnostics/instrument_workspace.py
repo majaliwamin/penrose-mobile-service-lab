@@ -21,6 +21,16 @@ def _text(value, name, limit=180):
     return result
 
 
+def _positive_int(value, name):
+    try:
+        result = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be a positive integer") from exc
+    if result < 1:
+        raise ValueError(f"{name} must be a positive integer")
+    return result
+
+
 class InstrumentWorkspaceService:
     """Persists workshop assets and evidence; it never probes hardware."""
 
@@ -40,6 +50,8 @@ class InstrumentWorkspaceService:
         calibration = str(payload.get("calibration_status") or "unknown").lower()
         if protocol not in {"unsupported", "unverified", "validated", "not_applicable"}:
             raise ValueError("invalid protocol_status")
+        if protocol == "validated":
+            raise ValueError("protocol validation cannot be self-declared during registration; it requires a validated adapter implementation")
         if calibration not in {"unknown", "current", "expired", "not_applicable"}:
             raise ValueError("invalid calibration_status")
         metadata = payload.get("metadata") or {}
@@ -93,7 +105,7 @@ class InstrumentWorkspaceService:
             raise TypeError("measurement must be an object")
         evidence_payload = payload.get("evidence", payload)
         evidence = validate_instrument_evidence(evidence_payload)
-        instrument_record_id = int(payload.get("instrument_record_id"))
+        instrument_record_id = _positive_int(payload.get("instrument_record_id"), "instrument_record_id")
         diagnostic_session_id = payload.get("diagnostic_session_id")
         repair_record_id = payload.get("repair_record_id")
         if diagnostic_session_id is None and repair_record_id is None:
@@ -108,11 +120,11 @@ class InstrumentWorkspaceService:
                 if instrument.protocol_status != "validated" or evidence.source_protocol_status != "validated":
                     raise ValueError("instrument protocol must be validated in both registry and evidence")
             if diagnostic_session_id is not None:
-                diagnostic_session_id = int(diagnostic_session_id)
+                diagnostic_session_id = _positive_int(diagnostic_session_id, "diagnostic_session_id")
                 if session.get(DiagnosticSession, diagnostic_session_id) is None:
                     raise ValueError("diagnostic session was not found")
             if repair_record_id is not None:
-                repair_record_id = int(repair_record_id)
+                repair_record_id = _positive_int(repair_record_id, "repair_record_id")
                 if session.get(RepairRecord, repair_record_id) is None:
                     raise ValueError("repair record was not found")
             if session.query(InstrumentMeasurement).filter_by(evidence_id=evidence.evidence_id).first():
