@@ -9,12 +9,11 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 from dataclasses import dataclass
 from typing import Protocol
-
-import logging
 
 _LOGGER = logging.getLogger(__name__)
 
