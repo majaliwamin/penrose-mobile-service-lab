@@ -34,8 +34,8 @@ from app.services.connectivity.service import (
 from app.services.connectivity.validation import ConnectivityValidationError
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
-from app.services.diagnostics.instrument_workspace import InstrumentWorkspaceService
 from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
+from app.services.diagnostics.instrument_workspace import InstrumentWorkspaceService
 from app.services.diagnostics.physical_pcb_verification import (
     PCBVerificationError,
     PhysicalPCBVerificationService,
