@@ -123,3 +123,14 @@ This audit means a faithful source-derived implementation needs both an Android-
 - It propagates malformed-stream and decoder-callback errors to the session owner; the owner must close the underlying socket to interrupt a blocked read.
 - Added tests for H.264 packet forwarding, codec configuration, key-frame accounting, resolution changes, oversized packets and stop behavior.
 - This is an encoded-frame ingestion stage only. It does not yet open the Android socket, launch the server, decode frames, or deliver WebRTC/browser video. Those remain required before Penrose can claim live mirroring.
+
+
+## M3 progress — Android server launch and ADB video socket
+
+- Added `app/services/connectivity/native_android_server.py` to verify the source-built Android server artifact against a required SHA-256 build-manifest digest, stage it at a fixed Penrose path, and launch the pinned v5.0.1 server with generated per-session SCID.
+- The launch command explicitly enforces video-only, audio-off and control-off defaults. It enables the server's forward-tunnel mode and startup marker; the server is not installed as a separate Android app.
+- Extended the native ADB adapter with a bounded `localabstract:scrcpy_<scid>` stream open using the existing authenticated ADB transport. This is the direct ADB service connection to the Android LocalServerSocket; it does not invoke `adb forward` or an external ADB executable.
+- The launcher validates the startup marker and consumes the 64-byte device-name metadata field before handing the stream to the encoded-video parser. This ordering is required by the Android server's actual stream handshake.
+- Added launcher tests for digest mismatch, invalid process IDs, startup-marker failures, view-only arguments, device metadata and process cleanup.
+- The current stream adapter uses private multiplexing primitives from the pinned `adb-shell` dependency; this is isolated behind Penrose's adapter and needs a real USB-device soak test before production use.
+- Still outstanding: package the reproducible Android artifact and digest manifest into Penrose releases, run the full Python test/lint workflows, validate the ADB stream against a physical Android phone, decode H.264 frames, and deliver them to the browser over WebRTC. No live browser mirroring is claimed yet.
