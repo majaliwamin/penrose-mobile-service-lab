@@ -470,7 +470,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 "name": "Penrose Mobile Service Lab API",
                 "version": __version__,
                 "endpoints": [
-                    "GET /", "GET /ui", "GET /health", "GET /api/overview", "GET /api/firmware",
+                    "GET /", "GET /ui", "GET /health", "GET /instrument-lab", "GET /api/overview", "GET /api/firmware",
                     "GET /api/firmware/{id}", "GET /api/audit",
                     "GET /api/dashboard", "GET /api/dashboard/kpis", "GET /api/dashboard/device",
                     "GET /api/dashboard/firmware-analytics", "GET /api/dashboard/activity",
