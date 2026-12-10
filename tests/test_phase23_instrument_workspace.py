@@ -5,7 +5,9 @@ import pytest
 from app.core.database import session_scope
 from app.models.diagnostics import DiagnosticSession, RepairRecord
 from app.services.diagnostics.instrument_workspace import InstrumentWorkspaceService
-from app.services.diagnostics.physical_pcb_verification import PhysicalPCBVerificationService
+from app.services.diagnostics.physical_pcb_verification import (
+    PhysicalPCBVerificationService,
+)
 
 
 def evidence(source_id="meter:bench-01", source_type="technician",
