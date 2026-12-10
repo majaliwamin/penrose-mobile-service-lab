@@ -5,9 +5,9 @@ import hashlib
 import pytest
 
 from app.services.connectivity.native_android_server import (
+    SERVER_DEVICE_PATH,
     NativeAndroidServerLauncher,
     NativeServerLaunchError,
-    SERVER_DEVICE_PATH,
 )
 
 
