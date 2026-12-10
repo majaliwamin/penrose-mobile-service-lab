@@ -10,8 +10,11 @@ supported.
 """
 
 import argparse
+import base64
+import hashlib
 import json
 import os
+import struct
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -58,6 +61,16 @@ from app.services.pilot.pilot_validation_service import (
     HARDWARE_REQUIRED_CASE_TYPES,
 )
 from app.services.quality import QualityWorkspaceService
+from app.services.remote_workstation.config import (
+    RemoteFeatureDisabled,
+    RemoteWorkstationConfig,
+)
+from app.services.remote_workstation.session import (
+    RemoteWorkstationService,
+    SessionNotFound,
+    SessionStateError,
+)
+from app.services.remote_workstation.stream import StreamError
 from app.services.repair import RepairWorkspaceService
 from app.services.security import SecurityWorkspaceService
 
@@ -125,6 +138,10 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
     def maintenance(self):
         return self.server.maintenance
 
+    @property
+    def remote(self):
+        return self.server.remote
+
     def log_message(self, fmt, *args):
         _log.info("http %s - %s", self.address_string(), fmt % args)
 
@@ -162,12 +179,40 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     raise APIError(500, "hardware intelligence UI is unavailable") from exc
                 self._send_html(html)
                 return
+            if method == "GET" and path == "/remote-workstation":
+                remote_ui = Path(__file__).with_name("static") / "remote_workstation.html"
+                try:
+                    html = remote_ui.read_text(encoding="utf-8")
+                except OSError as exc:
+                    raise APIError(500, "remote workstation UI is unavailable") from exc
+                self._send_html(html)
+                return
+            if (
+                method == "GET"
+                and path.startswith("/api/remote/sessions/")
+                and path.endswith("/stream")
+            ):
+                self._remote_websocket(path, query)
+                return
+            if (
+                method == "GET"
+                and path.startswith("/api/remote/evidence/")
+                and path.endswith("/file")
+            ):
+                self._remote_evidence_file(path, query)
+                return
             if method == "GET":
                 status, payload = self._get(path, query)
             else:
                 status, payload = self._post(path, self._read_json())
         except APIError as exc:
             status, payload = exc.status, {"error": exc.message}
+        except RemoteFeatureDisabled as exc:
+            status, payload = 409, {"error": str(exc)}
+        except SessionNotFound as exc:
+            status, payload = 404, {"error": str(exc)}
+        except SessionStateError as exc:
+            status, payload = 409, {"error": str(exc)}
         except ConnectivityBlocked as exc:
             status, payload = 429, {"error": str(exc)}
         except PermissionError as exc:
@@ -364,6 +409,9 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         raise APIError(404, f"unknown dashboard endpoint: {path}")
 
     def _get(self, path, query):
+        if path.startswith("/api/remote"):
+            return 200, self._remote_get(path, query)
+
         if path == "/api/intelligence/status":
             self._identity(query=query, permission="diagnostics.view")
             return 200, {
@@ -1001,6 +1049,9 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         raise APIError(404, f"unknown endpoint: {path}")
 
     def _post(self, path, body):
+        if path.startswith("/api/remote"):
+            status, payload = self._remote_post(path, body)
+            return status, payload
         if path == "/api/hardware/verification":
             identity = self._identity(body=body, permission="diagnostics.view")
             targets = []
@@ -1705,6 +1756,192 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
 
         raise APIError(404, f"unknown endpoint: {path}")
 
+    # ------------------------------------------------------- remote workstation
+    @staticmethod
+    def _remote_part(path, index):
+        parts = path.strip("/").split("/")
+        return parts[index] if len(parts) > index else ""
+
+    def _remote_get(self, path, query):
+        service = self.remote
+        if path == "/api/remote/status":
+            return service.status(self._identity(query=query))
+        if path == "/api/remote/devices":
+            return service.devices(self._identity(query=query))
+        if path == "/api/remote/evidence":
+            identity = self._identity(query=query, permission="diagnostics.view")
+            limit = self._as_int(
+                self._query_value(query, "limit") or "50", "limit"
+            )
+            return service.evidence(
+                identity,
+                session_id=self._query_value(query, "session_id"),
+                limit=limit,
+            )
+        if path.startswith("/api/remote/evidence/"):
+            identity = self._identity(query=query, permission="diagnostics.view")
+            evidence_id = self._remote_part(path, 3)
+            return self._remote_evidence_record(identity, evidence_id)
+        if path.startswith("/api/remote/sessions/"):
+            identity = self._identity(query=query, permission="diagnostics.view")
+            session_id = self._remote_part(path, 3)
+            action = self._remote_part(path, 4)
+            if action == "snapshot":
+                return service.live_snapshot(
+                    identity,
+                    session_id,
+                    session_token=self._query_value(query, "session_token") or "",
+                )
+            return service.refresh(identity, session_id)
+        raise APIError(404, f"unknown remote workstation endpoint: {path}")
+
+    def _remote_evidence_record(self, identity, evidence_id):
+        path, record = self.remote.evidence_file(identity, evidence_id)
+        public = dict(record)
+        public["url"] = f"/api/remote/evidence/{evidence_id}/file"
+        public["exists"] = path.is_file()
+        return public
+
+    def _remote_post(self, path, body):
+        service = self.remote
+        if path == "/api/remote/sessions":
+            identity = self._identity(body=body, permission="diagnostics.run")
+            return 201, service.connect(
+                identity,
+                body.get("device_ref"),
+                consent=body.get("consent") is True,
+                case_reference=body.get("case_reference"),
+                diagnostic_session_id=body.get("diagnostic_session_id"),
+            )
+        if not path.startswith("/api/remote/sessions/"):
+            raise APIError(404, f"unknown remote workstation endpoint: {path}")
+        session_id = self._remote_part(path, 3)
+        action = self._remote_part(path, 4)
+        if action == "start":
+            identity = self._identity(body=body, permission="diagnostics.run")
+            return 200, service.start(identity, session_id)
+        if action in {"stop", "abort"}:
+            identity = self._identity(body=body, permission="diagnostics.run")
+            reason = str(body.get("reason") or "").strip()[:120]
+            if action == "abort":
+                return 200, service.abort(identity, session_id, reason)
+            return 200, service.stop(
+                identity, session_id,
+                reason=reason if reason in {
+                    "technician_stopped", "technician_disconnect",
+                    "power_button", "user_request",
+                } else "technician_stopped",
+            )
+        if action == "input":
+            identity = self._identity(body=body, permission="diagnostics.run")
+            command = body.get("command")
+            if not isinstance(command, dict):
+                command = body
+            return 200, service.input(identity, session_id, command)
+        if action == "stream-ticket":
+            identity = self._identity(body=body, permission="diagnostics.view")
+            return 200, service.issue_stream_ticket(identity, session_id)
+        if action == "screenshot":
+            identity = self._identity(body=body, permission="diagnostics.run")
+            return 200, service.screenshot(
+                identity, session_id,
+                case_reference=body.get("case_reference"),
+                diagnostic_session_id=body.get("diagnostic_session_id"),
+            )
+        if action == "record" and self._remote_part(path, 5) == "start":
+            identity = self._identity(body=body, permission="diagnostics.run")
+            return 200, service.record_start(identity, session_id)
+        if action == "record" and self._remote_part(path, 5) == "stop":
+            identity = self._identity(body=body, permission="diagnostics.run")
+            return 200, service.record_stop(identity, session_id)
+        raise APIError(404, f"unknown remote workstation endpoint: {path}")
+
+    def _remote_websocket(self, path, query):
+        ticket = self._query_value(query, "ticket") or ""
+        _session, stream = self.remote.redeem_stream_ticket(ticket)
+        key = self.headers.get("Sec-WebSocket-Key", "").strip()
+        if (
+            not key
+            or self.headers.get("Upgrade", "").lower() != "websocket"
+            or self.headers.get("Sec-WebSocket-Version", "").strip() != "13"
+        ):
+            raise APIError(400, "a WebSocket upgrade request is required")
+        accept = base64.b64encode(hashlib.sha1(
+            (key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")
+        ).digest()).decode("ascii")
+        self.send_response(101, "Switching Protocols")
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", accept)
+        self.end_headers()
+        self.wfile.flush()
+        self.close_connection = True
+        self.connection.settimeout(15)
+        awaiting_keyframe = True
+        try:
+            stream.request_keyframe()
+        except StreamError:
+            pass
+        try:
+            while True:
+                frame = stream.get(timeout=1.0)
+                if frame is None:
+                    if not stream.health().get("connected"):
+                        break
+                    continue
+                kind = frame[4] if len(frame) > 5 else 0
+                flags = frame[5] if len(frame) > 5 else 0
+                if kind == 3:
+                    if awaiting_keyframe and not (flags & 1):
+                        continue
+                    awaiting_keyframe = False
+                elif kind not in {2, 5}:
+                    continue
+                self._ws_binary(frame)
+        except (OSError, ValueError):
+            pass
+        finally:
+            try:
+                self.connection.close()
+            except OSError:
+                pass
+
+    def _ws_binary(self, payload):
+        length = len(payload)
+        header = bytearray([0x82])
+        if length < 126:
+            header.append(length)
+        elif length < 65536:
+            header.append(126)
+            header.extend(struct.pack("!H", length))
+        else:
+            header.append(127)
+            header.extend(struct.pack("!Q", length))
+        self.wfile.write(bytes(header))
+        self.wfile.write(payload)
+        self.wfile.flush()
+
+    def _remote_evidence_file(self, path, query):
+        evidence_id = self._remote_part(path, 3)
+        identity = self._identity(query=query, permission="diagnostics.view")
+        file_path, record = self.remote.evidence_file(identity, evidence_id)
+        try:
+            data = file_path.read_bytes()
+        except OSError as exc:
+            raise APIError(404, "evidence file is missing") from exc
+        self.send_response(200)
+        self.send_header(
+            "Content-Type", str(record.get("media_type") or "application/octet-stream")
+        )
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header(
+            "Content-Disposition",
+            f'inline; filename="{record.get("file") or "evidence"}"',
+        )
+        self.end_headers()
+        self.wfile.write(data)
+
     def _read_json(self):
         header = self.headers.get("Content-Length")
         if not header:
@@ -1781,7 +2018,7 @@ class FirmwareAPIServer(ThreadingHTTPServer):
 
     def __init__(self, address, workspace, diagnostics, repair, quality, security,
                  dashboard=None, connectivity=None, pilot=None, feedback=None,
-                 release=None, packages=None, maintenance=None):
+                 release=None, packages=None, maintenance=None, remote=None):
         self.workspace = workspace
         self.diagnostics = diagnostics
         self.repair = repair
@@ -1823,20 +2060,32 @@ class FirmwareAPIServer(ThreadingHTTPServer):
         self.maintenance = maintenance or MaintenanceService(
             db_path, audit=security.audit, rbac=security.rbac
         )
+        self.remote = remote or RemoteWorkstationService(
+            db_path,
+            config=RemoteWorkstationConfig.load(
+                root=Path(__file__).resolve().parents[2]
+            ),
+            audit=security.audit,
+            rbac=security.rbac,
+            diagnostics=self.diagnostics,
+        )
         super().__init__(address, FirmwareAPIHandler)
 
     def close(self):
         """Stop the in-process scheduler before releasing the listener."""
         try:
-            self.maintenance.stop_scheduler()
+            self.remote.close_all()
         finally:
-            super().server_close()
+            try:
+                self.maintenance.stop_scheduler()
+            finally:
+                super().server_close()
 
 
 def build_server(host="127.0.0.1", port=8765, db_path=None, diagnostics=None,
                  repair=None, quality=None, security=None, dashboard=None,
                  connectivity=None, pilot=None, feedback=None, release=None,
-                 packages=None, maintenance=None):
+                 packages=None, maintenance=None, remote=None):
     workspace = FirmwareWorkspaceService(db_path)
     diagnostics = diagnostics or DiagnosticsWorkspaceService(db_path)
     repair = repair or RepairWorkspaceService(
@@ -1855,7 +2104,7 @@ def build_server(host="127.0.0.1", port=8765, db_path=None, diagnostics=None,
     )
     return FirmwareAPIServer(
         (host, port), workspace, diagnostics, repair, quality, security, dashboard,
-        connectivity, pilot, feedback, release, packages, maintenance,
+        connectivity, pilot, feedback, release, packages, maintenance, remote,
     )
 
 

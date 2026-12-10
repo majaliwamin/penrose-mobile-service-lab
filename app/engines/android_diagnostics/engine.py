@@ -26,9 +26,11 @@ PROPERTY_PATTERN = re.compile(
     r"\s*:\s*(?:\[(?P<bracketed_value>.*)\]|(?P<plain_value>.*?))\s*$"
 )
 
-# ADB serials are opaque tokens (often hexadecimal, "emulator-5554", or
-# host:port). Reject whitespace and shell metacharacters even though argument
-# arrays already prevent shell interpretation.
+# ADB serials are opaque tokens (often hexadecimal, "emulator-5554",
+# "host:port", or a wireless mDNS instance such as
+# "adb-RZ8W408X4SH-BJu9eu._adb-tls-connect._tcp"). Reject whitespace and shell
+# metacharacters even though argument arrays already prevent shell
+# interpretation.
 SERIAL_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
 
 VALID_ADB_STATES = {

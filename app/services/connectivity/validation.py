@@ -13,7 +13,6 @@ import ipaddress
 import re
 
 from app.engines.android_diagnostics.engine import is_valid_serial
-from app.services.diagnostics.redaction import redact_value
 
 _HOSTNAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
 _FORBIDDEN = re.compile(r"[\s;|&`<>$\"'\\()]")
@@ -149,6 +148,10 @@ def mask_endpoint(value):
 
 def redact_mapping(values):
     """Recursively redact log-like metadata before persistence or display."""
+    # Imported lazily to avoid a package import cycle when connectivity is the
+    # first service imported in a process (for example the Phase 24 module).
+    from app.services.diagnostics.redaction import redact_value
+
     return redact_value(values)
 
 
