@@ -40,7 +40,12 @@ jobs:
       - name: Build and test Penrose-derived Android capture server
         run: |
           chmod +x third_party/scrcpy/gradlew
-          third_party/scrcpy/gradlew -p third_party/scrcpy :server:test :server:assembleRelease --no-daemon
+          for attempt in 1 2 3; do
+            third_party/scrcpy/gradlew -p third_party/scrcpy :server:test :server:assembleRelease --no-daemon --max-workers=2 && exit 0
+            echo "Android source build attempt $attempt failed; retrying after dependency backoff."
+            sleep 20
+          done
+          exit 1
 
       - name: Verify server artifact exists
         run: test -s third_party/scrcpy/server/build/outputs/apk/release/server-release-unsigned.apk
