@@ -49,11 +49,23 @@ jobs:
         run: |
           chmod +x third_party/scrcpy/gradlew
           for attempt in 1 2 3; do
-            third_party/scrcpy/gradlew -p third_party/scrcpy :server:test :server:assembleRelease --no-daemon --max-workers=2 && exit 0
+            third_party/scrcpy/gradlew -p third_party/scrcpy :server:test :server:packagePenroseServerArtifact --no-daemon --max-workers=2 && exit 0
             echo "Android source build attempt $attempt failed; retrying after dependency backoff."
             sleep 20
           done
           exit 1
 
-      - name: Verify server artifact exists
-        run: test -s third_party/scrcpy/server/build/outputs/apk/release/server-release-unsigned.apk
+      - name: Verify source-built Penrose server artifact and digest
+        run: |
+          test -s third_party/scrcpy/build/penrose-artifacts/penrose-server.jar
+          test -s third_party/scrcpy/build/penrose-artifacts/penrose-server.sha256
+          cd third_party/scrcpy/build/penrose-artifacts
+          sha256sum --check penrose-server.sha256
+
+      - name: Publish build artifact for Penrose packaging
+        uses: actions/upload-artifact@v4
+        with:
+          name: penrose-android-server-v5.0.1
+          path: third_party/scrcpy/build/penrose-artifacts/
+          if-no-files-found: error
+          retention-days: 14
