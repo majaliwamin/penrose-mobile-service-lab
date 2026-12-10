@@ -146,6 +146,14 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     raise APIError(500, "web UI is unavailable") from exc
                 self._send_html(html)
                 return
+            if method == "GET" and path == "/screen-mirror":
+                mirror_ui = Path(__file__).with_name("static") / "screen_mirror.html"
+                try:
+                    html = mirror_ui.read_text(encoding="utf-8")
+                except OSError as exc:
+                    raise APIError(500, "screen-mirroring workspace is unavailable") from exc
+                self._send_html(html)
+                return
             if method == "GET" and path == "/dead-phone":
                 dead_phone_ui = Path(__file__).with_name("static") / "dead_phone.html"
                 try:
@@ -472,6 +480,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "GET /api/connectivity/usb", "GET /api/connectivity/toolchain",
                     "GET /api/connectivity/apple",
                     "GET /api/connectivity/audit", "GET /api/connectivity/report",
+                    "GET /screen-mirror", "GET /api/screen-mirror/status",
+                    "POST /api/screen-mirror/start", "POST /api/screen-mirror/stop",
                     "POST /api/connectivity/device-diagnostics",
                     "POST /api/connectivity/verification",
                     "POST /api/connectivity/refresh", "POST /api/connectivity/mdns",
@@ -671,6 +681,10 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 ),
                 "evidence": evidence,
             }
+
+        if path == "/api/screen-mirror/status":
+            self._identity(query=query, permission="diagnostics.view")
+            return 200, self.server.screen_mirror.status()
 
         connectivity = self.connectivity
         if path.startswith("/api/connectivity"):
@@ -1113,6 +1127,16 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 return 200, assess_dead_phone(payload)
             except (TypeError, ValueError) as exc:
                 raise APIError(400, str(exc)) from exc
+
+        if path == "/api/screen-mirror/start":
+            identity = self._identity(body=body, permission="diagnostics.run")
+            return 200, self.server.screen_mirror.start(
+                identity, serial=body.get("serial"), mode=body.get("mode"),
+                allow_control=self._as_bool(body.get("allow_control", False), "allow_control"),
+            )
+        if path == "/api/screen-mirror/stop":
+            identity = self._identity(body=body, permission="diagnostics.run")
+            return 200, self.server.screen_mirror.stop(identity)
 
         connectivity = self.connectivity
         connectivity_actions = {
@@ -1792,6 +1816,8 @@ class FirmwareAPIServer(ThreadingHTTPServer):
             audit=security.audit,
             rbac=security.rbac,
         )
+        from app.services.connectivity.screen_mirror import ScreenMirrorService
+        self.screen_mirror = ScreenMirrorService(self.connectivity)
         self.device_diagnostics = AndroidDeviceDiagnostics(self.connectivity)
         self.pcb_verification = PhysicalPCBVerificationService(getattr(workspace, "db_path", None))
         self.intelligence = PenroseIntelligence()
