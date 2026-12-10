@@ -22,7 +22,7 @@ MAX_VIDEO_DIMENSION = 16_384
 VIDEO_CODECS = {
     b"h264": ("h264", "video/avc"),
     b"h265": ("h265", "video/hevc"),
-    b"av1\x00": ("av1", "video/av01"),
+    b"\x00av1": ("av1", "video/av01"),
     b"\x00vp8": ("vp8", "video/vp8"),
     b"\x00vp9": ("vp9", "video/vp9"),
 }
