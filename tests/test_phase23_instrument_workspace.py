@@ -167,7 +167,7 @@ def test_independent_revision_requires_matching_approved_pcb_record(tmp_path):
             "source_url": "https://example.com/board-reference",
             "source_title": "Board reference",
             "image_base64": base64.b64encode(
-                b"\\x89PNG\\r\\n\\x1a\\n" + b"test-image-data"
+                b"\x89PNG\r\n\x1a\n" + b"test-image-data"
             ).decode("ascii"),
         },
         actor="technician-a",
