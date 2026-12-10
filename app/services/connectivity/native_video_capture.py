@@ -15,7 +15,6 @@ from typing import BinaryIO
 
 from app.services.connectivity.penrose_mirror_protocol import (
     EncodedVideoPacket,
-    MirrorProtocolError,
     ScrcpyVideoStreamReader,
     VideoSessionMetadata,
     VideoStreamHeader,
@@ -110,8 +109,6 @@ class NativeVideoCapturePipeline:
                 key_frames=key_frames,
                 stopped=stopped,
             )
-        except MirrorProtocolError:
-            raise
         finally:
             self._running.clear()
 
