@@ -6,7 +6,6 @@ from types import ModuleType, SimpleNamespace
 import pytest
 
 from app.services.connectivity.native_adb import (
-    NativeADBConnectionError,
     NativeADBTransport,
 )
 
