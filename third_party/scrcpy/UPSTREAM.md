@@ -27,3 +27,8 @@ The Android server artifact is produced at `third_party/scrcpy/server/build/outp
 The initial Penrose patch keeps the upstream Android package namespace for compatibility with the source-derived protocol. The server is modified to default to video-only and view-only operation, and Penrose forces audio off before capture starts. The host engine must explicitly request control only after a separately consented and authorized session.
 
 The upstream native C desktop client has not been imported into Penrose. Penrose's next source work is the host-side transport/decoder/stream bridge; the native desktop SDL window must not be used as the browser presentation layer.
+
+
+## Penrose host-side protocol work
+
+Penrose now contains a separately authored, bounded Python reader at `app/services/connectivity/penrose_mirror_protocol.py`. It parses the wire framing emitted by the imported `Streamer.java` implementation (codec identifier, 12-byte session metadata, and 12-byte packet metadata). This is Penrose code, not copied upstream code. It does not decode video, establish ADB sockets or deliver frames to a browser yet.
