@@ -105,3 +105,11 @@ The upstream implementation is a multi-language system, not a single Python modu
 - The upstream README describes USB and TCP/IP transport, video and audio forwarding, and keyboard/mouse control. Penrose's first delivery will focus on video-only, view-only by default; audio and input control remain separately gated features.
 
 This audit means a faithful source-derived implementation needs both an Android-side Java build and a host-side native build. It cannot be honestly delivered as a Python-only wrapper. M1 must produce a reproducible Windows build first, including an explicit dependency/licence inventory, before source files are imported or rewritten.
+
+
+## Source integration progress
+
+- Imported and adapted the pinned Android server source (91 Java files) and verified its Android API 36 build plus Java unit tests in GitHub Actions.
+- Added `app/services/connectivity/native_mirroring.py` for consent-gated Penrose session lifecycle and one-time gateway authentication.
+- Added `app/services/connectivity/penrose_mirror_protocol.py`, a bounded parser for the server's codec header, session metadata, codec-configuration packets, key-frame flags, timestamps and encoded video payloads. It handles H.264, H.265, AV1, VP8 and VP9 identifiers and rejects malformed, truncated or oversized packets.
+- The parser is not a video decoder or WebRTC transport. No browser video is claimed until the host engine connects the ADB socket, decodes frames and negotiates the browser stream.
