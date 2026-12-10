@@ -238,6 +238,7 @@ public final class Server {
         prepareMainLooper();
 
         Options options = Options.parse(args);
+        options.applyPenroseSessionPolicy();
 
         Ln.disableSystemStreams();
         Ln.initLogLevel(options.getLogLevel());
