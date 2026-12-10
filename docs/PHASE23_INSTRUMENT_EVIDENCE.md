@@ -113,3 +113,13 @@ The main workspace navigation exposes `Instrument Lab`, served at
 measurement capture and history review. It reuses the existing same-origin
 Penrose session token and calls the permission-protected APIs. It does not
 attempt device discovery or instrument I/O.
+
+### PCB revision trust boundary
+
+A revision entered without an approved PCB verification record is stored as
+`technician_reported`; it is not eligible for reference comparison. To record
+an independently verified revision, the measurement must reference an existing
+PCB verification record with status `approved`, and its manufacturer, exact
+model and board revision must match. Pending, rejected, missing or mismatched
+records are refused. The existing independent-review workflow remains the
+authority; the Instrument Lab cannot approve its own PCB evidence.
