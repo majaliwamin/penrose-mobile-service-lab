@@ -134,7 +134,7 @@ def test_duplicate_evidence_id_is_rejected(tmp_path):
     body = {
         "instrument_record_id": instrument["id"],
         "repair_record_id": repair_id,
-        "evidence": evidence(),
+        "evidence": evidence(source_id="meter:bench-05"),
     }
     service.record_measurement(body)
     with pytest.raises(ValueError, match="already been recorded"):
