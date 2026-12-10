@@ -30,6 +30,12 @@ def test_dead_phone_laboratory_page_is_served(api):
         assert "Run ADB / Fastboot / raw USB discovery" in page
         assert "/api/diagnostics/dead-phone-assessment" in page
         assert "sessionStorage" in page
+        assert "Enable sound alerts" in page
+        assert "Connection successful" in page
+        assert "Diagnosis in progress" in page
+        assert "Assessment completed" in page
+        assert "Assessment request aborted" in page
+        assert "aria-live=\"polite\"" in page
 
 
 def test_dead_phone_assessment_api_returns_conservative_intake(api):

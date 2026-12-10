@@ -12,6 +12,8 @@ import math
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from app.services.connectivity.usb_stability import summarize_usb_stability
+
 ASSESSMENT_STATES = {
     "intake_only",
     "usb_path_unavailable",
@@ -123,6 +125,8 @@ def assess_dead_phone(payload: dict[str, Any]) -> dict[str, Any]:
         usb_path_available = None
         usb_path_status = "not_independently_verified"
 
+    usb_stability = summarize_usb_stability(payload.get("usb_discovery_history"))
+
     bench_used = bool(payload.get("bench_supply_used", False))
     bench_gates = {
         "qualified_technician_confirmed": bool(payload.get("qualified_technician_confirmed", False)),
@@ -144,8 +148,6 @@ def assess_dead_phone(payload: dict[str, Any]) -> dict[str, Any]:
         "usb_not_detected", "charging_port_damaged", "charging_port_disconnected"
     }
     if usb_unavailable:
-        # A reported symptom is not an independent USB-path test.
-        # Keep the case in evidence gathering until discovery or measurements establish the path.
         state = "bench_evidence_recorded" if bench_used else "awaiting_qualified_measurements"
         next_steps = [
             "Record the physical connector and flex condition; do not treat absent USB enumeration as proof that the mainboard is dead.",
@@ -191,6 +193,7 @@ def assess_dead_phone(payload: dict[str, Any]) -> dict[str, Any]:
             "evidence_origin": "client_submitted_scan_observation",
             "trusted_as_server_verified": False,
         },
+        "usb_stability_evidence": usb_stability,
         "bench_supply_used": bench_used,
         "bench_safety_confirmations": bench_gates,
         "measurements": [item.to_dict() for item in measurements],
@@ -205,6 +208,7 @@ def assess_dead_phone(payload: dict[str, Any]) -> dict[str, Any]:
         "limitations": [
             "A positive supported-interface observation confirms only that interface was seen; an empty or failed scan does not prove physical USB-path unavailability.",
             "USB discovery submitted by the browser is recorded as a client observation and is not cryptographically or server-side attested.",
+            "Repeated USB scans describe host enumeration only; they do not isolate cable, connector, port or board faults.",
             "A missing USB connection does not prove that the phone or motherboard is electrically dead.",
             "A recorded voltage, current or resistance value is not interpreted using universal thresholds.",
             "No PMIC, charging IC, CPU, RAM, storage or board fault is declared without corroborating evidence.",
