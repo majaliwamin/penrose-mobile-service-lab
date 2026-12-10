@@ -3,6 +3,7 @@
 Status: architecture decision and implementation plan  
 Target: Penrose-owned source code; no separately installed scrcpy executable  
 Upstream project: https://github.com/Genymobile/scrcpy  
+Initial source baseline: scrcpy v5.0.1, commit `a60891aea193d92e7e5c3942700eca63f9d19a5f` (annotated tag `v5.0.1`)  
 Upstream licence: Apache License 2.0 (verify and preserve the exact notices for every imported file)
 
 ## Decision
