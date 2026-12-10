@@ -33,6 +33,7 @@ from app.services.connectivity.service import (
 from app.services.connectivity.validation import ConnectivityValidationError
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
+from app.services.diagnostics.instrument_workspace import InstrumentWorkspaceService
 from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
 from app.services.diagnostics.physical_pcb_verification import (
     PCBVerificationError,
@@ -505,6 +506,9 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "GET /api/diagnostics/settings", "GET /api/diagnostics/sessions",
                     "GET /api/diagnostics/session/{id}", "GET /api/diagnostics/repair-records",
                     "GET /api/diagnostics/instruments", "GET /api/diagnostics/instrument-capabilities",
+                    "GET /api/diagnostics/instrument-registry", "GET /api/diagnostics/instrument-measurements",
+                    "POST /api/diagnostics/instrument-registry", "POST /api/diagnostics/instrument-measurement",
+                    "POST /api/diagnostics/instrument-registry/{id}/retire",
                     "GET /api/diagnostics/reports",
                     "GET /dead-phone", "POST /api/diagnostics/dead-phone-assessment", "GET /api/diagnostics/dead-phone-usb-scan",
                     "GET /api/diagnostics/dead-phone-raw-usb-scan",
@@ -840,6 +844,24 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 "physical_validation": "not_run",
                 "note": "Driver availability is detected; no reading is simulated.",
             }
+        if path == "/api/diagnostics/instrument-registry":
+            self._identity(query=query, permission="diagnostics.view")
+            return 200, {"instruments": self.server.instrument_workspace.list_instruments(
+                status=self._query_value(query, "status"),
+                limit=self._as_int(self._query_value(query, "limit"), "limit")
+                if self._query_value(query, "limit") else 100,
+            )}
+        if path == "/api/diagnostics/instrument-measurements":
+            self._identity(query=query, permission="diagnostics.view")
+            filters = {}
+            for key in ("instrument_record_id", "diagnostic_session_id", "repair_record_id", "limit"):
+                value = self._query_value(query, key)
+                if value:
+                    filters[key] = self._as_int(value, key)
+            metric = self._query_value(query, "metric")
+            if metric:
+                filters["metric"] = metric
+            return 200, {"measurements": self.server.instrument_workspace.list_measurements(**filters)}
         if path == "/api/diagnostics/reports":
             filters = {}
             session = self._query_value(query, "session_id")
@@ -1466,6 +1488,23 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             return 200, assessment.to_dict()
 
         diagnostics = self.diagnostics
+        if path == "/api/diagnostics/instrument-registry":
+            identity = self._identity(body=body, permission="diagnostics.run")
+            return 201, self.server.instrument_workspace.register_instrument(
+                body.get("instrument", body), actor=identity.get("actor", "local-technician")
+            )
+        if path == "/api/diagnostics/instrument-measurement":
+            identity = self._identity(body=body, permission="diagnostics.run")
+            return 201, self.server.instrument_workspace.record_measurement(
+                body, actor=identity.get("actor", "local-technician")
+            )
+        if path.startswith("/api/diagnostics/instrument-registry/") and path.endswith("/retire"):
+            identity = self._identity(body=body, permission="diagnostics.run")
+            instrument_id = self._as_int(path.rsplit("/", 2)[-2], "instrument_record_id")
+            return 200, self.server.instrument_workspace.retire_instrument(
+                instrument_id, actor=identity.get("actor", "local-technician"),
+                reason=body.get("reason"),
+            )
         if path == "/api/diagnostics/cancel":
             return 200, diagnostics.cancel(body.get("token"))
         if path == "/api/diagnostics/session":
@@ -1784,6 +1823,7 @@ class FirmwareAPIServer(ThreadingHTTPServer):
                  release=None, packages=None, maintenance=None):
         self.workspace = workspace
         self.diagnostics = diagnostics
+        self.instrument_workspace = InstrumentWorkspaceService(getattr(workspace, "db_path", None))
         self.repair = repair
         self.quality = quality
         self.security = security
