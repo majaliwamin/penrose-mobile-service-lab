@@ -14,6 +14,9 @@ import secrets
 from dataclasses import dataclass
 from typing import Protocol
 
+import logging
+
+_LOGGER = logging.getLogger(__name__)
 
 SERVER_VERSION = "5.0.1"
 SERVER_DEVICE_PATH = "/data/local/tmp/penrose-server.jar"
@@ -151,8 +154,11 @@ class NativeAndroidServerLauncher:
                     f"rm -f {SERVER_LOG_PATH}",
                     timeout_s=10.0,
                 )
-            except Exception:
-                pass
+            except Exception as cleanup_error:  # noqa: BLE001 - preserve the original launch failure.
+                _LOGGER.warning(
+                    "Android capture server cleanup failed (%s).",
+                    type(cleanup_error).__name__,
+                )
             if isinstance(exc, NativeServerLaunchError):
                 raise
             raise NativeServerLaunchError(
@@ -170,10 +176,10 @@ class NativeAndroidServerLauncher:
 
 
 __all__ = [
-    "NativeAndroidVideoSession",
-    "NativeAndroidServerLauncher",
-    "NativeServerLaunchError",
     "SERVER_DEVICE_PATH",
     "SERVER_LOG_PATH",
     "SERVER_VERSION",
+    "NativeAndroidServerLauncher",
+    "NativeAndroidVideoSession",
+    "NativeServerLaunchError",
 ]
