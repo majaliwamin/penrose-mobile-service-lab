@@ -93,5 +93,10 @@ def test_reference_for_another_board_revision_is_not_comparable():
 def test_missing_reference_and_conditions_stay_unavailable():
     item = validate_instrument_evidence(payload()).to_dict()
     assert compare_to_reference(item, None)["status"] == "unavailable"
-    ref = {"reference_id": "ref", "source": "manual"}
-    assert compare_to_reference(item, ref)["status"] == "not_comparable"
+    ref = {
+        "reference_id": "ref", "source": "manual",
+        "manufacturer": "Samsung", "model": "SM-M135F",
+        "physical_board_revision": "REV-verified-1",
+        "metric": "voltage", "unit": "V", "value": 3.8,
+    }
+    assert compare_to_reference(item, ref)["status"] == "insufficient_context"
