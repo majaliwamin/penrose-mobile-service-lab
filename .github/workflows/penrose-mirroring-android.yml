@@ -9,6 +9,9 @@ on:
     branches: ["**"]
     paths:
       - "third_party/scrcpy/**"
+      - "app/services/connectivity/native_mirroring.py"
+      - "tests/test_native_mirroring.py"
+      - "docs/PENROSE_NATIVE_MIRRORING_ENGINE.md"
 
 permissions:
   contents: read
@@ -28,6 +31,8 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install Android API 36
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
