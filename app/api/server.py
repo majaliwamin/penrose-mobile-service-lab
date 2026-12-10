@@ -147,6 +147,14 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     raise APIError(500, "web UI is unavailable") from exc
                 self._send_html(html)
                 return
+            if method == "GET" and path == "/instrument-lab":
+                instrument_ui = Path(__file__).with_name("static") / "instrument_lab.html"
+                try:
+                    html = instrument_ui.read_text(encoding="utf-8")
+                except OSError as exc:
+                    raise APIError(500, "instrument laboratory UI is unavailable") from exc
+                self._send_html(html)
+                return
             if method == "GET" and path == "/dead-phone":
                 dead_phone_ui = Path(__file__).with_name("static") / "dead_phone.html"
                 try:
