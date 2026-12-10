@@ -1852,8 +1852,9 @@ class FirmwareAPIServer(ThreadingHTTPServer):
         super().__init__(address, FirmwareAPIHandler)
 
     def close(self):
-        """Stop the in-process scheduler before releasing the listener."""
+        """Stop local background processes before releasing the listener."""
         try:
+            self.screen_mirror.shutdown()
             self.maintenance.stop_scheduler()
         finally:
             super().server_close()
