@@ -106,4 +106,4 @@ def test_missing_reference_and_conditions_stay_unavailable():
         "physical_board_revision": "REV-verified-1",
         "metric": "voltage", "unit": "V", "value": 3.8,
     }
-    assert compare_to_reference(item, ref)["status"] == "insufficient_context"
+    assert compare_to_reference(item, ref)["status"] == "insufficient_identity_verification"
