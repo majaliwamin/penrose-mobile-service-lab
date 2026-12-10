@@ -46,14 +46,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#07101c;border:1px so
 <label>Unit<select id="unit"><option>V</option><option>mV</option><option>A</option><option>mA</option><option>uA</option><option>ohm</option><option>kohm</option><option>Mohm</option><option>degC</option><option>Hz</option><option>kHz</option><option>MHz</option></select></label>
 <label>Phone manufacturer<input id="phone-manufacturer" maxlength="100" placeholder="Exact manufacturer"></label>
 <label>Exact phone model<input id="phone-model" maxlength="120" placeholder="Exact model code"></label>
-<label>Verified physical PCB revision<input id="board-revision" maxlength="120" placeholder="Independent verification required"></label>
-<label>Diagnostic session ID (optional)<input id="session-id" type="number" min="1" step="1" placeholder="Existing session ID"></label>
+<label>Physical PCB revision<input id="board-revision" maxlength="120" placeholder="Independent verification required"></label>
+<label>Approved PCB verification record ID (optional)<input id="pcb-verification-id" type="number" min="1" step="1" placeholder="Only an approved record ID"></label>\n<label>Diagnostic session ID (optional)<input id="session-id" type="number" min="1" step="1" placeholder="Existing session ID"></label>
 <label>Repair case ID (optional)<input id="repair-id" type="number" min="1" step="1" placeholder="Existing repair record ID"></label>
 <label>Evidence reference<input id="evidence-reference" maxlength="500" placeholder="Photo, worksheet or attachment reference"></label>
 <label>Technician/operator<input id="operator" maxlength="120" placeholder="Technician identifier"></label>
 <label>Test conditions<input id="conditions" maxlength="300" placeholder="e.g. battery disconnected; DC mode"></label>
 </div>
-<p class="muted small">Enter at least one existing session ID or repair case ID. Model and physical PCB revision must be independently verified. Manual readings are always labelled as technician-entered.</p>
+<p class="muted small">Enter at least one existing session ID or repair case ID. Model and PCB revision must be entered accurately. Without an approved PCB verification record ID, the revision is stored as technician-reported and cannot be used for reference comparison. Manual readings are always labelled as technician-entered.</p>
 <div class="actions"><button id="save-measurement">Save measurement</button><button class="secondary" id="refresh-history">Refresh history</button></div>
 </section>
 </div>
@@ -120,7 +120,7 @@ $("save-measurement").addEventListener("click",async()=>{
    observed_at:new Date().toISOString(),operator:$("operator").value.trim(),
    evidence_reference:$("evidence-reference").value.trim(),
    manufacturer:$("phone-manufacturer").value.trim(),model:$("phone-model").value.trim(),
-   physical_board_revision:$("board-revision").value.trim(),calibration_status:"unknown",
+   physical_board_revision:$("board-revision").value.trim(),physical_board_revision_status:$("pcb-verification-id").value.trim()?"independently_verified":"technician_reported",pcb_verification_record_id:$("pcb-verification-id").value.trim()?Number($("pcb-verification-id").value):null,calibration_status:"unknown",
    conditions:{method:"technician_manual_entry",description:$("conditions").value.trim()}
   };
   const body={instrument_record_id:Number(instrumentId),evidence};
