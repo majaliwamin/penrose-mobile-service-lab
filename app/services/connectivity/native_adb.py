@@ -32,6 +32,80 @@ class NativeADBResult:
     device: object | None = None
 
 
+
+class NativeADBLocalAbstractStream:
+    """File-like reader for one multiplexed ADB localabstract stream."""
+
+    def __init__(self, device, adb_info, constants, message_type):
+        self._device = device
+        self._adb_info = adb_info
+        self._constants = constants
+        self._message_type = message_type
+        self._buffer = bytearray()
+        self._eof = False
+        self._closed = False
+
+    def read(self, size: int = -1) -> bytes:
+        if self._closed or self._eof:
+            return b""
+        if size == 0:
+            return b""
+        while not self._buffer and not self._eof:
+            command, data = self._device._read_until(
+                [self._constants.CLSE, self._constants.WRTE],
+                self._adb_info,
+            )
+            if command == self._constants.CLSE:
+                self._device._io_manager.send(
+                    self._message_type(
+                        self._constants.CLSE,
+                        self._adb_info.local_id,
+                        self._adb_info.remote_id,
+                    ),
+                    self._adb_info,
+                )
+                self._eof = True
+                break
+            self._buffer.extend(data)
+        if size is None or size < 0:
+            result = bytes(self._buffer)
+            self._buffer.clear()
+            while not self._eof:
+                command, data = self._device._read_until(
+                    [self._constants.CLSE, self._constants.WRTE],
+                    self._adb_info,
+                )
+                if command == self._constants.CLSE:
+                    self._device._io_manager.send(
+                        self._message_type(
+                            self._constants.CLSE,
+                            self._adb_info.local_id,
+                            self._adb_info.remote_id,
+                        ),
+                        self._adb_info,
+                    )
+                    self._eof = True
+                else:
+                    result += data
+            return result
+        count = min(size, len(self._buffer))
+        result = bytes(self._buffer[:count])
+        del self._buffer[:count]
+        return result
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        if not self._eof:
+            try:
+                self._device._clse(self._adb_info)
+            except Exception as exc:  # noqa: BLE001 - best-effort stream teardown.
+                _LOGGER.debug("ADB stream close failed (%s).", type(exc).__name__)
+        self._eof = True
+        self._buffer.clear()
+
+
 class NativeADBTransport:
     """Own an in-process ADB connection without spawning adb.exe/adb."""
 
@@ -123,6 +197,35 @@ class NativeADBTransport:
                 f"Native ADB payload transfer failed ({type(exc).__name__})."
             ) from None
         return {"success": True, "bytes_sent": len(content), "destination": destination}
+
+    def open_localabstract(self, socket_name: str, *, timeout_s: float = 15.0):
+        """Open a bounded ADB localabstract stream without an adb executable.
+
+        Uses adb-shell's multiplexed ADB transaction primitives. The socket
+        name is restricted to Penrose's generated scrcpy_<scid> namespace.
+        """
+        import re
+
+        if self._device is None:
+            raise NativeADBConnectionError("No native ADB device is connected.")
+        if not isinstance(socket_name, str) or not re.fullmatch(r"scrcpy_[0-9a-f]{8}", socket_name):
+            raise ValueError("Only a Penrose-generated scrcpy socket name is allowed.")
+        if not 1.0 <= float(timeout_s) <= 120.0:
+            raise ValueError("timeout_s must be between 1 and 120 seconds.")
+        try:
+            from adb_shell import constants
+            from adb_shell.adb_message import AdbMessage
+            adb_info = self._device._open(
+                b"localabstract:" + socket_name.encode("ascii"),
+                float(timeout_s),
+                float(timeout_s),
+                float(timeout_s),
+            )
+        except Exception as exc:  # noqa: BLE001 - redact third-party ADB details.
+            raise NativeADBConnectionError(
+                f"Could not open the Penrose video socket ({type(exc).__name__})."
+            ) from None
+        return NativeADBLocalAbstractStream(self._device, adb_info, constants, AdbMessage)
 
     def close(self):
         device, self._device = self._device, None
