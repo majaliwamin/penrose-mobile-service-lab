@@ -113,7 +113,6 @@ $("save-measurement").addEventListener("click",async()=>{
   if(!session&&!repair)throw new Error("Enter an existing diagnostic session ID or repair case ID.");
   const selected=$("measurement-instrument").selectedOptions[0];
   if(!instrumentId||!selected)throw new Error("Register and select an instrument first.");
-  const label=selected.textContent;
   const sourceId=$("measurement-instrument").selectedOptions[0].dataset.sourceId;
   const evidence={
    evidence_id:"manual-"+crypto.randomUUID(),metric:$("metric").value,value:$("value").value,unit:$("unit").value,
