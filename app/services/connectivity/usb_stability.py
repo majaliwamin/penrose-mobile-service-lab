@@ -5,6 +5,8 @@ not a cable, connector, battery or motherboard electrical test.
 """
 from __future__ import annotations
 
+from itertools import pairwise
+
 
 def summarize_usb_stability(history):
     """Classify repeated USB scans; failed scans remain unknown observations."""
@@ -34,7 +36,7 @@ def summarize_usb_stability(history):
 
     positive = sum(completed)
     empty = len(completed) - positive
-    transitions = sum(left != right for left, right in zip(completed, completed[1:]))
+    transitions = sum(left != right for left, right in pairwise(completed))
 
     if not history:
         status = "not_provided"
