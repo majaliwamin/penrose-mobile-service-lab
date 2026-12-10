@@ -7,7 +7,6 @@ truncated or oversized packets before allocating their payload buffers.
 """
 
 from dataclasses import dataclass
-from typing import BinaryIO
 
 
 SESSION_FLAG = 1 << 63
@@ -54,7 +53,7 @@ class EncodedVideoPacket:
 class ScrcpyVideoStreamReader:
     """Read one scrcpy video channel using the server's binary framing."""
 
-    def __init__(self, stream: BinaryIO, *, max_packet_bytes=MAX_VIDEO_PACKET_BYTES):
+    def __init__(self, stream, *, max_packet_bytes=MAX_VIDEO_PACKET_BYTES):
         if not 1 <= int(max_packet_bytes) <= MAX_VIDEO_PACKET_BYTES:
             raise ValueError("max_packet_bytes must be between 1 and 32 MiB")
         self._stream = stream
