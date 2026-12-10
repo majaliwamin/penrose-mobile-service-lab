@@ -3,11 +3,13 @@ import json
 from datetime import UTC, datetime
 
 from app.core.audit import AuditService
+from app.core.config import db_path as default_db_path
 from app.core.database import get_session, init_db, session_scope
 from app.models.diagnostics import DiagnosticSession, RepairRecord
 from app.models.instruments import DiagnosticInstrument, InstrumentMeasurement
 from app.services.diagnostics.instrument_evidence import validate_instrument_evidence
 from app.services.diagnostics.redaction import mask_identifier, redact_value
+from app.services.diagnostics.physical_pcb_verification import PhysicalPCBVerificationService
 
 
 def _json(value):
@@ -35,9 +37,9 @@ class InstrumentWorkspaceService:
     """Persists workshop assets and evidence; it never probes hardware."""
 
     def __init__(self, db_path=None):
-        self.db_path = db_path
-        init_db(db_path)
-        self.audit = AuditService(db_path)
+        self.db_path = db_path or default_db_path()
+        init_db(self.db_path)
+        self.audit = AuditService(self.db_path)
 
     def register_instrument(self, payload, actor="local-technician"):
         if not isinstance(payload, dict):
@@ -105,6 +107,21 @@ class InstrumentWorkspaceService:
             raise TypeError("measurement must be an object")
         evidence_payload = payload.get("evidence", payload)
         evidence = validate_instrument_evidence(evidence_payload)
+        if evidence.physical_board_revision_status == "independently_verified":
+            verification = PhysicalPCBVerificationService(self.db_path).get(
+                evidence.pcb_verification_record_id
+            )
+            if verification.get("status") != "approved":
+                raise ValueError("PCB verification record is not independently approved")
+            expected = {
+                "manufacturer": evidence.manufacturer,
+                "model": evidence.model,
+                "board_revision": evidence.physical_board_revision,
+            }
+            mismatches = [key for key, value in expected.items()
+                          if str(verification.get(key, "")).casefold() != str(value).casefold()]
+            if mismatches:
+                raise ValueError("approved PCB verification record does not match the measurement identity")
         instrument_record_id = _positive_int(payload.get("instrument_record_id"), "instrument_record_id")
         diagnostic_session_id = payload.get("diagnostic_session_id")
         repair_record_id = payload.get("repair_record_id")
