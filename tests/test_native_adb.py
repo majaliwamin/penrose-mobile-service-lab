@@ -23,7 +23,7 @@ class FakeDevice:
         return "ok"
 
     def push(self, content, destination, **kwargs):
-        self.transfers.append((content, destination, kwargs))
+        self.transfers.append((content.read(), destination, kwargs))
 
     def close(self):
         self.closed = True
