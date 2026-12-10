@@ -8,8 +8,14 @@ from app.core.database import get_session, init_db, session_scope
 from app.models.diagnostics import DiagnosticSession, RepairRecord
 from app.models.instruments import DiagnosticInstrument, InstrumentMeasurement
 from app.services.diagnostics.instrument_evidence import validate_instrument_evidence
-from app.services.diagnostics.redaction import mask_identifier, redact_text, redact_value
-from app.services.diagnostics.physical_pcb_verification import PhysicalPCBVerificationService
+from app.services.diagnostics.physical_pcb_verification import (
+    PhysicalPCBVerificationService,
+)
+from app.services.diagnostics.redaction import (
+    mask_identifier,
+    redact_text,
+    redact_value,
+)
 
 
 def _json(value):
@@ -133,9 +139,14 @@ class InstrumentWorkspaceService:
                 raise ValueError("registered active instrument was not found")
             if evidence.source_id != instrument.instrument_id:
                 raise ValueError("evidence source_id must match the registered instrument_id")
-            if evidence.source_type == "instrument":
-                if instrument.protocol_status != "validated" or evidence.source_protocol_status != "validated":
-                    raise ValueError("instrument protocol must be validated in both registry and evidence")
+            if (
+                evidence.source_type == "instrument"
+                and (
+                    instrument.protocol_status != "validated"
+                    or evidence.source_protocol_status != "validated"
+                )
+            ):
+                raise ValueError("instrument protocol must be validated in both registry and evidence")
             if diagnostic_session_id is not None:
                 diagnostic_session_id = _positive_int(diagnostic_session_id, "diagnostic_session_id")
                 if session.get(DiagnosticSession, diagnostic_session_id) is None:
