@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, urlparse
 
 from app import __version__
 from app.core.audit import AuditService
+from app.core.config import db_path as default_db_path
 from app.core.logging import get_logger
 from app.models.firmware import SourceClassification
 from app.services.connectivity.device_diagnostics import (
@@ -1841,7 +1842,7 @@ class FirmwareAPIServer(ThreadingHTTPServer):
             rbac=security.rbac,
         )
         self.device_diagnostics = AndroidDeviceDiagnostics(self.connectivity)
-        self.pcb_verification = PhysicalPCBVerificationService(getattr(workspace, "db_path", None))
+        self.pcb_verification = PhysicalPCBVerificationService(getattr(workspace, "db_path", None) or default_db_path())
         self.intelligence = PenroseIntelligence()
         gateway = getattr(self.diagnostics, "gateway", None)
         register_paths = getattr(self.connectivity, "register_tool_path_target", None)
