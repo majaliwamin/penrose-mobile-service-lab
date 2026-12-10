@@ -122,7 +122,7 @@ class ADBTCPTransport:
         self.socket = self.connector((host, port), timeout=self.timeout)
         try:
             self.socket.settimeout(self.timeout)
-            banner = b"host::features=shell_v2,cmd,stat_v2,ls_v2;\\x00"
+            banner = b"host::features=shell_v2,cmd,stat_v2,ls_v2;\x00"
             self._send(ADBPacket(ADB_CNXN, ADB_VERSION, ADB_MAX_PAYLOAD, banner))
             auth_attempts = 0
             public_key_sent = False
