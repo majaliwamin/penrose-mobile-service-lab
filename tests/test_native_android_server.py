@@ -13,12 +13,12 @@ from app.services.connectivity.native_android_server import (
 
 class FakeStream:
     def __init__(self, marker=b"\x00"):
-        self.marker = marker
+        self.buffer = bytearray(marker + b"Penrose Test Phone".ljust(64, b"\x00"))
         self.closed = False
 
     def read(self, size):
-        assert size == 1
-        value, self.marker = self.marker[:size], self.marker[size:]
+        value = bytes(self.buffer[:size])
+        del self.buffer[:size]
         return value
 
     def close(self):
@@ -61,6 +61,7 @@ def test_launches_pinned_server_and_opens_video_socket_view_only():
     assert session.process_id == 4321
     assert session.scid == 0x1234
     assert session.socket_name == "scrcpy_00001234"
+    assert session.device_name == "Penrose Test Phone"
     assert transport.sockets[0][0] == "scrcpy_00001234"
     command = transport.commands[0][0]
     assert "com.genymobile.scrcpy.Server 5.0.1" in command
