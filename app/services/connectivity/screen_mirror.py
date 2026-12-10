@@ -119,6 +119,22 @@ class ScreenMirrorService:
             )
             return {**self.status(), "already_running": False}
 
+    def shutdown(self):
+        """Best-effort cleanup when the Penrose API process exits."""
+        with self._lock:
+            process = self._process
+            if process is not None and process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=2)
+            self._process = None
+            self._device_id = None
+            self._mode = None
+            self._started_at = None
+
     def stop(self, identity):
         self.connectivity.require_view(identity)
         self.connectivity.rbac.require(identity.get("role", "technician"), "diagnostics.run")
