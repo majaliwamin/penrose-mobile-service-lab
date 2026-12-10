@@ -5,6 +5,7 @@ reference limits. A measurement is comparable only to a reference for the same
 device model and independently verified physical board revision.
 """
 
+# ruff: noqa: I001
 from __future__ import annotations
 
 import math
