@@ -34,6 +34,9 @@ from app.services.connectivity.service import (
     ConnectivityWorkspaceService,
 )
 from app.services.connectivity.validation import ConnectivityValidationError
+from app.services.connectivity.guided_diagnostics import build_verification_report
+from app.services.connectivity.mirror import DeviceMirrorService, MirrorUnavailable
+from app.services.connectivity.wireless import WirelessSetupService
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.diagnostics.hardware_catalogue import validate_hardware_catalogue
@@ -123,6 +126,14 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         return self.server.pilot
 
     @property
+    def mirror(self):
+        return self.server.mirror
+
+    @property
+    def wireless(self):
+        return self.server.wireless
+
+    @property
     def feedback(self):
         return self.server.feedback
 
@@ -200,6 +211,10 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 and path.endswith("/file")
             ):
                 self._remote_evidence_file(path, query)
+            if method == "GET" and path == "/api/mirror/frame":
+                identity = self._connectivity_identity(query=query, action="view")
+                frame = self.mirror.frame(self._query_value(query, "serial"), identity)
+                self._send_bytes(200, "image/png", frame)
                 return
             if method == "GET":
                 status, payload = self._get(path, query)
@@ -215,6 +230,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             status, payload = 409, {"error": str(exc)}
         except ConnectivityBlocked as exc:
             status, payload = 429, {"error": str(exc)}
+        except MirrorUnavailable as exc:
+            status, payload = 503, {"error": str(exc)}
         except PermissionError as exc:
             status, payload = 403, {"error": str(exc)}
         except ConnectivityValidationError as exc:
@@ -526,6 +543,12 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "POST /api/connectivity/connect", "POST /api/connectivity/disconnect",
                     "POST /api/connectivity/tcpip", "POST /api/connectivity/pair",
                     "POST /api/connectivity/settings",
+                    "POST /api/connectivity/wireless/discover",
+                    "POST /api/connectivity/wireless/pair",
+                    "POST /api/connectivity/wireless/connect",
+                    "POST /api/connectivity/wireless/handover",
+                    "GET /api/mirror", "GET /api/mirror/frame?serial={serial}",
+                    "POST /api/mirror/input",
                     "GET /api/pilot", "GET /api/pilot/capabilities",
                     "GET /api/pilot/plans", "GET /api/pilot/plans/{id}",
                     "GET /api/pilot/runs", "GET /api/pilot/runs/{id}",
@@ -719,6 +742,9 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 ),
                 "evidence": evidence,
             }
+        if path == "/api/mirror":
+            identity = self._connectivity_identity(query=query, action="view")
+            return 200, self.mirror.status(identity)
 
         connectivity = self.connectivity
         if path.startswith("/api/connectivity"):
@@ -1111,6 +1137,10 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 context=body.get("context"), actor=identity.get("actor", "local-user"),
             )
         workspace = self.workspace
+        if path == "/api/mirror/input":
+            identity = self._connectivity_identity(body=body, action="input")
+            return 200, self.mirror.input(identity, body)
+
         permission = self._permission_for_post(path)
         if permission:
             self._identity(body=body, permission=permission)
@@ -1175,6 +1205,10 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             "/api/connectivity/disconnect": "disconnect",
             "/api/connectivity/tcpip": "tcpip",
             "/api/connectivity/pair": "pair",
+            "/api/connectivity/wireless/discover": "discovery",
+            "/api/connectivity/wireless/pair": "pair",
+            "/api/connectivity/wireless/connect": "connect",
+            "/api/connectivity/wireless/handover": "tcpip",
             "/api/connectivity/settings": "settings",
         }
         if path.startswith("/api/connectivity/"):
@@ -1182,6 +1216,22 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             if not action:
                 raise APIError(404, f"unknown connectivity endpoint: {path}")
             identity = self._connectivity_identity(body=body, action=action)
+            if path == "/api/connectivity/wireless/discover":
+                return 200, self.wireless.discover(identity)
+            if path == "/api/connectivity/wireless/pair":
+                return 200, self.wireless.pair(
+                    identity,
+                    pairing_code=body.get("pairing_code"),
+                    endpoint=body.get("endpoint") or None,
+                )
+            if path == "/api/connectivity/wireless/connect":
+                return 200, self.wireless.connect(identity)
+            if path == "/api/connectivity/wireless/handover":
+                return 200, self.wireless.handover(
+                    identity,
+                    serial=body.get("serial") or None,
+                    port=body.get("port") or None,
+                )
             if path == "/api/connectivity/refresh":
                 return 200, connectivity.refresh(identity)
             if path == "/api/connectivity/verification":
@@ -1974,6 +2024,14 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_bytes(self, status, content_type, body):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
     def _wants_html(self):
         return "text/html" in self.headers.get("Accept", "").lower()
 
@@ -2032,6 +2090,8 @@ class FirmwareAPIServer(ThreadingHTTPServer):
         self.device_diagnostics = AndroidDeviceDiagnostics(self.connectivity)
         self.pcb_verification = PhysicalPCBVerificationService(getattr(workspace, "db_path", None))
         self.intelligence = PenroseIntelligence()
+        self.mirror = DeviceMirrorService(self.connectivity)
+        self.wireless = WirelessSetupService(self.connectivity)
         gateway = getattr(self.diagnostics, "gateway", None)
         register_paths = getattr(self.connectivity, "register_tool_path_target", None)
         if gateway is not None and callable(register_paths):

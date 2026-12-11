@@ -56,6 +56,8 @@ ADB_SHELL_ALLOWLIST = {
     ("cat", "/proc/mounts"),
     ("cat", "/sys/class/thermal/thermal_zone0/temp"),
     ("cmd", "wifi", "status"),
+    ("ip", "route"),
+    ("ip", "-f", "inet", "addr", "show", "wlan0"),
     ("pm", "list", "features"),
     ("wm", "size"),
     ("wm", "density"),

@@ -332,6 +332,17 @@
     .dash-error { color: #ffc2c2 !important; }
     .dash-skeleton { color: #7f8db6; font-size: 11px; }
     #dashboard button:disabled { opacity: .45; cursor: not-allowed; }
+    .mirror-viewport {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      min-height: 340px; padding: 10px; border: 1px solid #22305a;
+      border-radius: 10px; background: #050b1d; overflow: auto;
+    }
+    .mirror-viewport img {
+      max-height: 620px; max-width: 100%; width: auto; height: auto;
+      cursor: crosshair; touch-action: none; user-select: none; border-radius: 6px;
+    }
+    .mirror-keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; }
+    .mirror-keys button { padding: 8px 6px; font-size: 11px; }
     @media (max-width: 1280px) {
       .dash-kpis { grid-template-columns: repeat(3, minmax(0,1fr)); }
       .span-5 { grid-column: span 6; } .span-4 { grid-column: span 6; }
@@ -385,6 +396,7 @@
             <button data-goto="intelligence"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a4 4 0 0 0-4 4v1a4 4 0 0 0-1 7.9V17a3 3 0 0 0 3 3h4a3 3 0 0 0 3-3v-1.1A4 4 0 0 0 16 8V7a4 4 0 0 0-4-4Z"/><path d="M9 11h.01M15 11h.01M9 15h6"/></svg>Penrose Intelligence</button>
             <a href="/dead-phone" class="dash-nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/></svg>Dead Phone Lab</a>
             <button data-goto="connectivity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8.5 14.5 5 18a4 4 0 0 1-6-6l3.5-3.5M15.5 9.5 19 6a4 4 0 0 1 6 6l-3.5 3.5M9 15l6-6"/></svg>Connectivity</button>
+            <button data-goto="mirror"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="12" height="9" rx="1.5"/><path d="M6 20h6m-3-3v3M18 7l3 3-3 3"/></svg>Screen Mirroring</button>
             <button data-goto="repair"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 4l6 6-4 4-6-6z"/><path d="M9 11 3 17l4 4 6-6"/></svg>Technician Workspace</button>
             <button data-goto="quality"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l3 3v15H6z"/><path d="m9 13 2 2 4-4"/></svg>QA &amp; Compliance</button>
             <button data-goto="inspector"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Firmware Inspector</button>
@@ -783,6 +795,23 @@
         </details>
       </div>
 
+      <div class="panel" style="margin-top:14px">
+        <h2>Set up Wi-Fi ADB without typing</h2>
+        <p class="muted">Use the USB cable one time, or let the app find the wireless debugging port. The only value you type is the six-digit code that Android shows on the phone.</p>
+        <div class="filters">
+          <button id="conn-wireless-scan" class="secondary">1. Find wireless debugging</button>
+          <select id="conn-wireless-target" aria-label="Pairing endpoint"><option value="">No pairing service found</option></select>
+          <input id="conn-wireless-code" inputmode="numeric" maxlength="6" placeholder="Six-digit code on the phone" aria-label="Pairing code">
+          <button id="conn-wireless-pair" data-dash-permission="diagnostics.run">2. Pair and connect</button>
+        </div>
+        <div class="actions">
+          <button id="conn-wireless-usb" class="secondary" data-dash-permission="diagnostics.run">Connect over Wi-Fi with the USB cable (no typing)</button>
+          <button id="conn-wireless-connect" class="secondary" data-dash-permission="diagnostics.run">Connect an already paired device</button>
+        </div>
+        <pre id="conn-wireless">No wireless setup run yet.</pre>
+        <p class="muted">The cable path reads the phone Wi-Fi address, turns on ADB over TCP and connects. Remove the cable after it succeeds. Android shows the pairing code only on the phone screen, so no tool can read it.</p>
+      </div>
+
       <div class="diag-grid" style="margin-top:14px">
         <div class="panel">
           <h3>Observed endpoints</h3>
@@ -854,6 +883,41 @@
         <div class="panel">
           <h3>Connectivity audit</h3>
           <div class="table-wrap"><table><thead><tr><th>Time</th><th>Action</th><th>Outcome</th><th>Target</th></tr></thead><tbody id="conn-audit"><tr><td colspan="4">No connectivity audit events.</td></tr></tbody></table></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab diagnostics" id="mirror">
+      <div class="safety-inline">Screen mirroring shows the screen of the connected device and forwards your taps, swipes, keys and typed text. Use it only on a device you own or are authorised to service.</div>
+      <div class="panel">
+        <h2>Screen mirroring</h2>
+        <div class="filters">
+          <select id="mirror-device" aria-label="Mirror device"><option value="">No device detected</option></select>
+          <button id="mirror-refresh" class="secondary">Refresh devices</button>
+          <button id="mirror-start">Start mirroring</button>
+          <button id="mirror-stop" class="secondary" disabled>Stop</button>
+        </div>
+        <p id="mirror-status" class="muted">Select a device, then start mirroring.</p>
+      </div>
+      <div class="diag-grid" style="margin-top:14px">
+        <div class="panel">
+          <h3>Device screen</h3>
+          <div class="mirror-viewport">
+            <img id="mirror-screen" alt="Connected device screen" draggable="false" hidden>
+            <p id="mirror-placeholder" class="muted">No frame yet. Start mirroring to show the device screen.</p>
+          </div>
+          <p class="muted">Click to tap. Press and drag to swipe. Hold still for a long press.</p>
+        </div>
+        <div class="panel">
+          <h3>Device keys</h3>
+          <div class="mirror-keys" id="mirror-keys"></div>
+          <h3>Type text</h3>
+          <div class="filters">
+            <input id="mirror-text" placeholder="Short text for the field in focus" spellcheck="false" maxlength="120">
+            <button id="mirror-text-send" class="secondary">Send text</button>
+          </div>
+          <p class="muted">Text goes to the field that has focus on the device. It is not saved.</p>
+          <pre id="mirror-log">No actions yet.</pre>
         </div>
       </div>
     </section>
@@ -1407,6 +1471,8 @@ Physical hardware and optional instrument validation are not claimed unless real
       if (name === "dashboard") dashRefresh().catch(() => {});
       if (name === "connectivity") connRefresh().catch(showError);
       if (name === "intelligence") aiLoadStatus().catch(showError);
+      if (name === "mirror") mirrorLoadDevices().catch(showError);
+      else mirrorStop();
       if (name === "pilot") pilotRefresh().catch(pilotLoadError);
       if (name === "maintenance") maintLoad().catch(showError);
       if (name === "about") aboutLoad().catch(showError);
@@ -1901,6 +1967,276 @@ Physical hardware and optional instrument validation are not claimed unless real
         connStatus(`${label} failed: ${error.message}`, true);
         throw error;
       }
+    }
+
+    // ---------------------------------------------------------- wireless setup
+    function connWireless(text, isError) {
+      const element = $("#conn-wireless");
+      element.textContent = typeof text === "string" ? text : pretty(text);
+      element.classList.toggle("dash-error", Boolean(isError));
+    }
+
+    async function connWirelessScan() {
+      connWireless("Looking for wireless debugging services…", false);
+      try {
+        const data = await api("/api/connectivity/wireless/discover", { method: "POST", body: "{}" });
+        const select = $("#conn-wireless-target");
+        select.replaceChildren(new Option("No pairing service found", ""));
+        (data.pairing || []).forEach((item) => {
+          select.appendChild(new Option(`${item.name} · port ${item.port}`, item.endpoint));
+        });
+        if ((data.pairing || []).length === 1) select.selectedIndex = 1;
+        const lines = [];
+        lines.push(`${(data.pairing || []).length} pairing service(s) and ${(data.connect || []).length} connection service(s) found.`);
+        if (!(data.pairing || []).length) {
+          lines.push("Open Wireless debugging on the phone and keep that screen open, then scan again.");
+        }
+        if ((data.usb || []).length) {
+          lines.push(`USB device ready: ${data.usb[0].serial_masked}. The cable button skips pairing.`);
+        }
+        if (data.detail) lines.push(data.detail);
+        connWireless(lines.join("\n"), false);
+        return data;
+      } catch (error) {
+        connWireless(`Wireless scan failed: ${error.message}`, true);
+        throw error;
+      }
+    }
+
+    async function connWirelessPair() {
+      const code = $("#conn-wireless-code").value.trim();
+      const endpoint = $("#conn-wireless-target").value;
+      if (!code) {
+        connWireless("Type the six-digit code shown on the phone.", true);
+        return;
+      }
+      connWireless("Pairing…", false);
+      try {
+        const result = await api("/api/connectivity/wireless/pair", {
+          method: "POST",
+          body: JSON.stringify({ pairing_code: code, endpoint }),
+        });
+        $("#conn-wireless-code").value = "";
+        const connected = Boolean(result.connect && result.connect.success);
+        if (connected) {
+          connWireless(`Paired and connected to ${result.connect.endpoint_masked}. The device is ready.`, false);
+          await connRefresh().catch(() => {});
+        } else {
+          const pairingDetail = (result.pairing && result.pairing.detail) || "pairing failed";
+          const connectDetail = (result.connect && result.connect.detail) || "";
+          connWireless(`Pairing result: ${pairingDetail}. ${connectDetail}`.trim(), true);
+        }
+      } catch (error) {
+        connWireless(`Pairing failed: ${error.message}`, true);
+      }
+    }
+
+    async function connWirelessHandover() {
+      connWireless("Reading the phone Wi-Fi address and turning on ADB over TCP…", false);
+      try {
+        const result = await api("/api/connectivity/wireless/handover", { method: "POST", body: "{}" });
+        if (result.success) {
+          connWireless(`Connected over Wi-Fi at ${result.endpoint_masked}. You can remove the USB cable.`, false);
+          await connRefresh().catch(() => {});
+        } else {
+          connWireless(`Wireless setup did not finish. ${result.detail || "Check that the phone is on Wi-Fi."}`, true);
+        }
+      } catch (error) {
+        connWireless(`Wireless setup failed: ${error.message}`, true);
+      }
+    }
+
+    async function connWirelessConnect() {
+      connWireless("Looking for an already paired device…", false);
+      try {
+        const result = await api("/api/connectivity/wireless/connect", { method: "POST", body: "{}" });
+        const connected = (result.connected || []).length > 0;
+        if (connected) {
+          connWireless(`Connected to ${result.connected[0].endpoint_masked}.`, false);
+        } else {
+          const first = (result.attempts || [])[0] || {};
+          connWireless(`No device connected. ${first.detail || "Pair first, or turn Wireless debugging on again."}`, true);
+        }
+        await connRefresh().catch(() => {});
+      } catch (error) {
+        connWireless(`Connect failed: ${error.message}`, true);
+      }
+    }
+
+    // ------------------------------------------------------- screen mirroring
+    const mirrorState = { timer: null, serial: "", url: "", busy: false, press: null };
+    const MIRROR_KEYS = [
+      ["back", "Back"], ["home", "Home"], ["recents", "Recents"],
+      ["enter", "Enter"], ["delete", "Delete"], ["tab", "Tab"],
+      ["menu", "Menu"], ["notifications", "Notifications"],
+      ["volume_up", "Vol +"], ["volume_down", "Vol -"],
+      ["power", "Power"], ["wakeup", "Wake"],
+    ];
+
+    function mirrorStatus(text, isError) {
+      const element = $("#mirror-status");
+      element.textContent = text;
+      element.classList.toggle("dash-error", Boolean(isError));
+    }
+
+    function mirrorLog(text) {
+      $("#mirror-log").textContent = text;
+    }
+
+    async function mirrorLoadDevices() {
+      const data = await api("/api/mirror");
+      const select = $("#mirror-device");
+      const current = mirrorState.serial || select.value;
+      select.replaceChildren(new Option("No device detected", ""));
+      (data.devices || []).forEach((device) => {
+        select.appendChild(new Option(`${device.serial_masked} — ${device.model}`, device.serial));
+      });
+      select.value = (data.devices || []).some((device) => device.serial === current) ? current : "";
+      if (!data.available) {
+        mirrorStatus(data.error || "ADB is not available.", true);
+      } else {
+        mirrorStatus(`${(data.devices || []).length} device(s) ready for mirroring.`, false);
+      }
+      return data;
+    }
+
+    async function mirrorFrame() {
+      if (!mirrorState.serial || mirrorState.busy) return;
+      mirrorState.busy = true;
+      try {
+        const token = sessionToken();
+        const response = await fetch(`/api/mirror/frame?serial=${encodeURIComponent(mirrorState.serial)}`, {
+          headers: token ? { "X-Session-Token": token } : {},
+        });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || `HTTP ${response.status}`);
+        }
+        const url = URL.createObjectURL(await response.blob());
+        if (mirrorState.url) URL.revokeObjectURL(mirrorState.url);
+        mirrorState.url = url;
+        $("#mirror-screen").src = url;
+        $("#mirror-screen").hidden = false;
+        $("#mirror-placeholder").hidden = true;
+      } catch (error) {
+        mirrorStatus(`Mirroring stopped: ${error.message}`, true);
+        mirrorStop();
+      } finally {
+        mirrorState.busy = false;
+      }
+    }
+
+    function mirrorStart() {
+      const serial = $("#mirror-device").value;
+      if (!serial) {
+        mirrorStatus("Select a device first.", true);
+        return;
+      }
+      mirrorStop();
+      mirrorState.serial = serial;
+      $("#mirror-start").disabled = true;
+      $("#mirror-stop").disabled = false;
+      mirrorStatus("Mirroring. The screen updates about once per second.", false);
+      mirrorFrame();
+      mirrorState.timer = setInterval(mirrorFrame, 1100);
+    }
+
+    function mirrorStop() {
+      if (mirrorState.timer) clearInterval(mirrorState.timer);
+      mirrorState.timer = null;
+      mirrorState.serial = "";
+      mirrorState.press = null;
+      $("#mirror-start").disabled = false;
+      $("#mirror-stop").disabled = true;
+      if (mirrorState.url) {
+        URL.revokeObjectURL(mirrorState.url);
+        mirrorState.url = "";
+      }
+      const image = $("#mirror-screen");
+      image.removeAttribute("src");
+      image.hidden = true;
+      $("#mirror-placeholder").hidden = false;
+    }
+
+    function mirrorPoint(event) {
+      const image = $("#mirror-screen");
+      const rect = image.getBoundingClientRect();
+      if (!rect.width || !rect.height || !image.naturalWidth) return null;
+      const x = Math.round(((event.clientX - rect.left) / rect.width) * image.naturalWidth);
+      const y = Math.round(((event.clientY - rect.top) / rect.height) * image.naturalHeight);
+      return {
+        x: Math.max(0, Math.min(x, image.naturalWidth - 1)),
+        y: Math.max(0, Math.min(y, image.naturalHeight - 1)),
+      };
+    }
+
+    async function mirrorInput(payload, label) {
+      if (!mirrorState.serial) return;
+      try {
+        await api("/api/mirror/input", {
+          method: "POST",
+          body: JSON.stringify({ serial: mirrorState.serial, ...payload }),
+        });
+        mirrorLog(`${label} sent.`);
+        mirrorFrame();
+      } catch (error) {
+        mirrorLog(`${label} failed: ${error.message}`);
+      }
+    }
+
+    function mirrorRenderKeys() {
+      const container = $("#mirror-keys");
+      container.replaceChildren();
+      MIRROR_KEYS.forEach(([key, label]) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "secondary";
+        button.textContent = label;
+        button.addEventListener("click", () => mirrorInput({ action: "key", key }, `Key ${label}`));
+        container.appendChild(button);
+      });
+    }
+
+    function mirrorBindScreen() {
+      const image = $("#mirror-screen");
+      image.addEventListener("pointerdown", (event) => {
+        if (!mirrorState.serial) return;
+        const point = mirrorPoint(event);
+        if (!point) return;
+        event.preventDefault();
+        mirrorState.press = { ...point, at: Date.now(), moved: false };
+        image.setPointerCapture(event.pointerId);
+      });
+      image.addEventListener("pointermove", (event) => {
+        const press = mirrorState.press;
+        if (!press) return;
+        const point = mirrorPoint(event);
+        if (!point) return;
+        if (Math.abs(point.x - press.x) > 12 || Math.abs(point.y - press.y) > 12) press.moved = true;
+      });
+      image.addEventListener("pointerup", (event) => {
+        const press = mirrorState.press;
+        if (!press) return;
+        mirrorState.press = null;
+        const end = mirrorPoint(event) || press;
+        const held = Date.now() - press.at;
+        if (press.moved) {
+          mirrorInput({ action: "swipe", x1: press.x, y1: press.y, x2: end.x, y2: end.y, duration: 220 }, "Swipe");
+        } else if (held > 650) {
+          mirrorInput({ action: "longpress", x: press.x, y: press.y }, "Long press");
+        } else {
+          mirrorInput({ action: "tap", x: press.x, y: press.y }, "Tap");
+        }
+      });
+      image.addEventListener("pointercancel", () => { mirrorState.press = null; });
+    }
+
+    function mirrorSendText() {
+      const input = $("#mirror-text");
+      const text = input.value.trim();
+      if (!text) return;
+      mirrorInput({ action: "text", text }, "Text");
+      input.value = "";
     }
 
     function diagStatus(text) {
@@ -3775,6 +4111,10 @@ Physical hardware and optional instrument validation are not claimed unless real
     $("#conn-verification-run").addEventListener("click", () => connRunVerification().catch(showError));
     $("#conn-device-diagnostics").addEventListener("click", () => connRunDeviceDiagnostics().catch(showError));
     $("#conn-mdns").addEventListener("click", () => connAction("/api/connectivity/mdns", {}, "mDNS scan").catch(showError));
+    $("#conn-wireless-scan").addEventListener("click", () => connWirelessScan().catch(() => {}));
+    $("#conn-wireless-pair").addEventListener("click", () => connWirelessPair().catch(() => {}));
+    $("#conn-wireless-usb").addEventListener("click", () => connWirelessHandover().catch(() => {}));
+    $("#conn-wireless-connect").addEventListener("click", () => connWirelessConnect().catch(() => {}));
     $("#conn-connect").addEventListener("click", () => {
       const endpoint = $("#conn-endpoint").value.trim();
       if (!endpoint) {
@@ -4104,6 +4444,18 @@ Physical hardware and optional instrument validation are not claimed unless real
     $("#dash-connectivity-refresh").addEventListener("click", () => {
       connRefresh().then(() => dashRefresh()).catch(showError);
     });
+    $("#mirror-refresh").addEventListener("click", () => mirrorLoadDevices().catch(showError));
+    $("#mirror-start").addEventListener("click", mirrorStart);
+    $("#mirror-stop").addEventListener("click", mirrorStop);
+    $("#mirror-text-send").addEventListener("click", mirrorSendText);
+    $("#mirror-text").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        mirrorSendText();
+      }
+    });
+    mirrorRenderKeys();
+    mirrorBindScreen();
     $("#dash-activity-all").addEventListener("click", () => {
       showTab("admin");
       $("#sec-load").click();
