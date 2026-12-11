@@ -126,7 +126,7 @@ def test_probe_ports_finds_a_local_listener():
 
 def test_connect_uses_a_given_port_without_a_search():
     connectivity = FakeConnectivity(devices="List of devices attached\n127.0.0.1:43111\tdevice\n")
-    service = RemoteAccessService(connectivity, probe=lambda host: pytest.fail("no search"))
+    service = RemoteAccessService(connectivity, probe=lambda host, **kwargs: pytest.fail("no search"))
     result = service.connect(endpoint="127.0.0.1:43111")
     assert result["success"] is True
     assert result["endpoint_masked"].endswith(":43111")
@@ -137,7 +137,7 @@ def test_connect_uses_a_given_port_without_a_search():
 def test_connect_reports_failure_when_adb_says_no():
     connectivity = FakeConnectivity(devices="List of devices attached\n", connect_ok=False)
     service = RemoteAccessService(
-        connectivity, probe=lambda host: [43095], handshake=lambda host, port: False,
+        connectivity, probe=lambda host, **kwargs: [43095], handshake=lambda host, port: False,
     )
     result = service.connect(endpoint="127.0.0.1:43095")
     assert result["success"] is False
@@ -147,7 +147,7 @@ def test_connect_reports_failure_when_adb_says_no():
 def test_connect_without_port_searches_then_connects():
     connectivity = FakeConnectivity(devices="List of devices attached\n10.0.0.5:40001\tdevice\n")
     service = RemoteAccessService(
-        connectivity, probe=lambda host: [40000, 40001],
+        connectivity, probe=lambda host, **kwargs: [40000, 40001],
         handshake=lambda host, port: port == 40001,
     )
     result = service.connect(endpoint="10.0.0.5")
@@ -157,7 +157,7 @@ def test_connect_without_port_searches_then_connects():
 
 def test_public_address_is_refused_with_a_clear_message():
     connectivity = FakeConnectivity()
-    service = RemoteAccessService(connectivity, probe=lambda host: [])
+    service = RemoteAccessService(connectivity, probe=lambda host, **kwargs: [])
     with pytest.raises(RemoteAccessError) as error:
         service.connect(endpoint="8.8.8.8")
     assert "private addresses" in str(error.value)
@@ -165,7 +165,7 @@ def test_public_address_is_refused_with_a_clear_message():
 
 def test_missing_peer_selection_is_refused():
     connectivity = FakeConnectivity()
-    service = RemoteAccessService(connectivity, probe=lambda host: [])
+    service = RemoteAccessService(connectivity, probe=lambda host, **kwargs: [])
     with pytest.raises(RemoteAccessError):
         service.connect()
 
@@ -180,10 +180,64 @@ def test_status_reports_setup_steps_when_tailscale_is_missing():
     assert connectivity.records == []
 
 
+def test_known_port_is_tried_before_any_search():
+    connectivity = FakeConnectivity(devices="List of devices attached\n10.0.0.5:40001\tdevice\n")
+    service = RemoteAccessService(
+        connectivity, probe=lambda host, **kwargs: pytest.fail("no search"),
+        handshake=lambda host, port: True,
+    )
+    service._ports["10.0.0.5"] = 40001
+    result = service.connect(endpoint="10.0.0.5")
+    assert result["success"] is True
+    assert connectivity.calls == [("connect", "10.0.0.5:40001")]
+
+
+def test_search_budget_gives_up_with_a_clear_message():
+    connectivity = FakeConnectivity(devices="List of devices attached\n")
+
+    def probe(host, deadline=None, report=None):
+        if deadline is None:
+            pytest.fail("the search needs a deadline")
+        if report:
+            report(3000, 31000, True)
+        return []
+
+    service = RemoteAccessService(
+        connectivity, probe=probe, handshake=lambda host, port: False,
+    )
+    result = service.connect(endpoint="10.0.0.5", budget_seconds=5)
+    assert result["success"] is False
+    assert "ran out of time" in result["detail"]
+    assert result["scan"]["gave_up"] is True
+
+    state = service.progress()
+    assert state["active"] is False
+    assert "Nothing answered" in state["message"]
+    assert "3,000" in state["message"]
+
+
+def test_progress_reports_the_ports_checked():
+    connectivity = FakeConnectivity(devices="List of devices attached\n")
+
+    def probe(host, deadline=None, report=None):
+        if report:
+            report(1500, 31000, False)
+        return []
+
+    service = RemoteAccessService(
+        connectivity, probe=probe, handshake=lambda host, port: False,
+    )
+    service.connect(endpoint="10.0.0.5")
+    state = service.progress()
+    assert state["phase"] == "failed"
+    assert state["percent"] == 0
+    assert "1,500" in state["message"]
+
+
 def test_pair_uses_the_six_digit_code_and_never_stores_it():
     connectivity = FakeConnectivity(devices="List of devices attached\n10.0.0.5:40002\tdevice\n")
     service = RemoteAccessService(
-        connectivity, probe=lambda host: [40001, 40002],
+        connectivity, probe=lambda host, **kwargs: [40001, 40002],
         handshake=lambda host, port: port == 40002,
     )
     result = service.pair(endpoint="10.0.0.5", pairing_code="123456")

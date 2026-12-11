@@ -826,7 +826,7 @@
           <button id="conn-remote-pair" class="secondary" data-dash-permission="diagnostics.run">3. Pair a new phone</button>
         </div>
         <pre id="conn-remote">No private network check run yet.</pre>
-        <p class="muted">The port search tests only the Android port range (30000 to 60999) on the selected private address, so it can take up to half a minute. The app remembers the port after the first success, so later connects are fast. The six-digit code is shown only on the phone. After the phone connects, use the Screen Mirroring tab as usual.</p>
+        <p class="muted">The app tries the last known port first, so a phone that worked before connects in a second or two. A full search then tests the Android port range (30000 to 60999) and shows its progress. It stops after 25 seconds and tells you what to do next. The six-digit code is shown only on the phone. After the phone connects, use the Screen Mirroring tab as usual.</p>
       </div>
 
       <div class="diag-grid" style="margin-top:14px">
@@ -2037,10 +2037,25 @@ Physical hardware and optional instrument validation are not claimed unless real
       return { endpoint, peer };
     }
 
+    function connRemoteProgressStart() {
+      const timer = setInterval(async () => {
+        try {
+          const state = await api("/api/connectivity/remote/progress");
+          if (!state.active) return;
+          const percent = state.total ? ` (${state.percent}%)` : "";
+          connRemote(`${state.message}${percent} — ${state.seconds}s`, false);
+        } catch (error) {
+          // A missed progress read must not stop the search.
+        }
+      }, 800);
+      return timer;
+    }
+
     async function connRemoteConnect() {
       const payload = connRemotePayload();
       if (!payload) return;
-      connRemote("Looking for the ADB port on the private address. This can take up to half a minute…", false);
+      connRemote("Trying the known ports first…", false);
+      const timer = connRemoteProgressStart();
       try {
         const result = await api("/api/connectivity/remote/connect", {
           method: "POST",
@@ -2057,6 +2072,8 @@ Physical hardware and optional instrument validation are not claimed unless real
         }
       } catch (error) {
         connRemote(`Remote connect failed: ${error.message}`, true);
+      } finally {
+        clearInterval(timer);
       }
     }
 
@@ -2068,7 +2085,8 @@ Physical hardware and optional instrument validation are not claimed unless real
         connRemote("Type the six-digit code shown on the phone.", true);
         return;
       }
-      connRemote("Searching for the pairing port and pairing…", false);
+      connRemote("Searching for the pairing port…", false);
+      const timer = connRemoteProgressStart();
       try {
         const result = await api("/api/connectivity/remote/pair", {
           method: "POST",
@@ -2085,6 +2103,8 @@ Physical hardware and optional instrument validation are not claimed unless real
         }
       } catch (error) {
         connRemote(`Remote pairing failed: ${error.message}`, true);
+      } finally {
+        clearInterval(timer);
       }
     }
 

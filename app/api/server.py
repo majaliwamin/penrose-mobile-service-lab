@@ -554,6 +554,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "POST /api/connectivity/wireless/connect",
                     "POST /api/connectivity/wireless/handover",
                     "GET /api/connectivity/remote",
+                    "GET /api/connectivity/remote/progress",
                     "POST /api/connectivity/remote/connect",
                     "POST /api/connectivity/remote/pair",
                     "GET /api/mirror", "GET /api/mirror/frame?serial={serial}",
@@ -765,6 +766,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 # evidence already held by the connectivity workspace. This
                 # route deliberately does not trigger discovery or USB commands.
                 return 200, connectivity.technician_report(identity)
+            if path == "/api/connectivity/remote/progress":
+                return 200, self.remote_access.progress(identity)
             if path == "/api/connectivity/remote":
                 return 200, self.remote_access.status(identity)
             if path == "/api/connectivity/transports":
@@ -1251,6 +1254,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     peer=body.get("peer") or None,
                     endpoint=body.get("endpoint") or None,
                     port=body.get("port") or None,
+                    budget_seconds=body.get("budget_seconds"),
                 )
             if path == "/api/connectivity/remote/pair":
                 return 200, self.remote_access.pair(
@@ -1259,6 +1263,7 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     endpoint=body.get("endpoint") or None,
                     pairing_code=body.get("pairing_code"),
                     port=body.get("port") or None,
+                    budget_seconds=body.get("budget_seconds"),
                 )
             if path == "/api/connectivity/refresh":
                 return 200, connectivity.refresh(identity)

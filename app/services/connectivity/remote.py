@@ -25,6 +25,7 @@ import shutil
 import socket
 import struct
 import subprocess
+import threading
 import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor
@@ -42,6 +43,10 @@ PROBE_PORT_END = 61000
 PROBE_WORKERS = 1000
 PROBE_TIMEOUT = 0.3
 MAX_CONNECT_ATTEMPTS = 4
+PROBE_CHUNK = 1500
+PROBE_BUDGET_SECONDS = 25.0
+QUICK_PORTS = (5555, 5556)
+MAX_QUICK_ATTEMPTS = 2
 ADB_CNXN = 0x4E584E43
 ADB_AUTH = 0x48545541
 MAX_PAIR_ATTEMPTS = 6
@@ -171,19 +176,35 @@ def _port_open(host, port, timeout=PROBE_TIMEOUT):
 
 
 def probe_ports(host, start=PROBE_PORT_START, end=PROBE_PORT_END,
-                timeout=PROBE_TIMEOUT, workers=PROBE_WORKERS):
+                timeout=PROBE_TIMEOUT, workers=PROBE_WORKERS,
+                chunk=PROBE_CHUNK, deadline=None, report=None):
     """Return the open TCP ports of ``host`` inside the Android port range.
 
     Android picks the wireless debugging port at random, so the range is tried.
-    A phone that is off, asleep or firewalled answers nothing.
+    A phone that is off, asleep or firewalled answers nothing, so the search
+    reports its progress and stops at ``deadline`` (a ``time.monotonic``
+    value). ``report(checked, total, gave_up)`` receives each update.
     """
     ports = range(int(start), int(end))
-
-    def test(port):
-        return port if _port_open(host, port, timeout) else 0
+    total = len(ports)
+    found = []
+    checked = 0
 
     with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
-        return sorted(port for port in pool.map(test, ports) if port)
+        for index in range(0, total, int(chunk)):
+            if deadline is not None and time.monotonic() >= deadline:
+                if report:
+                    report(checked, total, True)
+                return sorted(found)
+            batch = ports[index:index + int(chunk)]
+            results = pool.map(
+                lambda port: port if _port_open(host, port, timeout) else 0, batch
+            )
+            found.extend(port for port in results if port)
+            checked += len(batch)
+            if report:
+                report(checked, total, False)
+    return sorted(found)
 
 
 def looks_like_adb(host, port, timeout=2.0):
@@ -237,11 +258,34 @@ class RemoteAccessService:
         self._which = which
         self._handshake = handshake or looks_like_adb
         self._ports: dict[str, int] = {}
+        self._seen: set[int] = set()
         self._last_scan: dict = {}
+        self._lock = threading.Lock()
+        self._search_started = 0.0
+        self._scan_host = ""
+        self._progress = {
+            "active": False,
+            "phase": "idle",
+            "message": "No port search is running.",
+            "checked": 0,
+            "total": 0,
+            "percent": 0,
+            "seconds": 0.0,
+            "host_masked": "",
+            "range": f"{PROBE_PORT_START}-{PROBE_PORT_END - 1}",
+        }
 
     # ----------------------------------------------------------------- helpers
     def _identity(self, identity=None):
         return self.connectivity._identity(identity)
+
+    @staticmethod
+    def _budget(value=None):
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return PROBE_BUDGET_SECONDS
+        return max(5.0, min(120.0, number))
 
     def _require(self, identity, action):
         permission = "diagnostics.view" if action == "view" else "diagnostics.run"
@@ -308,19 +352,78 @@ class RemoteAccessService:
             raise RemoteAccessError("That device does not report a private address.")
         return host, None
 
-    def _scan(self, host):
+    # ---------------------------------------------------------------- progress
+    def _progress_set(self, *, active, phase, message, checked=0, total=0, host=""):
+        with self._lock:
+            self._progress.update(
+                {
+                    "active": bool(active),
+                    "phase": phase,
+                    "message": message,
+                    "checked": int(checked),
+                    "total": int(total),
+                    "percent": round(100 * checked / total) if total else 0,
+                    "host_masked": mask_ip(host) if host else "",
+                    "range": f"{PROBE_PORT_START}-{PROBE_PORT_END - 1}",
+                    "seconds": 0.0,
+                }
+            )
+
+    def _report_scan(self, checked, total, gave_up):
+        self._last_scan["checked"] = int(checked)
+        self._last_scan["gave_up"] = bool(gave_up)
+        message = f"Searching ports: {checked:,} of {total:,}"
+        if gave_up:
+            message = f"The port search ran out of time at {checked:,} of {total:,}"
+        self._progress_set(
+            active=not gave_up, phase="scan", message=message,
+            checked=checked, total=total, host=self._scan_host,
+        )
+
+    def progress(self, identity=None):
+        """Return the current state of the port search for the panel."""
+        self._require(identity, "view")
+        with self._lock:
+            state = dict(self._progress)
+            started = self._search_started
+        if state.get("active") and started:
+            state["seconds"] = round(time.monotonic() - started, 1)
+        return state
+
+    def _quick_ports(self, host):
+        """Ports worth a direct try before the wide search."""
+        ports = []
+        remembered = self._ports.get(host)
+        if remembered:
+            ports.append(remembered)
+        for value in sorted(self._seen):
+            if value not in ports:
+                ports.append(value)
+        for value in QUICK_PORTS:
+            if value not in ports:
+                ports.append(value)
+        return ports[:MAX_QUICK_ATTEMPTS]
+
+    def _scan(self, host, deadline=None):
         if not scan_allowed(host):
             raise RemoteAccessError(
                 "The port search runs only on private addresses. Type the port that "
                 "the phone shows, for example 192.168.1.20:43095."
             )
+        self._scan_host = host
+        self._last_scan = {}
         started = time.monotonic()
-        ports = self._probe(host)
-        self._last_scan = {
-            "range": f"{PROBE_PORT_START}-{PROBE_PORT_END - 1}",
-            "seconds": round(time.monotonic() - started, 1),
-            "open_ports": len(ports),
-        }
+        self._progress_set(
+            active=True, phase="scan", message="Searching ports…", host=host
+        )
+        ports = self._probe(host, deadline=deadline, report=self._report_scan)
+        self._last_scan.update(
+            {
+                "range": f"{PROBE_PORT_START}-{PROBE_PORT_END - 1}",
+                "seconds": round(time.monotonic() - started, 1),
+                "open_ports": len(ports),
+            }
+        )
         return ports
 
     def _state_of(self, endpoint):
@@ -358,24 +461,66 @@ class RemoteAccessService:
             "detail": detail,
         }
 
-    def _find_connect_port(self, identity, host, skip=()):
-        order = []
-        remembered = self._ports.get(host)
-        if remembered and remembered not in skip:
-            order.append(remembered)
-        scanned = [
-            value for value in self._scan(host)
-            if value not in order and value not in skip
-        ]
-        likely = [value for value in scanned if self._handshake(host, value)]
-        order.extend(likely or scanned[:MAX_CONNECT_ATTEMPTS])
+    def _find_connect_port(self, identity, host, skip=(), budget_seconds=None):
+        """Try the known ports first, then search inside the time budget."""
         attempts = []
-        for value in order[:MAX_CONNECT_ATTEMPTS + 1]:
+        for value in self._quick_ports(host):
+            if value in skip:
+                continue
+            self._progress_set(
+                active=True, phase="quick", host=host,
+                message=f"Trying the last known port {value}…",
+            )
             outcome = self._connect_port(identity, host, value)
             attempts.append(outcome)
             if outcome["success"]:
                 self._ports[host] = value
+                self._seen.add(value)
+                self._progress_set(
+                    active=False, phase="done", host=host,
+                    message=f"Connected on port {value}.",
+                )
                 return outcome, attempts
+
+        budget = self._budget(budget_seconds)
+        deadline = time.monotonic() + budget
+        tried = {item["port"] for item in attempts}
+        scanned = [
+            value for value in self._scan(host, deadline=deadline)
+            if value not in skip and value not in tried
+        ]
+        if not scanned:
+            self._progress_set(
+                active=False, phase="failed", host=host,
+                message=(
+                    f"Nothing answered as ADB. The search stopped after "
+                    f"{self._last_scan.get('seconds', budget)} seconds and "
+                    f"{self._last_scan.get('checked', 0):,} ports."
+                ),
+            )
+            return None, attempts
+
+        likely = [value for value in scanned if self._handshake(host, value)]
+        order = likely or scanned[:MAX_CONNECT_ATTEMPTS]
+        for value in order[:MAX_CONNECT_ATTEMPTS]:
+            self._progress_set(
+                active=True, phase="connect", host=host,
+                message=f"Port {value} answered. Connecting…",
+            )
+            outcome = self._connect_port(identity, host, value)
+            attempts.append(outcome)
+            if outcome["success"]:
+                self._ports[host] = value
+                self._seen.add(value)
+                self._progress_set(
+                    active=False, phase="done", host=host,
+                    message=f"Connected on port {value}.",
+                )
+                return outcome, attempts
+        self._progress_set(
+            active=False, phase="failed", host=host,
+            message="Ports answered, but none accepted an ADB connection.",
+        )
         return None, attempts
 
     # ----------------------------------------------------------------- actions
@@ -425,10 +570,12 @@ class RemoteAccessService:
         )
         return payload
 
-    def connect(self, identity=None, *, peer=None, endpoint=None, port=None):
+    def connect(self, identity=None, *, peer=None, endpoint=None, port=None,
+                budget_seconds=None):
         """Find the ADB port on a private address and connect to it."""
         self._require(identity, "run")
         host, wanted = self._target(peer, endpoint)
+        self._search_started = time.monotonic()
         if port:
             wanted = validate_port(port, minimum=1)
         if wanted:
@@ -448,12 +595,23 @@ class RemoteAccessService:
                 "attempts": [attempt],
                 "detail": attempt["detail"],
             }
-        found, attempts = self._find_connect_port(identity, host)
+        found, attempts = self._find_connect_port(
+            identity, host, budget_seconds=budget_seconds
+        )
         self._record(
             "connect", identity, "success" if found else "failed",
             target=f"{mask_ip(host)} (port search)", port=(found or {}).get("port"),
-            scanned=bool(attempts),
+            scanned=bool(attempts), gave_up=bool(self._last_scan.get("gave_up")),
         )
+        detail = ""
+        if not found:
+            detail = (
+                "The port search ran out of time. Keep Wireless debugging on and the "
+                "phone awake, or type the port that the phone shows."
+                if self._last_scan.get("gave_up") else
+                "No ADB port answered on that private address. Keep Wireless debugging "
+                "on and the phone awake, then try again."
+            )
         return {
             "success": bool(found),
             "endpoint_masked": (found or {}).get("endpoint_masked", ""),
@@ -461,33 +619,39 @@ class RemoteAccessService:
             "state": (found or {}).get("state", "unknown"),
             "scan": self._last_scan,
             "attempts": attempts,
-            "detail": (
-                "" if found else
-                "No ADB port answered on that private address. Keep Wireless debugging "
-                "on and the phone awake, then try again."
-            ),
+            "detail": detail,
         }
 
     def pair(self, identity=None, *, peer=None, endpoint=None, pairing_code=None,
-             port=None):
+             port=None, budget_seconds=None):
         """Pair and connect over the private network with the phone's code."""
         self._require(identity, "run")
         code = validate_pairing_code(pairing_code)
         host, wanted = self._target(peer, endpoint)
+        self._search_started = time.monotonic()
         if port:
             wanted = validate_port(port, minimum=1)
         if wanted:
             candidates = [wanted]
         else:
-            scanned = self._scan(host)
+            deadline = time.monotonic() + self._budget(budget_seconds)
+            scanned = self._scan(host, deadline=deadline)
             # A pairing port speaks the pairing protocol, not the ADB console one.
             pairing = [value for value in scanned if not self._handshake(host, value)]
             candidates = pairing or scanned
-        if not candidates:
-            raise RemoteAccessError(
-                "No ADB port answered on that private address. Keep Wireless "
-                "debugging on and the phone awake, then try again."
-            )
+            if not candidates:
+                self._progress_set(
+                    active=False, phase="failed", host=host,
+                    message=(
+                        "Nothing answered as ADB. The search stopped after "
+                        f"{self._last_scan.get('seconds', 0)} seconds and "
+                        f"{self._last_scan.get('checked', 0):,} ports."
+                    ),
+                )
+                raise RemoteAccessError(
+                    "No pairing port answered on that private address. Open Wireless "
+                    "debugging on the phone, keep it awake, then try again."
+                )
         attempts = []
         paired_port = None
         for value in candidates[:MAX_PAIR_ATTEMPTS]:
@@ -525,7 +689,7 @@ class RemoteAccessService:
             return payload
 
         found, connect_attempts = self._find_connect_port(
-            identity, host, skip={paired_port}
+            identity, host, skip={paired_port}, budget_seconds=budget_seconds
         )
         payload["connect"] = found
         payload["connect_attempts"] = connect_attempts
