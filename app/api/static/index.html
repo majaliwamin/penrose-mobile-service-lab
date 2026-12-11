@@ -812,6 +812,23 @@
         <p class="muted">The cable path reads the phone Wi-Fi address, turns on ADB over TCP and connects. Remove the cable after it succeeds. Android shows the pairing code only on the phone screen, so no tool can read it.</p>
       </div>
 
+      <div class="panel" style="margin-top:14px">
+        <h2>Mirror a phone that is not on this network</h2>
+        <p class="muted">ADB needs one network path between this computer and the phone. Both sides join one private network (Tailscale, ZeroTier, WireGuard or a company VPN). The phone then has a private address that this computer can reach. No public port is opened and no relay is used.</p>
+        <div class="filters">
+          <button id="conn-remote-scan" class="secondary">1. Check private network</button>
+          <select id="conn-remote-target" aria-label="Device on the private network"><option value="">No device found</option></select>
+          <button id="conn-remote-connect" data-dash-permission="diagnostics.run">2. Find port and connect</button>
+        </div>
+        <div class="filters">
+          <input id="conn-remote-endpoint" placeholder="Private address or host:port (any VPN)" spellcheck="false" aria-label="Private address">
+          <input id="conn-remote-code" inputmode="numeric" maxlength="6" placeholder="Six-digit code (new phone only)" aria-label="Pairing code">
+          <button id="conn-remote-pair" class="secondary" data-dash-permission="diagnostics.run">3. Pair a new phone</button>
+        </div>
+        <pre id="conn-remote">No private network check run yet.</pre>
+        <p class="muted">The port search tests only the Android port range (30000 to 60999) on the selected private address, so it can take up to half a minute. The app remembers the port after the first success, so later connects are fast. The six-digit code is shown only on the phone. After the phone connects, use the Screen Mirroring tab as usual.</p>
+      </div>
+
       <div class="diag-grid" style="margin-top:14px">
         <div class="panel">
           <h3>Observed endpoints</h3>
@@ -1966,6 +1983,108 @@ Physical hardware and optional instrument validation are not claimed unless real
       } catch (error) {
         connStatus(`${label} failed: ${error.message}`, true);
         throw error;
+      }
+    }
+
+    // ---------------------------------------------------------- remote device
+    function connRemote(text, isError) {
+      const element = $("#conn-remote");
+      element.textContent = typeof text === "string" ? text : pretty(text);
+      element.classList.toggle("dash-error", Boolean(isError));
+    }
+
+    async function connRemoteScan() {
+      connRemote("Reading this computer private network…", false);
+      try {
+        const data = await api("/api/connectivity/remote");
+        const select = $("#conn-remote-target");
+        select.replaceChildren(new Option("No device found", ""));
+        (data.peers || []).forEach((item) => {
+          const parts = [item.name, item.ip_masked];
+          if (!item.online) parts.push("offline");
+          if (!item.android) parts.push(item.os || "not Android");
+          select.appendChild(new Option(parts.join(" · "), item.ip));
+        });
+        if (!data.available) {
+          const lines = [data.detail || "No private network found."];
+          (data.setup || []).forEach((step) => lines.push(`- ${step}`));
+          connRemote(lines.join("\n"), true);
+          return data;
+        }
+        const peers = data.peers || [];
+        const ready = peers.filter((item) => item.android && item.online);
+        const lines = [
+          `${peers.length} private device(s) found, ${ready.length} online Android device(s).`,
+        ];
+        if (data.self && data.self.ip) lines.push(`This computer private address: ${data.self.ip}`);
+        if (!ready.length) lines.push("Turn on the Tailscale app on the phone, then scan again.");
+        else select.selectedIndex = peers.findIndex((item) => item.android && item.online) + 1;
+        connRemote(lines.join("\n"), false);
+        return data;
+      } catch (error) {
+        connRemote(`Private network check failed: ${error.message}`, true);
+        throw error;
+      }
+    }
+
+    function connRemotePayload() {
+      const endpoint = $("#conn-remote-endpoint").value.trim();
+      const peer = endpoint ? "" : $("#conn-remote-target").value;
+      if (!endpoint && !peer) {
+        connRemote("Select a device, or type its private address.", true);
+        return null;
+      }
+      return { endpoint, peer };
+    }
+
+    async function connRemoteConnect() {
+      const payload = connRemotePayload();
+      if (!payload) return;
+      connRemote("Looking for the ADB port on the private address. This can take up to half a minute…", false);
+      try {
+        const result = await api("/api/connectivity/remote/connect", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        if (result.success) {
+          connRemote(`Connected to ${result.endpoint_masked}. Open the Screen Mirroring tab to view the phone.`, false);
+          await connRefresh().catch(() => {});
+        } else {
+          const tried = (result.attempts || []).map((item) => `port ${item.port}: ${item.state}`);
+          const lines = [result.detail || "No ADB port answered."];
+          if (tried.length) lines.push(`Tried ${tried.join(", ")}`);
+          connRemote(lines.join("\n"), true);
+        }
+      } catch (error) {
+        connRemote(`Remote connect failed: ${error.message}`, true);
+      }
+    }
+
+    async function connRemotePair() {
+      const payload = connRemotePayload();
+      if (!payload) return;
+      const code = $("#conn-remote-code").value.trim();
+      if (!code) {
+        connRemote("Type the six-digit code shown on the phone.", true);
+        return;
+      }
+      connRemote("Searching for the pairing port and pairing…", false);
+      try {
+        const result = await api("/api/connectivity/remote/pair", {
+          method: "POST",
+          body: JSON.stringify({ ...payload, pairing_code: code }),
+        });
+        $("#conn-remote-code").value = "";
+        if (result.success) {
+          connRemote(`Paired and connected to ${result.connect.endpoint_masked}. Open the Screen Mirroring tab to view the phone.`, false);
+          await connRefresh().catch(() => {});
+        } else {
+          const lines = [result.detail || "Pairing did not finish."];
+          (result.attempts || []).forEach((item) => lines.push(`port ${item.port}: ${item.detail || "no reply"}`));
+          connRemote(lines.join("\n"), true);
+        }
+      } catch (error) {
+        connRemote(`Remote pairing failed: ${error.message}`, true);
       }
     }
 
@@ -4115,6 +4234,9 @@ Physical hardware and optional instrument validation are not claimed unless real
     $("#conn-wireless-pair").addEventListener("click", () => connWirelessPair().catch(() => {}));
     $("#conn-wireless-usb").addEventListener("click", () => connWirelessHandover().catch(() => {}));
     $("#conn-wireless-connect").addEventListener("click", () => connWirelessConnect().catch(() => {}));
+    $("#conn-remote-scan").addEventListener("click", () => connRemoteScan().catch(() => {}));
+    $("#conn-remote-connect").addEventListener("click", () => connRemoteConnect().catch(() => {}));
+    $("#conn-remote-pair").addEventListener("click", () => connRemotePair().catch(() => {}));
     $("#conn-connect").addEventListener("click", () => {
       const endpoint = $("#conn-endpoint").value.trim();
       if (!endpoint) {

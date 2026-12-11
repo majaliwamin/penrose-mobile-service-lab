@@ -287,8 +287,8 @@ class DeviceMirrorService:
 
 
 __all__ = [
+    "KEYCODES",
     "DeviceMirrorService",
     "MirrorRequestError",
     "MirrorUnavailable",
-    "KEYCODES",
 ]

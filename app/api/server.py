@@ -29,13 +29,13 @@ from app.services.connectivity.device_diagnostics import (
     DeviceDiagnosticsError,
 )
 from app.services.connectivity.guided_diagnostics import build_verification_report
+from app.services.connectivity.mirror import DeviceMirrorService, MirrorUnavailable
+from app.services.connectivity.remote import RemoteAccessError, RemoteAccessService
 from app.services.connectivity.service import (
     ConnectivityBlocked,
     ConnectivityWorkspaceService,
 )
 from app.services.connectivity.validation import ConnectivityValidationError
-from app.services.connectivity.guided_diagnostics import build_verification_report
-from app.services.connectivity.mirror import DeviceMirrorService, MirrorUnavailable
 from app.services.connectivity.wireless import WirelessSetupService
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
@@ -132,6 +132,10 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
     @property
     def wireless(self):
         return self.server.wireless
+
+    @property
+    def remote_access(self):
+        return self.server.remote_access
 
     @property
     def feedback(self):
@@ -232,6 +236,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             status, payload = 429, {"error": str(exc)}
         except MirrorUnavailable as exc:
             status, payload = 503, {"error": str(exc)}
+        except RemoteAccessError as exc:
+            status, payload = 400, {"error": str(exc)}
         except PermissionError as exc:
             status, payload = 403, {"error": str(exc)}
         except ConnectivityValidationError as exc:
@@ -547,6 +553,9 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                     "POST /api/connectivity/wireless/pair",
                     "POST /api/connectivity/wireless/connect",
                     "POST /api/connectivity/wireless/handover",
+                    "GET /api/connectivity/remote",
+                    "POST /api/connectivity/remote/connect",
+                    "POST /api/connectivity/remote/pair",
                     "GET /api/mirror", "GET /api/mirror/frame?serial={serial}",
                     "POST /api/mirror/input",
                     "GET /api/pilot", "GET /api/pilot/capabilities",
@@ -756,6 +765,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 # evidence already held by the connectivity workspace. This
                 # route deliberately does not trigger discovery or USB commands.
                 return 200, connectivity.technician_report(identity)
+            if path == "/api/connectivity/remote":
+                return 200, self.remote_access.status(identity)
             if path == "/api/connectivity/transports":
                 connectivity.require_view(identity)
                 return 200, {"transports": connectivity.assessments(identity)}
@@ -1209,6 +1220,8 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
             "/api/connectivity/wireless/pair": "pair",
             "/api/connectivity/wireless/connect": "connect",
             "/api/connectivity/wireless/handover": "tcpip",
+            "/api/connectivity/remote/connect": "connect",
+            "/api/connectivity/remote/pair": "pair",
             "/api/connectivity/settings": "settings",
         }
         if path.startswith("/api/connectivity/"):
@@ -1230,6 +1243,21 @@ class FirmwareAPIHandler(BaseHTTPRequestHandler):
                 return 200, self.wireless.handover(
                     identity,
                     serial=body.get("serial") or None,
+                    port=body.get("port") or None,
+                )
+            if path == "/api/connectivity/remote/connect":
+                return 200, self.remote_access.connect(
+                    identity,
+                    peer=body.get("peer") or None,
+                    endpoint=body.get("endpoint") or None,
+                    port=body.get("port") or None,
+                )
+            if path == "/api/connectivity/remote/pair":
+                return 200, self.remote_access.pair(
+                    identity,
+                    peer=body.get("peer") or None,
+                    endpoint=body.get("endpoint") or None,
+                    pairing_code=body.get("pairing_code"),
                     port=body.get("port") or None,
                 )
             if path == "/api/connectivity/refresh":
@@ -2092,6 +2120,7 @@ class FirmwareAPIServer(ThreadingHTTPServer):
         self.intelligence = PenroseIntelligence()
         self.mirror = DeviceMirrorService(self.connectivity)
         self.wireless = WirelessSetupService(self.connectivity)
+        self.remote_access = RemoteAccessService(self.connectivity)
         gateway = getattr(self.diagnostics, "gateway", None)
         register_paths = getattr(self.connectivity, "register_tool_path_target", None)
         if gateway is not None and callable(register_paths):
