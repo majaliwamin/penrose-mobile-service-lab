@@ -15,7 +15,8 @@ import sys
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from app.api.handler import FirmwareAPIHandler\nfrom app.core.logging import get_logger
+from app.api.handler import FirmwareAPIHandler
+from app.core.logging import get_logger
 from app.services.connectivity.device_diagnostics import AndroidDeviceDiagnostics
 from app.services.connectivity.mirror import DeviceMirrorService
 from app.services.connectivity.remote import RemoteAccessService
