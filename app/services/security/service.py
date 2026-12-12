@@ -7,6 +7,7 @@ from .admin_audit_service import AdminAuditService
 from .auth_service import AuthService
 from .backup_restore_service import BackupRestoreService
 from .deployment_readiness import DeploymentReadinessService
+from .email_accounts import EmailAccountService
 from .rbac_service import RBACService, normalise_role
 from .secure_settings_service import SecureSettingsService
 from .user_admin_service import UserAdminService
@@ -34,6 +35,7 @@ class SecurityWorkspaceService:
         self.auth = AuthService(
             db_path, audit=self.audit, rbac=self.rbac, settings=self.settings
         )
+        self.email_accounts = EmailAccountService(db_path, auth=self.auth, audit=self.audit)
         self.users = UserAdminService(
             db_path, audit=self.audit, auth=self.auth, rbac=self.rbac
         )
@@ -66,6 +68,12 @@ class SecurityWorkspaceService:
 
     def login(self, username, password):
         return self.auth.login(username, password)
+
+    def register_email_account(self, **kwargs):
+        return self.email_accounts.register(**kwargs)
+
+    def verify_email_account(self, **kwargs):
+        return self.email_accounts.verify(**kwargs)
 
     def logout(self, token, **kwargs):
         return self.auth.logout(token, **kwargs)
