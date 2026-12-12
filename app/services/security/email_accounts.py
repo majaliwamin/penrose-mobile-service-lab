@@ -18,6 +18,7 @@ from app.core.database import session_scope
 from app.core.redaction import snippet
 from app.models.identity_email import EmailVerificationChallenge, IdentityEmail
 from app.models.security import SecurityUser
+
 from .auth_service import (
     DEFAULT_ITERATIONS,
     _hash_password,
