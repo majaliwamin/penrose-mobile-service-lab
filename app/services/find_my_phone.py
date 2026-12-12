@@ -24,8 +24,9 @@ class FindMyPhoneService:
     MAX_ACCURACY_METRES = 100_000
 
     def __init__(self, db_path):
-        if not db_path:
-            raise ValueError("Find My Phone requires the existing Penrose database path.")
+        if db_path is None:
+            from app.core.config import db_path as default_db_path
+            db_path = default_db_path()
         self.db_path = str(db_path)
         if self.db_path != ":memory:":
             Path(self.db_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
