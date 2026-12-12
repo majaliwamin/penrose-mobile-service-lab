@@ -36,6 +36,13 @@ jobs:
       - name: Compile Python sources
         run: python -m compileall -q app alembic tests tools
 
+      - name: Validate browser ES modules
+        shell: bash
+        run: |
+          for file in app/api/static/*.js; do
+            node --input-type=module --check < "$file"
+          done
+
       - name: Migration round trip
         shell: bash
         run: |
