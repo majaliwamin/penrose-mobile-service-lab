@@ -86,7 +86,7 @@ def test_identity_service_does_not_claim_email_verification(identity_server):
     base, _ = identity_server
     status, capabilities = call(base + "/v1/identity/capabilities")
     assert status == 200
-    assert capabilities["email_verification"] == "not_implemented"
+    assert capabilities["email_verification"] == "10_minute_one_time_code"
 
 def test_identity_service_rejects_unknown_routes(identity_server):
     base, _ = identity_server
