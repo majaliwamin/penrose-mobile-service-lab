@@ -26,6 +26,17 @@ MEASUREMENT_UNITS = {
     "bench_supply_voltage": "V",
     "bench_supply_current": "A",
     "resistance_to_ground": "ohm",
+    "diode_drop_voltage": "V",
+    "rail_voltage": "V",
+    "rail_resistance_to_ground": "ohm",
+    "thermal_temperature": "C",
+    "boot_current": "A",
+    "power_button_voltage": "V",
+    "usb_cc_voltage": "V",
+}
+BOARD_LEVEL_METRICS = {
+    "diode_drop_voltage", "rail_voltage", "rail_resistance_to_ground",
+    "thermal_temperature", "power_button_voltage", "usb_cc_voltage",
 }
 OBSERVED_MODES = {
     "no_response",
@@ -47,6 +58,10 @@ class MeasurementEvidence:
     source: str
     evidence_reference: str
     observed_at: str | None = None
+    test_point: str | None = None
+    instrument_model: str | None = None
+    instrument_id: str | None = None
+    test_conditions: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -193,7 +208,7 @@ def assess_dead_phone(payload: dict[str, Any]) -> dict[str, Any]:
         },
         "bench_supply_used": bench_used,
         "bench_safety_confirmations": bench_gates,
-        "measurements": [item.to_dict() for item in measurements],
+        "measurements": [item.to_dict() for item in measurements],\n        "measurement_quality": {\n            "total": len(measurements),\n            "with_named_test_point": sum(bool(item.test_point) for item in measurements),\n            "with_instrument_identity": sum(bool(item.instrument_model or item.instrument_id) for item in measurements),\n            "with_test_conditions": sum(bool(item.test_conditions) for item in measurements),\n            "interpretation": "Quality metadata supports traceability; missing metadata does not invalidate the numeric observation but limits reproducibility.",\n        },
         "diagnostic_conclusion": {
             "status": "not_confirmed",
             "summary": "No component-level failure is confirmed by this intake assessment.",
@@ -206,7 +221,7 @@ def assess_dead_phone(payload: dict[str, Any]) -> dict[str, Any]:
             "A positive supported-interface observation confirms only that interface was seen; an empty or failed scan does not prove physical USB-path unavailability.",
             "USB discovery submitted by the browser is recorded as a client observation and is not cryptographically or server-side attested.",
             "A missing USB connection does not prove that the phone or motherboard is electrically dead.",
-            "A recorded voltage, current or resistance value is not interpreted using universal thresholds.",
+            "A recorded voltage, current, resistance, diode-drop or temperature value is not interpreted using universal thresholds.",\n            "Board-level readings require a named test point or rail reference; compare only with a verified matching board revision and authoritative reference data.",
             "No PMIC, charging IC, CPU, RAM, storage or board fault is declared without corroborating evidence.",
             "This workflow records evidence only; it does not power, probe, reboot, flash or modify the device.",
         ],

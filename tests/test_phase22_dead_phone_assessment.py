@@ -86,3 +86,53 @@ def test_rejects_non_finite_or_negative_measurements():
                     "source": "instrument", "evidence_reference": "reading-3",
                 }],
             })
+
+
+
+def test_board_level_measurement_requires_named_test_point():
+    with pytest.raises(ValueError, match="requires a named test_point"):
+        assess_dead_phone({
+            "reported_mode": "no_response",
+            "measurements": [{
+                "metric": "diode_drop_voltage", "value": 0.42, "unit": "V",
+                "source": "instrument", "evidence_reference": "meter:reading-rail-a",
+            }],
+        })
+
+
+def test_board_level_measurement_records_test_point_instrument_and_conditions():
+    result = assess_dead_phone({
+        "reported_mode": "no_response",
+        "measurements": [{
+            "metric": "rail_resistance_to_ground", "value": 128.0, "unit": "ohm",
+            "source": "instrument", "evidence_reference": "meter:reading-rail-a",
+            "test_point": "PP_VDD_MAIN", "instrument_model": "DMM model X",
+            "instrument_id": "asset-004", "test_conditions": "Battery disconnected; diode/ohms mode",
+        }],
+    })
+    reading = result["measurements"][0]
+    assert reading["test_point"] == "PP_VDD_MAIN"
+    assert reading["instrument_model"] == "DMM model X"
+    assert reading["instrument_id"] == "asset-004"
+    assert reading["test_conditions"] == "Battery disconnected; diode/ohms mode"
+    assert result["measurement_quality"]["with_named_test_point"] == 1
+    assert result["measurement_quality"]["with_instrument_identity"] == 1
+    assert result["diagnostic_conclusion"]["status"] == "not_confirmed"
+
+
+def test_thermal_and_boot_current_evidence_are_recorded_without_threshold_claims():
+    result = assess_dead_phone({
+        "reported_mode": "no_response",
+        "measurements": [
+            {"metric": "thermal_temperature", "value": 31.4, "unit": "C",
+             "source": "instrument", "evidence_reference": "ir:frame-1",
+             "test_point": "U_PMIC", "instrument_model": "IR camera"},
+            {"metric": "boot_current", "value": 0.08, "unit": "A",
+             "source": "instrument", "evidence_reference": "psu:sample-1"},
+        ],
+    })
+    assert [item["metric"] for item in result["measurements"]] == [
+        "thermal_temperature", "boot_current"
+    ]
+    assert any("universal thresholds" in item for item in result["limitations"])
+    assert result["diagnostic_conclusion"]["status"] == "not_confirmed"
