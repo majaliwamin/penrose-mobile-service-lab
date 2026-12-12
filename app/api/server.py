@@ -9,7 +9,7 @@ from app.api.application import FirmwareAPIServer, build_server
 from app.core.logging import get_logger
 from app.services.security import SecurityWorkspaceService
 
-__all__ = ["__version__", "FirmwareAPIServer", "build_server", "main"]
+__all__ = ["FirmwareAPIServer", "__version__", "build_server", "main"]
 
 _log = get_logger("api")
 
