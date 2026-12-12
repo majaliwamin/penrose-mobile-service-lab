@@ -31,6 +31,7 @@ class EmailVerificationChallenge(Base):
     password_iterations: Mapped[int] = mapped_column(Integer, default=210000)
     code_salt: Mapped[str] = mapped_column(String(64))
     code_hash: Mapped[str] = mapped_column(String(64))
+    code_key_version: Mapped[str] = mapped_column(String(16), default="v1")
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
