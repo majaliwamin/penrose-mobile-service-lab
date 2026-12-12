@@ -216,6 +216,8 @@ class EmailAccountService:
             raise EmailDeliveryError(
                 "email verification secret is unavailable or invalid; configure the same secret on every Identity Service instance"
             )
+        if unavailable:
+            raise ValueError("registration can no longer be completed")
         token = self.auth._new_session(user_id)
         return {"status": "verified", "token": token, "username": username,
                 "role": "technician", "auth_mode": "authenticated",
