@@ -20,7 +20,6 @@ from app.models.identity_email import EmailVerificationChallenge, IdentityEmail
 from app.models.security import SecurityUser
 
 from .auth_service import (
-    DEFAULT_ITERATIONS,
     _hash_password,
     _validate_password,
     _validate_username,
@@ -102,7 +101,7 @@ class EmailAccountService:
             raise EmailDeliveryError(
                 "email verification is unavailable: PENROSE_EMAIL_VERIFICATION_SECRET must contain at least 32 characters"
             )
-        message = f"{self.verification_key_version}:{salt}:{email}:{code}".encode("utf-8")
+        message = f"{self.verification_key_version}:{salt}:{email}:{code}".encode()
         return hmac.new(secret, message, hashlib.sha256).hexdigest()
 
     def register(self, *, username, email, password, display_name=""):
