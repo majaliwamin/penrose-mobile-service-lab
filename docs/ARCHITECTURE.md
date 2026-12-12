@@ -12,7 +12,7 @@ app/
   models/      SQLAlchemy models (one module per bounded record set)
   engines/     device-facing engines (read-only Android diagnostics)
   services/    domain packages; the source of truth for behaviour
-  api/         local HTTP edge: composition root, route mixins, static UI
+  api/         local HTTP edge: application composition, handler, route mixins, static UI
   ui/          PySide6 edge: window shell plus one module per tab
   resources/   curated reference data (board catalogues, instructions)
 alembic/       schema migrations; one revision per phase
@@ -73,8 +73,9 @@ process opt-in. Everything else is read-only with respect to devices.
 
 ## HTTP edge (`app/api`)
 
-`server.py` is now a composition root, not a router dump:
+`application.py` is the service composition and HTTP-server lifecycle root; `handler.py` owns HTTP request handling; `server.py` is the CLI/startup-preflight entry point. The handler is not imported by any service or route module:
 
+- `application.py` composes the service instances and starts `FirmwareAPIServer`.
 - `FirmwareAPIHandler` inherits one mixin per bounded HTTP surface from
   `app/api/routes/`, plus `BaseHTTPRequestHandler`.
 - `_get()` fans out to route methods in a fixed order and stops at the first
@@ -94,7 +95,21 @@ The browser workspace is split rather than one giant document:
 | --- | --- |
 | `static/index.html` | markup only |
 | `static/styles.css` | all styling |
-| `static/app.js` | all browser behaviour |
+| `static/app.js` | browser entry point, feature composition and remaining feature event wiring |
+| `static/core.js` | shared browser state, session handling, API client and formatting primitives |
+| `static/dashboard.js` | dashboard data loading, rendering, analytics visualisations and quick actions |
+| `static/connectivity.js` | USB, Wi-Fi ADB, remote pairing and transport discovery workflows |
+| `static/quality.js` | QA queue, reviews, defects, case intelligence, compliance and analytics UI |
+| `static/security.js` | authentication state, permissions, user administration and backup controls |
+| `static/pilot.js` | pilot validation, feedback, release readiness and signing workflows |
+| `static/diagnostics.js` | device selection, diagnostic sessions, evidence, history and report export |
+| `static/repair.js` | repair plans, assertions, preflight, controlled actions and report export |
+| `static/mirroring.js` | Android screen discovery, frame polling and consent-bound input controls |
+| `static/intelligence.js` | Penrose Intelligence chat, status and device-snapshot context workflows |
+| `static/repository.js` | firmware overview, repository filtering, package inspection and refresh operations |
+| `static/maintenance.js` | scheduler controls, job actions, application information and capability summaries |
+
+The browser entry point is an ES module and imports shared primitives from `core.js` plus feature factories from `dashboard.js`, `connectivity.js`, `quality.js`, `security.js`, `pilot.js`, `diagnostics.js`, `repair.js`, `mirroring.js`, `intelligence.js`, `repository.js` and `maintenance.js`; the static route allowlist includes both dependencies. The dashboard module receives its cross-feature callbacks explicitly, rather than reaching into the entry point through global variables. The wheel package explicitly includes HTML, CSS and JavaScript assets so installed distributions behave like source checkouts.
 
 `/static/<name>` serves **only** names in the `STATIC_ASSETS` allowlist. Any
 other name, including `index.html` or a traversal attempt, returns `404`.

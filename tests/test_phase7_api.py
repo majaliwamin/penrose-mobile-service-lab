@@ -151,7 +151,7 @@ def test_split_ui_assets_are_served_from_allowlist(api):
     status, content_type, body = get_text(base, "/ui")
     assert status == 200 and content_type == "text/html"
     assert '<link rel="stylesheet" href="/static/styles.css">' in body
-    assert '<script src="/static/app.js"></script>' in body
+    assert '<script type="module" src="/static/app.js"></script>' in body
     assert "<style" not in body
     assert "<script>" not in body
 
@@ -160,10 +160,20 @@ def test_split_ui_assets_are_served_from_allowlist(api):
     assert content_type == "text/css"
     assert ":root" in css
 
-    status, content_type, js = get_text(base, "/static/app.js")
-    assert status == 200
-    assert content_type in {"text/javascript", "application/javascript"}
-    assert "const $ =" in js
+    browser_modules = (
+        "core.js", "dashboard.js", "connectivity.js", "quality.js",
+        "security.js", "pilot.js", "diagnostics.js", "repair.js",
+        "mirroring.js", "intelligence.js", "repository.js", "maintenance.js",
+        "app.js",
+    )
+    for module in browser_modules:
+        status, content_type, source = get_text(base, f"/static/{module}")
+        assert status == 200, module
+        assert content_type in {"text/javascript", "application/javascript"}, module
+        assert source.strip(), module
+
+    status, _, entry = get_text(base, "/static/app.js")
+    assert 'from "./core.js"' in entry
 
     for path in ("/static/index.html", "/static/app.js/extra"):
         with pytest.raises(urllib.error.HTTPError) as denied:

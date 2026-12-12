@@ -11,6 +11,18 @@ STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
 STATIC_ASSETS = {
     "styles.css": "text/css; charset=utf-8",
     "app.js": "text/javascript; charset=utf-8",
+    "core.js": "text/javascript; charset=utf-8",
+    "dashboard.js": "text/javascript; charset=utf-8",
+    "connectivity.js": "text/javascript; charset=utf-8",
+    "quality.js": "text/javascript; charset=utf-8",
+    "security.js": "text/javascript; charset=utf-8",
+    "pilot.js": "text/javascript; charset=utf-8",
+    "diagnostics.js": "text/javascript; charset=utf-8",
+    "repair.js": "text/javascript; charset=utf-8",
+    "mirroring.js": "text/javascript; charset=utf-8",
+    "intelligence.js": "text/javascript; charset=utf-8",
+    "repository.js": "text/javascript; charset=utf-8",
+    "maintenance.js": "text/javascript; charset=utf-8",
 }
 
 PAGES = {
