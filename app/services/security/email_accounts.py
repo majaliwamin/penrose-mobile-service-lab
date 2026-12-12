@@ -135,6 +135,8 @@ class EmailAccountService:
         if len(code) != 6 or not code.isdigit():
             raise ValueError("verification code is invalid or expired")
         now = datetime.now(UTC)
+        invalid_code = False
+        unavailable = False
         with session_scope(self.db_path) as session:
             challenge = (
                 session.query(EmailVerificationChallenge)
@@ -143,31 +145,35 @@ class EmailAccountService:
                 .first()
             )
             if challenge is None or challenge.expires_at <= now or challenge.attempts >= MAX_CODE_ATTEMPTS:
-                raise ValueError("verification code is invalid or expired")
-            supplied = hashlib.sha256((challenge.code_salt + code).encode()).hexdigest()
-            if not hmac.compare_digest(challenge.code_hash, supplied):
-                challenge.attempts += 1
-                session.flush()
-                raise ValueError("verification code is invalid or expired")
-            if session.query(SecurityUser).filter_by(username=challenge.username).first():
-                raise ValueError("registration can no longer be completed")
-            if session.query(IdentityEmail).filter_by(email=email).first():
-                challenge.consumed_at = now
-                raise ValueError("registration can no longer be completed")
-            user = SecurityUser(
-                username=challenge.username, display_name_redacted=challenge.display_name,
-                role="technician", is_active=True, password_hash=challenge.password_hash,
-                password_salt=challenge.password_salt,
-                password_iterations=challenge.password_iterations,
-                failed_attempts=0, created_at=now, updated_at=now,
-                password_changed_at=now,
-            )
-            session.add(user)
-            session.flush()
-            session.add(IdentityEmail(user_id=user.id, email=email, verified_at=now))
-            challenge.consumed_at = now
-            user_id = user.id
+                invalid_code = True
+            else:
+                supplied = hashlib.sha256((challenge.code_salt + code).encode()).hexdigest()
+                if not hmac.compare_digest(challenge.code_hash, supplied):
+                    challenge.attempts += 1
+                    session.flush()
+                    invalid_code = True
+                elif session.query(SecurityUser).filter_by(username=challenge.username).first() or session.query(IdentityEmail).filter_by(email=email).first():
+                    challenge.consumed_at = now
+                    unavailable = True
+                else:
+                    user = SecurityUser(
+                        username=challenge.username, display_name_redacted=challenge.display_name,
+                        role="technician", is_active=True, password_hash=challenge.password_hash,
+                        password_salt=challenge.password_salt,
+                        password_iterations=challenge.password_iterations,
+                        failed_attempts=0, created_at=now, updated_at=now,
+                        password_changed_at=now,
+                    )
+                    session.add(user)
+                    session.flush()
+                    session.add(IdentityEmail(user_id=user.id, email=email, verified_at=now))
+                    challenge.consumed_at = now
+                    user_id, username = user.id, user.username
+        if invalid_code:
+            raise ValueError("verification code is invalid or expired")
+        if unavailable:
+            raise ValueError("registration can no longer be completed")
         token = self.auth._new_session(user_id)
-        return {"status": "verified", "token": token, "username": challenge.username,
+        return {"status": "verified", "token": token, "username": username,
                 "role": "technician", "auth_mode": "authenticated",
                 "expires_in_seconds": self.auth._ttl_seconds()}
