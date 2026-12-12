@@ -73,8 +73,9 @@ process opt-in. Everything else is read-only with respect to devices.
 
 ## HTTP edge (`app/api`)
 
-`server.py` is the service composition and lifecycle root; `handler.py` owns HTTP request handling. The handler is not imported by any service or route module:
+`application.py` is the service composition and HTTP-server lifecycle root; `handler.py` owns HTTP request handling; `server.py` is the CLI/startup-preflight entry point. The handler is not imported by any service or route module:
 
+- `application.py` composes the service instances and starts `FirmwareAPIServer`.
 - `FirmwareAPIHandler` inherits one mixin per bounded HTTP surface from
   `app/api/routes/`, plus `BaseHTTPRequestHandler`.
 - `_get()` fans out to route methods in a fixed order and stops at the first
