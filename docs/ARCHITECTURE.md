@@ -20,6 +20,30 @@ tests/         behaviour tests, one file per phase plus API/UI utilities
 docs/          per-phase design records and this architecture note
 ```
 
+## Deployment direction: accepted hybrid target
+
+The current implementation described below remains a **single-process modular
+monolith**. That is the current-state description, not the final deployment
+decision. The accepted target is a hybrid architecture: a separate local
+workstation Device Agent owns hardware access, while selected remote-capable
+bounded contexts become independently deployable services. The desktop and
+browser clients remain separate presentation edges.
+
+The workstation Device Agent is distinct from the existing Android
+MediaProjection capture APK: the APK runs on the handset, while the Device
+Agent runs on the computer connected to the handset. Safe device operations
+must continue locally when platform services or the internet are unavailable.
+
+The migration must be incremental and contract-led. Identity/Registration is
+the first platform-service candidate; the local Device Agent boundary is the
+first hardware boundary. Do not split every package into a process, introduce
+a broker without an asynchronous use case, or remove the current in-process
+compatibility path before parity and rollback tests pass.
+
+The first runnable boundaries are documented in [the workstation Device Agent](../app/device_agent/) and [Identity Service runbook](IDENTITY_SERVICE.md). Identity is currently a separate process over the existing security facade; the compatibility API has not yet been switched to call it, and its database is not yet independently owned.\n\nSee [ADR — Hybrid architecture](ADR_HYBRID_ARCHITECTURE.md) for the accepted
+topology, service ownership, security requirements, migration sequence and
+acceptance gates.
+
 ## Layers and allowed dependencies
 
 | Layer | May import | Must not import |
