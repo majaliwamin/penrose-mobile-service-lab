@@ -12,7 +12,7 @@ app/
   models/      SQLAlchemy models (one module per bounded record set)
   engines/     device-facing engines (read-only Android diagnostics)
   services/    domain packages; the source of truth for behaviour
-  api/         local HTTP edge: composition root, route mixins, static UI
+  api/         local HTTP edge: application composition, handler, route mixins, static UI
   ui/          PySide6 edge: window shell plus one module per tab
   resources/   curated reference data (board catalogues, instructions)
 alembic/       schema migrations; one revision per phase
