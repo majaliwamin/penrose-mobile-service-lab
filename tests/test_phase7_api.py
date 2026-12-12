@@ -151,7 +151,7 @@ def test_split_ui_assets_are_served_from_allowlist(api):
     status, content_type, body = get_text(base, "/ui")
     assert status == 200 and content_type == "text/html"
     assert '<link rel="stylesheet" href="/static/styles.css">' in body
-    assert '<script src="/static/app.js"></script>' in body
+    assert '<script type="module" src="/static/app.js"></script>' in body
     assert "<style" not in body
     assert "<script>" not in body
 
@@ -163,7 +163,7 @@ def test_split_ui_assets_are_served_from_allowlist(api):
     status, content_type, js = get_text(base, "/static/app.js")
     assert status == 200
     assert content_type in {"text/javascript", "application/javascript"}
-    assert "const $ =" in js
+    assert 'from "./core.js"' in js
 
     for path in ("/static/index.html", "/static/app.js/extra"):
         with pytest.raises(urllib.error.HTTPError) as denied:
