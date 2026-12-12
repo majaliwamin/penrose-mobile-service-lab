@@ -74,3 +74,36 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8767/v1/auth/login -Headers
 Session tokens are returned only to the trusted caller. Do not expose this
 service token or session token to logs, URLs, browser storage without the
 existing client security controls, or support bundles.
+
+## Connect the API gateway to Identity Service
+
+Start Identity Service in one PowerShell terminal:
+
+```powershell
+$env:PENROSE_IDENTITY_SERVICE_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(48))"
+$env:PENROSE_IDENTITY_HOST = "127.0.0.1"
+$env:PENROSE_IDENTITY_PORT = "8767"
+python -m app.identity_service.cli
+```
+
+Copy the generated token securely into the API terminal (do not paste it into
+source files or browser code), then start the API:
+
+```powershell
+$env:PENROSE_IDENTITY_SERVICE_TOKEN = "<same secret from the Identity terminal>"
+$env:PENROSE_IDENTITY_SERVICE_URL = "http://127.0.0.1:8767"
+python -m app.api.server --host 127.0.0.1 --port 8765
+```
+
+When `PENROSE_IDENTITY_SERVICE_URL` is set, the gateway routes bootstrap,
+login, logout, password changes, session resolution and effective-permission
+lookups through the independent Identity Service. If that process is
+unavailable, the gateway returns HTTP 503 rather than silently falling back to
+local authentication. If the URL is not configured, the existing in-process
+security facade remains active for backward compatibility.
+
+For this migration stage, both processes must use the same
+`PENROSE_DATABASE_URL` (or same `PENROSE_DATA_DIR` and SQLite database).
+Identity tables have not yet been moved to a service-owned database. Other
+administrative operations still use the compatibility security facade; their
+full service/API contract migration is a later step.
