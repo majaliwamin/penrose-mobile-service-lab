@@ -33,9 +33,14 @@
       });
       const data = await response.json().catch(() => ({}));
       const message = data.error || `HTTP ${response.status}`;
-      if (response.status === 401 || (response.status === 403 && /session is invalid|authentication is required/i.test(message))) {
+      const isSessionResolution = path === "/api/auth/permissions";
+      const isInvalidSession = /session is invalid|session token is required|authentication is required|session expired|invalid session/i.test(message);
+      if (response.status === 401 || (response.status === 403 && (isSessionResolution || isInvalidSession))) {
+        // Clear a rejected token so dashboard refreshes cannot replay it forever.
+        // Unrelated RBAC denials must not sign the user out.
         setSessionToken(null);
-        throw new Error("Session expired or signed out; sign in again.");
+        window.dispatchEvent(new CustomEvent("penrose:session-invalid"));
+        throw new Error("Your session is no longer valid. Sign in again from Administration.");
       }
       if (!response.ok) throw new Error(message);
       return data;
