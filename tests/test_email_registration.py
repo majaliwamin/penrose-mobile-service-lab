@@ -217,7 +217,7 @@ def test_alembic_upgrade_creates_registration_table(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-    assert version == "009_email_registrations"
+    assert version == "010_verified_identity_emails"
     assert "email_registrations" in tables
 
 
