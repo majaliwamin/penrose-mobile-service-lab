@@ -38,6 +38,7 @@ def upgrade():
             sa.Column("password_iterations", sa.Integer(), nullable=False, server_default="210000"),
             sa.Column("code_salt", sa.String(64), nullable=False),
             sa.Column("code_hash", sa.String(64), nullable=False),
+            sa.Column("code_key_version", sa.String(16), nullable=False, server_default="v1"),
             sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),
             sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
             sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
