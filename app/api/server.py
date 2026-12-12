@@ -24,7 +24,9 @@ from app.services.connectivity.service import ConnectivityWorkspaceService
 from app.services.connectivity.wireless import WirelessSetupService
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
-from app.services.diagnostics.physical_pcb_verification import (\n    PhysicalPCBVerificationService,\n)
+from app.services.diagnostics.physical_pcb_verification import (
+    PhysicalPCBVerificationService,
+)
 from app.services.firmware.workspace import FirmwareWorkspaceService
 from app.services.intelligence import PenroseIntelligence
 from app.services.maintenance import MaintenanceService
