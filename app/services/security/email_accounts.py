@@ -11,9 +11,11 @@ import os
 import secrets
 import smtplib
 import ssl
+import sys
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 
+from app.core.config import data_dir
 from app.core.database import session_scope
 from app.core.redaction import snippet
 from app.models.identity_email import EmailVerificationChallenge, IdentityEmail
@@ -51,7 +53,46 @@ def _as_utc(value):
     return value.astimezone(UTC)
 
 
+def _console_delivery_enabled():
+    """Show codes in the server console when no SMTP server is configured.
+
+    Set PENROSE_EMAIL_DELIVERY=smtp to force strict email delivery instead.
+    """
+    mode = os.environ.get("PENROSE_EMAIL_DELIVERY", "").strip().lower()
+    if mode == "smtp":
+        return False
+    if mode == "console":
+        return True
+    return not os.environ.get("PENROSE_SMTP_HOST", "").strip()
+
+
+def _dev_verification_secret():
+    """Stable local secret for development console delivery only."""
+    path = data_dir() / "dev_email_verification.secret"
+    try:
+        value = path.read_text(encoding="utf-8").strip()
+        if len(value) >= 32:
+            return value
+    except OSError:
+        pass
+    value = secrets.token_urlsafe(48)
+    path.write_text(value, encoding="utf-8")
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
+    return value
+
+
 def _send_verification_email(email, code):
+    if _console_delivery_enabled():
+        # Development only: no SMTP server needed. The code is shown in the
+        # server console and is never returned by the API.
+        print(
+            f"\n[DEV EMAIL] Verification code for {email}: {code} (expires in {CODE_TTL_MINUTES} minutes)\n",
+            file=sys.stderr, flush=True,
+        )
+        return
     host = os.environ.get("PENROSE_SMTP_HOST", "").strip()
     sender = os.environ.get("PENROSE_SMTP_FROM", "").strip()
     if not host or not sender:
@@ -93,6 +134,8 @@ class EmailAccountService:
         self.audit = audit
         self.mailer = mailer or _send_verification_email
         self.verification_secret = os.environ.get("PENROSE_EMAIL_VERIFICATION_SECRET", "")
+        if len(self.verification_secret) < 32 and _console_delivery_enabled():
+            self.verification_secret = _dev_verification_secret()
         self.verification_key_version = "v1"
 
     def _code_digest(self, *, salt, email, code):
