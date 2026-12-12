@@ -13,3 +13,4 @@ dist/
 venv/
 .env
 *.log
+smtp_settings.cmd
