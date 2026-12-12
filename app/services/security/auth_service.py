@@ -8,6 +8,7 @@ logs, reports or audit events.
 
 import hashlib
 import hmac
+import os
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -24,11 +25,24 @@ PBKDF2_ALGORITHM = "pbkdf2_sha256"
 PASSWORD_ALGORITHM = "argon2id"
 DEFAULT_ITERATIONS = 210_000
 _ARGON2 = PasswordHasher(time_cost=3, memory_cost=65_536, parallelism=4, hash_len=32, salt_len=16, type=Type.ID)
-MIN_PASSWORD_LENGTH = 12
+
+
+def _env_int(name, default, *, floor, ceiling):
+    try:
+        value = int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
+    return max(floor, min(ceiling, value))
+
+
+# Development-friendly defaults: short, memorable credentials.
+# Override per environment, e.g. PENROSE_MIN_PASSWORD_LENGTH=12 for production.
+MIN_PASSWORD_LENGTH = _env_int("PENROSE_MIN_PASSWORD_LENGTH", 6, floor=4, ceiling=128)
+MAX_USERNAME_LENGTH = _env_int("PENROSE_MAX_USERNAME_LENGTH", 30, floor=3, ceiling=80)
 SESSION_TTL_SECONDS = 8 * 60 * 60
 MAX_FAILED_ATTEMPTS = 5
 LOCKOUT_SECONDS = 15 * 60
-_USERNAME_RE = re.compile(r"^[A-Za-z0-9._@-]{3,80}$")
+_USERNAME_RE = re.compile(rf"^[A-Za-z0-9._@-]{{3,{MAX_USERNAME_LENGTH}}}$")
 
 
 def _now():
@@ -81,7 +95,7 @@ def _token_hash(token):
 def _validate_username(username):
     value = snippet(username or "", 80).strip()
     if not _USERNAME_RE.fullmatch(value):
-        raise ValueError("username must be 3-80 characters using letters, digits, . _ @ or -")
+        raise ValueError(f"username must be 3-{MAX_USERNAME_LENGTH} characters using letters, digits, . _ @ or -")
     return value
 
 
