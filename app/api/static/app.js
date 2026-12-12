@@ -172,15 +172,6 @@ import { createMaintenance } from "./maintenance.js";
     } = createConnectivity({ fillTable });
 
     // ------------------------------------------------------- screen mirroring
-    const mirrorState = { timer: null, serial: "", url: "", busy: false, press: null };
-    const MIRROR_KEYS = [
-      ["back", "Back"], ["home", "Home"], ["recents", "Recents"],
-      ["enter", "Enter"], ["delete", "Delete"], ["tab", "Tab"],
-      ["menu", "Menu"], ["notifications", "Notifications"],
-      ["volume_up", "Vol +"], ["volume_down", "Vol -"],
-      ["power", "Power"], ["wakeup", "Wake"],
-    ];
-
     const {
       mirrorStatus,
       mirrorLog,
