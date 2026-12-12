@@ -1,5 +1,6 @@
 """HTTP boundary for Penrose identity, sessions and role resolution."""
 from __future__ import annotations
+
 import hmac
 import ipaddress
 import json
@@ -10,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.services.security import SecurityWorkspaceService
 
 MAX_BODY_BYTES = 64 * 1024
+
 
 def _loopback(host):
     try:
