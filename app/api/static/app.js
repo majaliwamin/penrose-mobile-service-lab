@@ -263,6 +263,108 @@ import { createMaintenance } from "./maintenance.js";
       setUserActive,
     } = createSecurity({ fillTable, showError, showTab, connBadge });
 
+    const {
+      dashApplyPermissions, dashRefresh, dashRefreshFirmware, dashQuickConnect,
+      dashQuickDiagnostics, dashQuickReports, dashQuickStatus, dashClock,
+    } = createDashboard({
+      showTab, showError, connBadge, inspectPackage,
+      refreshDiagDevices, renderDiagSession, refreshDiagHistory,
+    });
+
+    $("#ai-send").addEventListener("click", () => aiSendMessage());
+    $("#ai-message").addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); aiSendMessage(); }
+    });
+    $("#ai-clear-chat").addEventListener("click", () => {
+      state.intelligence.history = [];
+      state.intelligence.context = null;
+      $("#ai-conversation").replaceChildren();
+      aiAppendMessage("assistant", "Conversation cleared. No device snapshot is attached.");
+      $("#ai-analysis").textContent = "No analysis generated yet.";
+      $("#ai-context-status").textContent = "No device data attached.";
+    });
+    $("#ai-use-device-snapshot").addEventListener("click", () => aiAttachDeviceSnapshot().catch(showError));
+
+    $("#dash-nav-toggle").addEventListener("click", () => $("#dash-sidebar").classList.toggle("open"));
+    document.querySelectorAll(".dash-nav button").forEach((button) => {
+      button.addEventListener("click", () => showTab(button.dataset.goto));
+    });
+    $("#dash-refresh").addEventListener("click", () => dashRefresh().catch(showError));
+    $("#dash-auto").addEventListener("change", (event) => {
+      if (state.dashboard.timer) clearInterval(state.dashboard.timer);
+      const seconds = Number(event.target.value || 0);
+      state.dashboard.timer = seconds
+        ? setInterval(() => { if ($("#dashboard").classList.contains("active")) dashRefresh().catch(() => {}); }, seconds * 1000)
+        : null;
+    });
+    ["#dash-analytics-period", "#dash-performance-period", "#dash-summary-period"].forEach((selector) => {
+      $(selector).addEventListener("change", () => dashRefresh().catch(showError));
+    });
+    $("#dash-fw-apply").addEventListener("click", () => dashRefreshFirmware(1).catch(showError));
+    ["#dash-fw-sort", "#dash-fw-order"].forEach((selector) => {
+      $(selector).addEventListener("change", () => dashRefreshFirmware(1).catch(showError));
+    });
+    $("#dash-fw-search").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") dashRefreshFirmware(1).catch(showError);
+    });
+    $("#dash-fw-prev").addEventListener("click", () => dashRefreshFirmware(Math.max(1, state.dashboard.page - 1)).catch(showError));
+    $("#dash-fw-next").addEventListener("click", () => dashRefreshFirmware(state.dashboard.page + 1).catch(showError));
+    $("#conn-refresh").addEventListener("click", () => connRefresh().catch(showError));
+    $("#conn-usb-check").addEventListener("click", () => connCheckUsb().catch(showError));
+    $("#conn-verification-run").addEventListener("click", () => connRunVerification().catch(showError));
+    $("#conn-device-diagnostics").addEventListener("click", () => connRunDeviceDiagnostics().catch(showError));
+    $("#conn-mdns").addEventListener("click", () => connAction("/api/connectivity/mdns", {}, "mDNS scan").catch(showError));
+    $("#conn-wireless-scan").addEventListener("click", () => connWirelessScan().catch(() => {}));
+    $("#conn-wireless-pair").addEventListener("click", () => connWirelessPair().catch(() => {}));
+    $("#conn-wireless-usb").addEventListener("click", () => connWirelessHandover().catch(() => {}));
+    $("#conn-wireless-connect").addEventListener("click", () => connWirelessConnect().catch(() => {}));
+    $("#conn-remote-scan").addEventListener("click", () => connRemoteScan().catch(() => {}));
+    $("#conn-remote-connect").addEventListener("click", () => connRemoteConnect().catch(() => {}));
+    $("#conn-remote-pair").addEventListener("click", () => connRemotePair().catch(() => {}));
+    $("#conn-connect").addEventListener("click", () => {
+      const endpoint = $("#conn-endpoint").value.trim();
+      if (!endpoint) {
+        connStatus("Enter a host:port endpoint before connecting.", true);
+        return;
+      }
+      connAction("/api/connectivity/connect", { endpoint }, "Connect").catch(showError);
+    });
+    $("#conn-disconnect").addEventListener("click", () => connAction(
+      "/api/connectivity/disconnect", { endpoint: $("#conn-endpoint").value || null }, "Disconnect"
+    ).catch(showError));
+    $("#conn-tcpip").addEventListener("click", () => connAction(
+      "/api/connectivity/tcpip", {
+        port: $("#conn-port").value || null, serial: $("#conn-serial").value || null,
+      }, "Enable TCP/IP"
+    ).catch(showError));
+    $("#conn-pair").addEventListener("click", () => {
+      const endpoint = $("#conn-endpoint").value.trim();
+      const pairingCode = $("#conn-pairing-code").value;
+      $("#conn-pairing-code").value = "";
+      if (!endpoint) {
+        connStatus("Enter a host:port endpoint before pairing.", true);
+        return;
+      }
+      connAction("/api/connectivity/pair", {
+        endpoint, pairing_code: pairingCode,
+      }, "Pairing").catch(showError);
+    });
+    $("#conn-settings-save").addEventListener("click", () => connAction("/api/connectivity/settings", {
+      values: {
+        tcpip_port: $("#conn-setting-tcpip-port").value,
+        max_attempts_per_minute: $("#conn-setting-max-attempts").value,
+        adb_path: $("#conn-setting-adb-path").value,
+        fastboot_path: $("#conn-setting-fastboot-path").value,
+      },
+    }, "Settings update").catch(showError));
+
+    $("#dash-quick-connect").addEventListener("click", () => dashQuickConnect().catch(() => {}));
+    $("#dash-quick-connectivity").addEventListener("click", () => {
+      showTab("connectivity");
+      dashQuickStatus("Connectivity opened. Device discovery is refreshing.");
+    });
+    $("#dash-quick-diagnostics").addEventListener("click", () => dashQuickDiagnostics().catch(() => {}));
+
     // ------------------------------------------------------------- Phase 14
     const {
       pilotSet,
