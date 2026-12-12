@@ -58,6 +58,9 @@ def test_browser_shared_core_is_an_es_module():
     assert 'from "./mirroring.js"' in entry
     assert 'from "./intelligence.js"' in entry
     assert 'from "./repository.js"' in entry
+    assert 'from "./maintenance.js"' in entry
+    maintenance = (APP / "api" / "static" / "maintenance.js").read_text(encoding="utf-8")
+    assert "export function createMaintenance" in maintenance
     repository = (APP / "api" / "static" / "repository.js").read_text(encoding="utf-8")
     assert "export function createRepository" in repository
     intelligence = (APP / "api" / "static" / "intelligence.js").read_text(encoding="utf-8")
@@ -93,6 +96,7 @@ def test_browser_assets_are_allowlisted_and_packaged():
     assert '"mirroring.js": "text/javascript; charset=utf-8"' in pages
     assert '"intelligence.js": "text/javascript; charset=utf-8"' in pages
     assert '"repository.js": "text/javascript; charset=utf-8"' in pages
+    assert '"maintenance.js": "text/javascript; charset=utf-8"' in pages
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     package_data = project["tool"]["setuptools"]["package-data"]["app.api"]
     assert "static/*.html" in package_data
