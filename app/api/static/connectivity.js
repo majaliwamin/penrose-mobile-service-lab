@@ -3,6 +3,21 @@ import { $, state, pretty, api } from "./core.js";
 export function createConnectivity(dependencies) {
   const { fillTable } = dependencies;
 
+  // Keep this module self-contained; dashboard helpers are private to dashboard.js.
+  function connEscape(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[char]));
+  }
+
+  function connTime(value) {
+    if (!value) return "Unknown";
+    const date = new Date(value);
+    return Number.isNaN(date.valueOf())
+      ? String(value)
+      : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  }
+
     function connStatus(message, isError = false) {
       const element = $("#conn-status");
       element.textContent = message;
@@ -15,7 +30,7 @@ export function createConnectivity(dependencies) {
         "manual", "inferred", "warning", "partial", "unavailable", "unsupported",
         "error", "failed", "offline", "pairing_required", "disconnected"];
       const cls = known.includes(safeStatus) ? safeStatus : "unavailable";
-      return `<span class="badge ${cls}" title="${dashEscape(text || "")}">${dashEscape(status || "unknown")}</span>`;
+      return `<span class="badge ${cls}" title="${connEscape(text || "")}">${connEscape(status || "unknown")}</span>`;
     }
 
     function connRenderTransports(transports) {
@@ -26,7 +41,7 @@ export function createConnectivity(dependencies) {
         return;
       }
       container.innerHTML = transports.map((item) =>
-        `${connBadge(`${item.transport}: ${item.detail || ""}`, item.status)} <span class="muted">${dashEscape(item.transport)}</span>`
+        `${connBadge(`${item.transport}: ${item.detail || ""}`, item.status)} <span class="muted">${connEscape(item.transport)}</span>`
       ).join("");
     }
 
@@ -84,7 +99,7 @@ export function createConnectivity(dependencies) {
 
     function connRenderAudit(events) {
       fillTable($("#conn-audit"), (events || []).map((event) => [
-        dashTime(event.timestamp), event.action, event.outcome, event.target_id || "—",
+        connTime(event.timestamp), event.action, event.outcome, event.target_id || "—",
       ]));
     }
 
