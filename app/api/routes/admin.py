@@ -57,12 +57,22 @@ class AdminRoutes:
         security = self.security
         identity_service = self.identity_client
         if path == "/api/auth/register":
-            return 202, (identity_service or security).register_email(
+            register = (
+                identity_service.register_email
+                if identity_service is not None
+                else security.register_email_account
+            )
+            return 202, register(
                 username=body.get("username"), email=body.get("email"),
                 password=body.get("password"), display_name=body.get("display_name", ""),
             )
         if path == "/api/auth/verify-email":
-            return 201, (identity_service or security).verify_email(
+            verify = (
+                identity_service.verify_email
+                if identity_service is not None
+                else security.verify_email_account
+            )
+            return 201, verify(
                 email=body.get("email"), code=body.get("code")
             )
         if path == "/api/auth/bootstrap":
