@@ -257,7 +257,7 @@ export function createSecurity(dependencies) {
       $("#sec-verify-box").hidden = false;
 
       status.textContent =
-        "If the address can be registered, a verification code has been sent. Check your inbox and enter it below.";
+        "If the address can be registered, a verification code has been sent. It goes to your inbox when a mail server is set. When no mail server is set, the code is printed in the server console. Enter it below.";
     } catch (error) {
       status.textContent = error.message;
     }
