@@ -10,6 +10,7 @@ import { createMirroring } from "./mirroring.js";
 import { createIntelligence } from "./intelligence.js";
 import { createRepository } from "./repository.js";
 import { createMaintenance } from "./maintenance.js";
+import { createFindMyPhone } from "./find_my_phone.js";
 
 function showTab(name) {
   document.querySelectorAll(".tab").forEach((tab) =>
@@ -32,6 +33,7 @@ function showTab(name) {
 
   if (name === "dashboard") dashRefresh().catch(() => {});
   if (name === "connectivity") connRefresh().catch(showError);
+  if (name === "find-my-phone") findMyPhone.refresh().catch(showError);
   if (name === "intelligence") aiLoadStatus().catch(showError);
 
   if (name === "mirror") mirrorLoadDevices().catch(showError);
@@ -41,6 +43,8 @@ function showTab(name) {
   if (name === "maintenance") maintLoad().catch(showError);
   if (name === "about") aboutLoad().catch(showError);
 }
+
+const findMyPhone = createFindMyPhone();
 
 const {
   aiLoadStatus,
