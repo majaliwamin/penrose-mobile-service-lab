@@ -12,9 +12,11 @@ from app.api.routes import (
     CoreRoutes,
     DiagnosticsRoutes,
     HardwareRoutes,
+    FindMyPhoneRoutes,
     IntelligenceRoutes,
     MaintenanceRoutes,
     PageRoutes,
+    FindMyPhoneRoutes,
     PilotRoutes,
     QualityRoutes,
     RegistrationRoutes,
@@ -374,6 +376,7 @@ class FirmwareAPIHandler(
             self._get_remote,
             self._get_intelligence,
             self._get_hardware,
+            self._get_find_my_phone,
             self._get_core,
             self._get_admin,
             self._get_diagnostics,
@@ -405,6 +408,7 @@ class FirmwareAPIHandler(
             self._identity(body=body, permission=permission)
 
         for route in (
+            self._post_find_my_phone,
             self._post_dead_phone,
             self._post_diagnostics,
             self._post_connectivity,
