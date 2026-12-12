@@ -97,7 +97,7 @@ def test_version_and_build_identity_are_rc1():
 
     assert __version__ == "0.11.0-rc1"
     assert 'version = "0.11.0-rc1"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert EXPECTED_ALEMBIC_HEAD == "009_email_registrations"
+    assert EXPECTED_ALEMBIC_HEAD == "010_verified_identity_emails"
     identity = build_identity()
     assert identity["app_version"] == identity["release_candidate"] == "0.11.0-rc1"
     assert identity["build_id"]
