@@ -24,8 +24,9 @@ behavior.
 new tables after `004_phase10`, with guarded `CREATE TABLE IF NOT EXISTS` and
 index creation:
 
-- `security_users` — redacted display name, canonical role, PBKDF2 hash/salt/
-  iterations, lockout counters, timestamps. No password column.
+- `security_users` — redacted display name, canonical role, Argon2id password
+  hash (legacy PBKDF2 hashes are upgraded on successful login), lockout counters
+  and timestamps. No plaintext password column.
 - `auth_sessions` — SHA-256 token hash, user FK, expiry and invalidation time.
   No raw token column.
 - `role_permissions` — seeded role/permission pairs (editable by an admin).
