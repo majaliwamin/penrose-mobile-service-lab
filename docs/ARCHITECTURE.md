@@ -94,10 +94,11 @@ The browser workspace is split rather than one giant document:
 | --- | --- |
 | `static/index.html` | markup only |
 | `static/styles.css` | all styling |
-| `static/app.js` | browser entry point and feature orchestration (legacy feature handlers remain here pending incremental extraction) |
+| `static/app.js` | browser entry point, feature composition and remaining feature event wiring |
 | `static/core.js` | shared browser state, session handling, API client and formatting primitives |
+| `static/dashboard.js` | dashboard data loading, rendering, analytics visualisations and quick actions |
 
-The browser entry point is an ES module and imports shared primitives from `core.js`; the static route allowlist includes that dependency. The wheel package explicitly includes HTML, CSS and JavaScript assets so installed distributions behave like source checkouts.
+The browser entry point is an ES module and imports shared primitives from `core.js` plus the dashboard feature factory from `dashboard.js`; the static route allowlist includes both dependencies. The dashboard module receives its cross-feature callbacks explicitly, rather than reaching into the entry point through global variables. The wheel package explicitly includes HTML, CSS and JavaScript assets so installed distributions behave like source checkouts.
 
 `/static/<name>` serves **only** names in the `STATIC_ASSETS` allowlist. Any
 other name, including `index.html` or a traversal attempt, returns `404`.
