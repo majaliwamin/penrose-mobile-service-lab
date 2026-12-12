@@ -595,5 +595,6 @@ export function createDashboard(dependencies) {
     dashQuickDiagnostics,
     dashQuickReports,
     dashQuickStatus,
+    dashClock,
   };
 }
