@@ -40,7 +40,7 @@ first hardware boundary. Do not split every package into a process, introduce
 a broker without an asynchronous use case, or remove the current in-process
 compatibility path before parity and rollback tests pass.
 
-See [ADR — Hybrid architecture](ADR_HYBRID_ARCHITECTURE.md) for the accepted
+The first runnable boundaries are documented in [the workstation Device Agent](../app/device_agent/) and [Identity Service runbook](IDENTITY_SERVICE.md). Identity is currently a separate process over the existing security facade; the compatibility API has not yet been switched to call it, and its database is not yet independently owned.\n\nSee [ADR — Hybrid architecture](ADR_HYBRID_ARCHITECTURE.md) for the accepted
 topology, service ownership, security requirements, migration sequence and
 acceptance gates.
 
