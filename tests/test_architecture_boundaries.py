@@ -43,6 +43,14 @@ def test_python_layer_import_boundaries():
     assert not violations, "\\n".join(violations)
 
 
+def test_api_handler_is_separate_from_server_composition():
+    server = (APP / "api" / "server.py").read_text(encoding="utf-8")
+    handler = (APP / "api" / "handler.py").read_text(encoding="utf-8")
+    assert "from app.api.handler import FirmwareAPIHandler" in server
+    assert "class FirmwareAPIHandler" in handler
+    assert "app.api.server" not in handler
+
+
 def test_browser_shared_core_is_an_es_module():
     core = (APP / "api" / "static" / "core.js").read_text(encoding="utf-8")
     entry = (APP / "api" / "static" / "app.js").read_text(encoding="utf-8")
