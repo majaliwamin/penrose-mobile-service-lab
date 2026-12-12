@@ -52,7 +52,9 @@ def identity_server():
     try:
         yield f"http://{host}:{port}", service
     finally:
-        server.shutdown(); server.server_close(); thread.join(timeout=2)
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
 
 def test_identity_server_rejects_non_loopback_and_short_secret():
     with pytest.raises(ValueError):
