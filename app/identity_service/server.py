@@ -69,7 +69,11 @@ def _handler(service, service_token):
                     result = service.bootstrap_admin(username=body.get("username"), password=body.get("password"), display_name=body.get("display_name") or "Local Administrator", actor="identity-service")
                     self._send(201, result)
                 elif path == "/v1/auth/login":
-                    result = service.login(body.get("username"), body.get("password"))
+                    try:
+                        result = service.login(body.get("username"), body.get("password"))
+                    except PermissionError:
+                        self._send(401, {"error": "invalid_credentials"})
+                        return
                     self._send(200, result)
                 elif path == "/v1/auth/logout":
                     result = service.logout(body.get("session_token"), actor="identity-service")
