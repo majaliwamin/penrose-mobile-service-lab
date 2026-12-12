@@ -4,6 +4,7 @@ Revision ID: 010_verified_identity_emails
 Revises: 009_email_registrations
 """
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "010_verified_identity_emails"
