@@ -18,7 +18,12 @@ from app.core.database import session_scope
 from app.core.redaction import snippet
 from app.models.identity_email import EmailVerificationChallenge, IdentityEmail
 from app.models.security import SecurityUser
-from .auth_service import DEFAULT_ITERATIONS, _hash_password, _validate_password, _validate_username
+from .auth_service import (
+    DEFAULT_ITERATIONS,
+    _hash_password,
+    _validate_password,
+    _validate_username,
+)
 
 CODE_TTL_MINUTES = 10
 MAX_CODE_ATTEMPTS = 5
@@ -133,7 +138,7 @@ class EmailAccountService:
                 if row:
                     row.consumed_at = datetime.now(UTC)
             raise
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             with session_scope(self.db_path) as session:
                 row = session.get(EmailVerificationChallenge, challenge_id)
                 if row:
