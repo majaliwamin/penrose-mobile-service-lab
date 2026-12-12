@@ -88,6 +88,12 @@ class IdentityServiceClient:
     def permissions(self, *, token=None, **_kwargs):
         return self._request("POST", "/v1/auth/permissions", {"session_token": token})
 
+    def register_email(self, **payload):
+        return self._request("POST", "/v1/auth/register", payload)
+
+    def verify_email(self, email, code):
+        return self._request("POST", "/v1/auth/verify-email", {"email": email, "code": code})
+
     def change_password(self, token, current_password, new_password):
         return self._request(
             "POST",
