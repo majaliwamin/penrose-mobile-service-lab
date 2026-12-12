@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
+import ipaddress
 
 from app.api.errors import APIError
 
@@ -16,8 +18,22 @@ class IdentityServiceClient:
         self.base_url = str(base_url or "").rstrip("/")
         self.service_token = str(service_token or "")
         self.timeout = float(timeout)
-        if not self.base_url.startswith("http://127.0.0.1:") and not self.base_url.startswith("http://[::1]:"):
-            raise ValueError("Identity Service URL must use an explicit loopback HTTP address")
+        parsed = urlsplit(self.base_url)
+        try:
+            address = ipaddress.ip_address(parsed.hostname or "")
+        except ValueError as exc:
+            raise ValueError("Identity Service URL must use a loopback IP address") from exc
+        if (
+            parsed.scheme != "http"
+            or not address.is_loopback
+            or parsed.port is None
+            or parsed.path
+            or parsed.query
+            or parsed.fragment
+            or parsed.username
+            or parsed.password
+        ):
+            raise ValueError("Identity Service URL must be a loopback HTTP origin with an explicit port")
         if len(self.service_token) < 32:
             raise ValueError("Identity Service token must contain at least 32 characters")
 
