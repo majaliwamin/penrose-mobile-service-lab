@@ -70,7 +70,10 @@ without PySide6.
   installations and tests. Administrative routes set `legacy_enforce=True` and
   require `administrator` even in that mode, so an anonymous caller cannot read
   or change admin data.
-- Password policy: minimum 12 characters and at least one letter/digit. Hashing
+- Credential policy: usernames are 3-30 characters by default (raise the
+  ceiling with `PENROSE_MAX_USERNAME_LENGTH`). Passwords need at least 6
+  characters by default and at least one letter/digit; raise the floor with
+  `PENROSE_MIN_PASSWORD_LENGTH`. Hashing
   uses Argon2id (`argon2-cffi`; 64 MiB memory, time cost 3, parallelism 4). Existing PBKDF2-HMAC-SHA256 hashes are verified and upgraded after a successful login; no password reset is required.
 - Session tokens are `secrets.token_urlsafe(32)`; only their SHA-256 digest is
   stored. Default TTL is 8 hours, configurable via `security.session_ttl_minutes`.

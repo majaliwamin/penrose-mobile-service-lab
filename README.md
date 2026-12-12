@@ -140,7 +140,9 @@ python -m app.api.server --host 127.0.0.1 --port 8765
 ```
 
 Open `http://127.0.0.1:8765/ui`, select **Administration**, and on first run
-create the local administrator with a strong password (minimum 12 characters).
+create the local administrator with a password of at least 6 characters (raise
+the floor with `PENROSE_MIN_PASSWORD_LENGTH`; usernames are 3-30 characters by
+default, change the ceiling with `PENROSE_MAX_USERNAME_LENGTH`).
 Store that password securely — it is never displayed again and there is no
 recovery key. Sign out, sign in as a created technician, and confirm that user,
 settings and backup actions are refused. Sign back in as administrator, create

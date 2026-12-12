@@ -25,24 +25,37 @@ PBKDF2_ALGORITHM = "pbkdf2_sha256"
 PASSWORD_ALGORITHM = "argon2id"
 DEFAULT_ITERATIONS = 210_000
 _ARGON2 = PasswordHasher(time_cost=3, memory_cost=65_536, parallelism=4, hash_len=32, salt_len=16, type=Type.ID)
-
-
-def _env_int(name, default, *, floor, ceiling):
-    try:
-        value = int(os.environ.get(name, default))
-    except (TypeError, ValueError):
-        return default
-    return max(floor, min(ceiling, value))
-
-
-# Development-friendly defaults: short, memorable credentials.
-# Override per environment, e.g. PENROSE_MIN_PASSWORD_LENGTH=12 for production.
-MIN_PASSWORD_LENGTH = _env_int("PENROSE_MIN_PASSWORD_LENGTH", 6, floor=4, ceiling=128)
-MAX_USERNAME_LENGTH = _env_int("PENROSE_MAX_USERNAME_LENGTH", 30, floor=3, ceiling=80)
+MIN_USERNAME_LENGTH = 3
+MAX_USERNAME_LENGTH = 30
+MIN_PASSWORD_LENGTH = 6
+MAX_PASSWORD_LENGTH = 128
+PASSWORD_LENGTH_ENV = "PENROSE_MIN_PASSWORD_LENGTH"
+USERNAME_LENGTH_ENV = "PENROSE_MAX_USERNAME_LENGTH"
 SESSION_TTL_SECONDS = 8 * 60 * 60
 MAX_FAILED_ATTEMPTS = 5
 LOCKOUT_SECONDS = 15 * 60
-_USERNAME_RE = re.compile(rf"^[A-Za-z0-9._@-]{{3,{MAX_USERNAME_LENGTH}}}$")
+_USERNAME_RE = re.compile(r"^[A-Za-z0-9._@-]{3,80}$")
+
+
+def _env_int(name, default, minimum, maximum):
+    """Read one whole number from the environment inside fixed limits."""
+    try:
+        value = int(str(os.environ.get(name, "")).strip())
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, min(maximum, value))
+
+
+def min_password_length():
+    """Password floor. It is 6 by default and never lower."""
+    return _env_int(
+        PASSWORD_LENGTH_ENV, MIN_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH
+    )
+
+
+def max_username_length():
+    """Username ceiling. It is 30 by default."""
+    return _env_int(USERNAME_LENGTH_ENV, MAX_USERNAME_LENGTH, MIN_USERNAME_LENGTH, 80)
 
 
 def _now():
@@ -94,14 +107,19 @@ def _token_hash(token):
 
 def _validate_username(username):
     value = snippet(username or "", 80).strip()
-    if not _USERNAME_RE.fullmatch(value):
-        raise ValueError(f"username must be 3-{MAX_USERNAME_LENGTH} characters using letters, digits, . _ @ or -")
+    maximum = max_username_length()
+    if not _USERNAME_RE.fullmatch(value) or len(value) > maximum:
+        raise ValueError(
+            f"username must be {MIN_USERNAME_LENGTH}-{maximum} characters "
+            "using letters, digits, . _ @ or -"
+        )
     return value
 
 
 def _validate_password(password):
-    if not isinstance(password, str) or len(password) < MIN_PASSWORD_LENGTH:
-        raise ValueError(f"password must be at least {MIN_PASSWORD_LENGTH} characters")
+    minimum = min_password_length()
+    if not isinstance(password, str) or len(password) < minimum:
+        raise ValueError(f"password must be at least {minimum} characters")
     if not any(char.isalnum() for char in password):
         raise ValueError("password must contain at least one letter or digit")
     return password
@@ -163,7 +181,8 @@ class AuthService:
             "session_ttl_seconds": self._ttl_seconds(),
             "max_failed_attempts": self._max_failed(),
             "lockout_seconds": self._lockout_seconds(),
-            "password_min_length": MIN_PASSWORD_LENGTH,
+            "password_min_length": min_password_length(),
+            "username_max_length": max_username_length(),
             "password_algorithm": PASSWORD_ALGORITHM,
             "legacy_password_algorithms_accepted": [PBKDF2_ALGORITHM],
             "session_token_storage": "sha256_digest_only",
@@ -431,4 +450,14 @@ class AuthService:
         return {"status": "changed", "sessions_invalidated": invalidated}
 
 
-__all__ = ["MIN_PASSWORD_LENGTH", "PASSWORD_ALGORITHM", "PBKDF2_ALGORITHM", "SESSION_TTL_SECONDS", "AuthService"]
+__all__ = [
+    "MAX_USERNAME_LENGTH",
+    "MIN_PASSWORD_LENGTH",
+    "MIN_USERNAME_LENGTH",
+    "PASSWORD_ALGORITHM",
+    "PBKDF2_ALGORITHM",
+    "SESSION_TTL_SECONDS",
+    "AuthService",
+    "max_username_length",
+    "min_password_length",
+]

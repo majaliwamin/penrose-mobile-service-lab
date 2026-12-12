@@ -155,7 +155,7 @@ def test_legacy_pbkdf2_password_is_upgraded_after_successful_login(db_path, work
 
 def test_password_policy_rejects_short_values(workspace):
     workspace.bootstrap_admin(username="admin", password=PASSWORD)
-    with pytest.raises(ValueError, match="at least 12"):
+    with pytest.raises(ValueError, match="at least 6"):
         workspace.users.create_user(
             username="weak", password="short", actor="admin",
             actor_role="administrator",

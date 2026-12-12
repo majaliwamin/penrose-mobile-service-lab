@@ -2,6 +2,12 @@
 
 Verification codes are short-lived, one-time values. Only a salted digest is
 stored; SMTP credentials and the code are never persisted or logged.
+
+Local development needs no SMTP server and no environment variables. When
+``PENROSE_SMTP_HOST`` is not set, the code is printed in the server console and
+a stable verification secret is created once in the data directory. When
+``PENROSE_SMTP_HOST`` is set, or ``PENROSE_EMAIL_DELIVERY=smtp``, delivery stays
+strict: a missing secret or a mail failure is an error.
 """
 from __future__ import annotations
 
@@ -11,9 +17,9 @@ import os
 import secrets
 import smtplib
 import ssl
-import sys
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
+from pathlib import Path
 
 from app.core.config import data_dir
 from app.core.database import session_scope
@@ -29,6 +35,12 @@ from .auth_service import (
 
 CODE_TTL_MINUTES = 10
 MAX_CODE_ATTEMPTS = 5
+CONSOLE_DELIVERY = "console"
+SMTP_DELIVERY = "smtp"
+DELIVERY_ENV = "PENROSE_EMAIL_DELIVERY"
+SECRET_ENV = "PENROSE_EMAIL_VERIFICATION_SECRET"
+LOCAL_SECRET_FILE = "email_verification_secret"
+MIN_SECRET_LENGTH = 32
 
 
 class EmailDeliveryError(RuntimeError):
@@ -47,52 +59,66 @@ def _normalise_email(value):
     return email
 
 
+def delivery_mode():
+    """Return ``smtp`` or ``console``. A configured SMTP host means email."""
+    if os.environ.get("PENROSE_SMTP_HOST", "").strip():
+        return SMTP_DELIVERY
+    chosen = os.environ.get(DELIVERY_ENV, "").strip().lower()
+    return SMTP_DELIVERY if chosen == SMTP_DELIVERY else CONSOLE_DELIVERY
+
+
+def local_secret_path(base=None):
+    """Return the path of the generated development secret."""
+    root = Path(base) if base else data_dir()
+    return root / LOCAL_SECRET_FILE
+
+
+def _load_or_create_local_secret(path):
+    """Return a stable local secret, and create the file once when it is absent."""
+    try:
+        existing = Path(path).read_text(encoding="utf-8").strip()
+    except OSError:
+        existing = ""
+    if len(existing) >= MIN_SECRET_LENGTH:
+        return existing
+    value = secrets.token_hex(MIN_SECRET_LENGTH)
+    try:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(value + "\n", encoding="utf-8")
+        try:
+            Path(path).chmod(0o600)
+        except OSError:
+            pass
+    except OSError:
+        return ""
+    return value
+
+
+def _print_verification_code(email, code):
+    """Write the code to the server console for local development."""
+    print(
+        f"[penrose] Development email delivery: no PENROSE_SMTP_HOST is set, "
+        f"so the code is shown here. Code for {email}: {code}. "
+        f"It expires in {CODE_TTL_MINUTES} minutes.",
+        flush=True,
+    )
+
+
+def deliver_verification_code(email, code):
+    """Print the code locally, or send it by email when SMTP is configured."""
+    if delivery_mode() == CONSOLE_DELIVERY:
+        _print_verification_code(email, code)
+        return
+    _send_verification_email(email, code)
+
+
 def _as_utc(value):
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
 
 
-def _console_delivery_enabled():
-    """Show codes in the server console when no SMTP server is configured.
-
-    Set PENROSE_EMAIL_DELIVERY=smtp to force strict email delivery instead.
-    """
-    mode = os.environ.get("PENROSE_EMAIL_DELIVERY", "").strip().lower()
-    if mode == "smtp":
-        return False
-    if mode == "console":
-        return True
-    return not os.environ.get("PENROSE_SMTP_HOST", "").strip()
-
-
-def _dev_verification_secret():
-    """Stable local secret for development console delivery only."""
-    path = data_dir() / "dev_email_verification.secret"
-    try:
-        value = path.read_text(encoding="utf-8").strip()
-        if len(value) >= 32:
-            return value
-    except OSError:
-        pass
-    value = secrets.token_urlsafe(48)
-    path.write_text(value, encoding="utf-8")
-    try:
-        path.chmod(0o600)
-    except OSError:
-        pass
-    return value
-
-
 def _send_verification_email(email, code):
-    if _console_delivery_enabled():
-        # Development only: no SMTP server needed. The code is shown in the
-        # server console and is never returned by the API.
-        print(
-            f"\n[DEV EMAIL] Verification code for {email}: {code} (expires in {CODE_TTL_MINUTES} minutes)\n",
-            file=sys.stderr, flush=True,
-        )
-        return
     host = os.environ.get("PENROSE_SMTP_HOST", "").strip()
     sender = os.environ.get("PENROSE_SMTP_FROM", "").strip()
     if not host or not sender:
@@ -132,10 +158,17 @@ class EmailAccountService:
         self.db_path = db_path
         self.auth = auth
         self.audit = audit
-        self.mailer = mailer or _send_verification_email
-        self.verification_secret = os.environ.get("PENROSE_EMAIL_VERIFICATION_SECRET", "")
-        if len(self.verification_secret) < 32 and _console_delivery_enabled():
-            self.verification_secret = _dev_verification_secret()
+        self.delivery = delivery_mode()
+        self.mailer = mailer or deliver_verification_code
+        self.local_secret_path = local_secret_path(
+            Path(db_path).parent if db_path else None
+        )
+        self.verification_secret = os.environ.get(SECRET_ENV, "").strip()
+        self.verification_secret_source = "environment" if self.verification_secret else ""
+        if len(self.verification_secret) < MIN_SECRET_LENGTH and self.delivery == CONSOLE_DELIVERY:
+            self.verification_secret = _load_or_create_local_secret(self.local_secret_path)
+            if self.verification_secret:
+                self.verification_secret_source = "local-file"
         self.verification_key_version = "v1"
 
     def _code_digest(self, *, salt, email, code):

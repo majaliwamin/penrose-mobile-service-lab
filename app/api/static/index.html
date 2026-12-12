@@ -940,7 +940,7 @@
           <pre id="sec-identity">Session: not authenticated</pre>
           <div id="sec-bootstrap" style="display:none">
             <label>Administrator username<input id="sec-boot-user" autocomplete="username"></label>
-            <label>Initial password (min 12 characters)<input id="sec-boot-pass" type="password" autocomplete="new-password"></label>
+            <label>Initial password (min 6 characters)<input id="sec-boot-pass" type="password" autocomplete="new-password"></label>
             <div class="actions"><button id="sec-boot">Create local administrator</button></div>
             <p class="muted">First-run only. This creates the local administrator and signs you in. Store the password securely — it is never shown again.</p>
           </div>
@@ -954,17 +954,17 @@
             <label>Username<input id="sec-register-user" autocomplete="username"></label>
             <label>Email address<input id="sec-register-email" type="email" autocomplete="email"></label>
             <label>Display name (optional)<input id="sec-register-name" autocomplete="name"></label>
-            <label>Password (min 12 characters)<input id="sec-register-pass" type="password" autocomplete="new-password"></label>
+            <label>Password (min 6 characters)<input id="sec-register-pass" type="password" autocomplete="new-password"></label>
             <div class="actions"><button id="sec-register">Send verification code</button></div>
             <div id="sec-verify-box" hidden>
               <label>Six-digit email verification code<input id="sec-verify-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
               <div class="actions"><button id="sec-verify-email">Verify email and create account</button></div>
             </div>
-            <p id="sec-register-status" class="muted" role="status">A verification code will be sent to your email. It expires after 10 minutes.</p>
+            <p id="sec-register-status" class="muted" role="status">A verification code will be sent to your email. When no mail server is set, the code is printed in the server console. It expires after 10 minutes.</p>
           </div>
           <div id="sec-password-box" style="display:none">
             <label>Current password<input id="sec-pw-current" type="password" autocomplete="current-password"></label>
-            <label>New password (min 12 characters)<input id="sec-pw-new" type="password" autocomplete="new-password"></label>
+            <label>New password (min 6 characters)<input id="sec-pw-new" type="password" autocomplete="new-password"></label>
             <div class="actions"><button id="sec-pw-change" class="secondary">Change password</button></div>
           </div>
         </div>
@@ -986,7 +986,7 @@
             <tbody id="sec-users"><tr><td colspan="5">Sign in to load users.</td></tr></tbody>
           </table></div>
           <label>New username<input id="sec-new-user" autocomplete="off"></label>
-          <label>New password (min 12 characters)<input id="sec-new-pass" type="password" autocomplete="new-password"></label>
+          <label>New password (min 6 characters)<input id="sec-new-pass" type="password" autocomplete="new-password"></label>
           <label>Role<select id="sec-new-role"></select></label>
           <div class="actions"><button id="sec-user-create" data-permission="user.manage">Create user</button></div>
           <div class="filters">
