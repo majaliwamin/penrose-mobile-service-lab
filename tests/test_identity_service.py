@@ -73,6 +73,7 @@ def test_identity_service_bootstrap_login_resolve_and_logout(identity_server):
     assert status == 201 and created["username"] == "admin"
     status, login = call(base + "/v1/auth/login", payload={"username": "admin", "password": PASSWORD})
     assert status == 200
+    assert call(base + "/v1/auth/login", payload={"username": "admin", "password": "wrong"})[0] == 401
     status, identity = call(base + "/v1/auth/resolve", payload={"session_token": login["token"]})
     assert status == 200 and "token" not in identity
     status, permissions = call(base + "/v1/auth/permissions", payload={"session_token": login["token"]})
