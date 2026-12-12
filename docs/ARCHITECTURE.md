@@ -103,8 +103,9 @@ The browser workspace is split rather than one giant document:
 | `static/pilot.js` | pilot validation, feedback, release readiness and signing workflows |
 | `static/diagnostics.js` | device selection, diagnostic sessions, evidence, history and report export |
 | `static/repair.js` | repair plans, assertions, preflight, controlled actions and report export |
+| `static/mirroring.js` | Android screen discovery, frame polling and consent-bound input controls |
 
-The browser entry point is an ES module and imports shared primitives from `core.js` plus feature factories from `dashboard.js`, `connectivity.js`, `quality.js`, `security.js`, `pilot.js`, `diagnostics.js` and `repair.js`; the static route allowlist includes both dependencies. The dashboard module receives its cross-feature callbacks explicitly, rather than reaching into the entry point through global variables. The wheel package explicitly includes HTML, CSS and JavaScript assets so installed distributions behave like source checkouts.
+The browser entry point is an ES module and imports shared primitives from `core.js` plus feature factories from `dashboard.js`, `connectivity.js`, `quality.js`, `security.js`, `pilot.js`, `diagnostics.js`, `repair.js` and `mirroring.js`; the static route allowlist includes both dependencies. The dashboard module receives its cross-feature callbacks explicitly, rather than reaching into the entry point through global variables. The wheel package explicitly includes HTML, CSS and JavaScript assets so installed distributions behave like source checkouts.
 
 `/static/<name>` serves **only** names in the `STATIC_ASSETS` allowlist. Any
 other name, including `index.html` or a traversal attempt, returns `404`.
