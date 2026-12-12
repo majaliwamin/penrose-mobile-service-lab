@@ -1,7 +1,7 @@
 """API application composition and HTTP server lifecycle."""
 
-from http.server import ThreadingHTTPServer
 import os
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from app.api.handler import FirmwareAPIHandler
@@ -29,8 +29,8 @@ from app.services.registration import RegistrationService
 from app.services.remote_workstation.config import RemoteWorkstationConfig
 from app.services.remote_workstation.session import RemoteWorkstationService
 from app.services.repair import RepairWorkspaceService
-from app.services.security import SecurityWorkspaceService
 from app.identity_service.client import IdentityServiceClient
+from app.services.security import SecurityWorkspaceService
 
 
 class FirmwareAPIServer(ThreadingHTTPServer):
