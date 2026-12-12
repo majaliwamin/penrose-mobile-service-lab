@@ -179,6 +179,8 @@ class EmailAccountService:
                 invalid_code = True
             else:
                 try:
+                    if challenge.code_key_version != self.verification_key_version:
+                        raise EmailDeliveryError("unsupported verification key version")
                     supplied = self._code_digest(
                         salt=challenge.code_salt, email=email, code=code
                     )
