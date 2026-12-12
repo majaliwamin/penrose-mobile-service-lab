@@ -1,7 +1,7 @@
 """Local authentication, password hashing and session management.
 
-Passwords are stored only as PBKDF2-HMAC-SHA256 hashes with per-user random
-salt. Session tokens are generated with ``secrets.token_urlsafe`` and stored
+New passwords are stored as Argon2id hashes. Existing PBKDF2-HMAC-SHA256
+hashes remain verifiable and are upgraded after a successful login. Session tokens are generated with ``secrets.token_urlsafe`` and stored
 only as SHA-256 digests. No raw password or raw token reaches the database,
 logs, reports or audit events.
 """
@@ -14,11 +14,15 @@ from datetime import UTC, datetime, timedelta
 
 from app.core.database import get_session, session_scope
 from app.core.redaction import snippet
+from argon2 import PasswordHasher, Type
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
 from .rbac_service import RBACService, normalise_role
 
 PBKDF2_ALGORITHM = "pbkdf2_sha256"
+PASSWORD_ALGORITHM = "argon2id"
 DEFAULT_ITERATIONS = 210_000
+_ARGON2 = PasswordHasher(time_cost=3, memory_cost=65_536, parallelism=4, hash_len=32, salt_len=16, type=Type.ID)
 MIN_PASSWORD_LENGTH = 12
 SESSION_TTL_SECONDS = 8 * 60 * 60
 MAX_FAILED_ATTEMPTS = 5
@@ -38,11 +42,35 @@ def _as_utc(value):
     return value.astimezone(UTC)
 
 
-def _hash_password(password, salt, iterations=DEFAULT_ITERATIONS):
-    digest = hashlib.pbkdf2_hmac(
-        "sha256", password.encode("utf-8"), bytes.fromhex(salt), int(iterations)
-    ).hex()
-    return f"{PBKDF2_ALGORITHM}${digest}"
+def _hash_password(password, salt=None, iterations=DEFAULT_ITERATIONS):
+    """Create a current Argon2id password hash with an embedded random salt."""
+    return _ARGON2.hash(password)
+
+
+def _verify_password(password, stored_hash, salt, iterations):
+    """Verify current Argon2id or legacy PBKDF2 hashes."""
+    if str(stored_hash or "").startswith("$argon2id$"):
+        try:
+            return _ARGON2.verify(stored_hash, str(password or ""))
+        except (VerifyMismatchError, VerificationError, InvalidHashError):
+            return False
+    if str(stored_hash or "").startswith(f"{PBKDF2_ALGORITHM}$"):
+        digest = str(stored_hash).split("$", 1)[1]
+        supplied = hashlib.pbkdf2_hmac(
+            "sha256", str(password or "").encode("utf-8"),
+            bytes.fromhex(salt), int(iterations or DEFAULT_ITERATIONS),
+        ).hex()
+        return hmac.compare_digest(digest, supplied)
+    return False
+
+
+def _password_hash_needs_rehash(stored_hash):
+    if not str(stored_hash or "").startswith("$argon2id$"):
+        return True
+    try:
+        return _ARGON2.check_needs_rehash(stored_hash)
+    except (VerificationError, InvalidHashError):
+        return True
 
 
 def _token_hash(token):
@@ -121,7 +149,8 @@ class AuthService:
             "max_failed_attempts": self._max_failed(),
             "lockout_seconds": self._lockout_seconds(),
             "password_min_length": MIN_PASSWORD_LENGTH,
-            "password_algorithm": PBKDF2_ALGORITHM,
+            "password_algorithm": PASSWORD_ALGORITHM,
+            "legacy_password_algorithms_accepted": [PBKDF2_ALGORITHM],
             "session_token_storage": "sha256_digest_only",
         }
 
@@ -188,14 +217,11 @@ class AuthService:
                         reason="account_locked",
                     )
                     raise PermissionError("account is temporarily locked")
-                stored = user.password_hash.split("$", 1)[-1]
-                supplied = hashlib.pbkdf2_hmac(
-                    "sha256",
-                    str(password or "").encode("utf-8"),
-                    bytes.fromhex(user.password_salt),
-                    int(user.password_iterations or DEFAULT_ITERATIONS),
-                ).hex()
-                if not user.is_active or not hmac.compare_digest(stored, supplied):
+                valid_password = _verify_password(
+                    password, user.password_hash, user.password_salt,
+                    user.password_iterations,
+                )
+                if not user.is_active or not valid_password:
                     user.failed_attempts = int(user.failed_attempts or 0) + 1
                     if user.failed_attempts >= self._max_failed():
                         user.locked_until = _now() + timedelta(seconds=self._lockout_seconds())
@@ -213,6 +239,11 @@ class AuthService:
                     user.failed_attempts = 0
                     user.locked_until = None
                     user.last_login_at = _now()
+                    if _password_hash_needs_rehash(user.password_hash):
+                        user.password_hash = _hash_password(password)
+                        user.password_salt = secrets.token_hex(16)
+                        user.password_iterations = 0
+                        user.password_changed_at = _now()
                     session.flush()
                     user_id, role, display_name = user.id, user.role, user.display_name_redacted
         # Defer the failure until after session_scope commits; raising inside
@@ -361,16 +392,14 @@ class AuthService:
         salt = secrets.token_hex(16)
         with session_scope(self.db_path) as session:
             user = session.get(SecurityUser, identity["user_id"])
-            stored = str(user.password_hash).split("$", 1)[-1]
-            supplied = hashlib.pbkdf2_hmac(
-                "sha256", str(current_password or "").encode("utf-8"),
-                bytes.fromhex(user.password_salt),
-                int(user.password_iterations or DEFAULT_ITERATIONS),
-            ).hex()
-            if not hmac.compare_digest(stored, supplied):
+            if not _verify_password(
+                current_password, user.password_hash, user.password_salt,
+                user.password_iterations,
+            ):
                 raise PermissionError("current password is incorrect")
             user.password_hash = _hash_password(new_password, salt, user.password_iterations)
             user.password_salt = salt
+            user.password_iterations = 0
             user.password_changed_at = now
             user.updated_at = now
             user.failed_attempts = 0
@@ -387,4 +416,4 @@ class AuthService:
         return {"status": "changed", "sessions_invalidated": invalidated}
 
 
-__all__ = ["MIN_PASSWORD_LENGTH", "PBKDF2_ALGORITHM", "SESSION_TTL_SECONDS", "AuthService"]
+__all__ = ["MIN_PASSWORD_LENGTH", "PBKDF2_ALGORITHM", "PASSWORD_ALGORITHM", "SESSION_TTL_SECONDS", "AuthService"]
