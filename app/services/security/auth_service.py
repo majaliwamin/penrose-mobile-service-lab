@@ -174,7 +174,7 @@ class AuthService:
                 is_active=True,
                 password_hash=_hash_password(password, salt),
                 password_salt=salt,
-                password_iterations=DEFAULT_ITERATIONS,
+                password_iterations=0,
                 failed_attempts=0,
                 locked_until=None,
                 created_at=now,
