@@ -440,4 +440,7 @@ def test_browser_dom_selectors_and_table_helper_are_valid():
     assert not (referenced_ids - defined_ids), (
         f"browser references missing DOM ids: {sorted(referenced_ids - defined_ids)}"
     )
-    assert 'const body = table.tagName === "TBODY" ? table : table.querySelector("tbody");' in html
+    # The table renderer lives in the modular JavaScript entry point, not HTML.
+    app_js = (ROOT / "app" / "api" / "static" / "app.js").read_text(encoding="utf-8")
+    assert 'const body = table.tagName === "TBODY"' in app_js
+    assert ': table.querySelector("tbody");' in app_js
