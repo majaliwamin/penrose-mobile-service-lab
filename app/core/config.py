@@ -5,6 +5,7 @@ from pathlib import Path
 
 APP_NAME = "Penrose Mobile Service Lab"
 APP_DATA_DIR_ENV = "PENROSE_DATA_DIR"
+DATABASE_URL_ENV = "PENROSE_DATABASE_URL"
 
 HASH_CHUNK_SIZE = 1024 * 1024
 MAX_ARCHIVE_ENTRIES = 50_000
@@ -35,6 +36,29 @@ def log_dir() -> Path:
 
 def db_path() -> Path:
     return data_dir() / "firmware_repository.sqlite3"
+
+
+def database_url() -> str:
+    """Return the SQLAlchemy URL for the application database.
+
+    SQLite remains the zero-configuration default. Set
+    ``PENROSE_DATABASE_URL`` to point at PostgreSQL (or another SQLAlchemy
+    backend):
+
+        postgresql://user:password@host:5432/penrose
+
+    The bare ``postgres://`` and ``postgresql://`` schemes are rewritten to use
+    the ``psycopg`` driver (v3), which is the optional ``postgres`` extra.
+    """
+    override = os.environ.get(DATABASE_URL_ENV)
+    if override and override.strip():
+        url = override.strip()
+        if url.startswith("postgres://"):
+            url = "postgresql+psycopg://" + url[len("postgres://"):]
+        elif url.startswith("postgresql://"):
+            url = "postgresql+psycopg://" + url[len("postgresql://"):]
+        return url
+    return f"sqlite:///{db_path()}"
 
 
 # Backwards-compatible convenience value; services prefer db_path() so tests

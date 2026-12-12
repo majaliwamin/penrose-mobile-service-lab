@@ -1,3 +1,5 @@
+from ui_utils import ui_source
+
 """Phase 11 security, RBAC, administration and backup tests.
 
 All fixtures are synthetic SQLite databases and all security actions are local.
@@ -596,7 +598,7 @@ def test_api_permissions_endpoint_and_role_aware_ui(api):
     assert status == 200
     assert tech_perms["role"] == "technician"
     assert "user.manage" not in tech_perms["permissions"]
-    html = (ROOT / "app" / "api" / "static" / "index.html").read_text(encoding="utf-8")
+    html = ui_source()
     assert 'id="sec-identity"' in html
     assert 'data-permission="user.manage"' in html
     assert 'data-permission="backup.restore"' in html

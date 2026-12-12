@@ -6,9 +6,9 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
+from app.core.redaction import mask_identifier, snippet
 from app.engines.android_diagnostics.engine import is_valid_serial
 from app.models.firmware import ArchiveStatus, CompatibilityStatus, SignatureStatus
-from app.services.diagnostics.redaction import mask_identifier, snippet
 from app.services.firmware.integrity import FirmwareIntegrityEngine
 from app.services.firmware.schemas import DeviceContext
 

@@ -19,7 +19,7 @@ from app import __version__
 from app.core.config import data_dir as default_data_dir
 from app.core.config import db_path as default_db_path
 from app.core.database import dispose_engines, init_db, session_scope
-from app.services.diagnostics.redaction import snippet
+from app.core.redaction import snippet
 
 from .rbac_service import normalise_role
 

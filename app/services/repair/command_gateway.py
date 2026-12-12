@@ -7,9 +7,9 @@ operation proof and the explicit modifying-action opt-in are present.
 
 from dataclasses import dataclass
 
+from app.core.redaction import snippet
 from app.engines.android_diagnostics.commands import CommandRunner
 from app.engines.android_diagnostics.engine import is_valid_serial
-from app.services.diagnostics.redaction import snippet
 
 from .action_catalog import (
     READ_FASTBOOT_VARS,

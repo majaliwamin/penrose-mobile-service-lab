@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from app.services.diagnostics.redaction import mask_identifier, redact_text
+from app.core.redaction import mask_identifier, redact_text
 
 from .connection_analysis import analyze_usb_connection
 from .manufacturer_guidance import manufacturer_guidance

@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from app.core.audit import AuditService
 from app.core.config import data_dir
 from app.core.database import get_session, session_scope
-from app.services.diagnostics.redaction import mask_identifier, redact_text
+from app.core.redaction import mask_identifier, redact_text
 
 from .audit import QualityAuditService
 from .redaction_service import export_privacy_note, safe_text

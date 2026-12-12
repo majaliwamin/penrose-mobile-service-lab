@@ -150,7 +150,7 @@ def redact_mapping(values):
     """Recursively redact log-like metadata before persistence or display."""
     # Imported lazily to avoid a package import cycle when connectivity is the
     # first service imported in a process (for example the Phase 24 module).
-    from app.services.diagnostics.redaction import redact_value
+    from app.core.redaction import redact_value
 
     return redact_value(values)
 

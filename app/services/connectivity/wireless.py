@@ -17,7 +17,7 @@ from __future__ import annotations
 import ipaddress
 import time
 
-from app.services.diagnostics.redaction import mask_identifier
+from app.core.redaction import mask_identifier
 
 from .validation import (
     ConnectivityValidationError,

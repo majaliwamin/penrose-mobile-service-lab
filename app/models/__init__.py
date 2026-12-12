@@ -44,6 +44,7 @@ from .quality import (
     QASignoff,
     QualityAuditEvent,
 )
+from .registration import EmailRegistration
 from .repair import (
     RepairConfirmation,
     RepairPlan,
@@ -78,6 +79,7 @@ __all__ = [
     "DiagnosticResult",
     "DiagnosticSession",
     "DiagnosticSetting",
+    "EmailRegistration",
     "FeedbackDisposition",
     "FirmwareFormat",
     "FirmwarePackage",

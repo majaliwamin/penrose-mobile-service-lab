@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.core.audit import AuditService
 from app.core.database import get_session, init_db
+from app.core.redaction import mask_identifier
 from app.models.audit import AuditEvent
 from app.models.diagnostics import (
     DiagnosticFindingRecord,
@@ -26,7 +27,6 @@ from app.models.quality import QADefect
 from app.models.security import SecurityAuditEvent
 from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.diagnostics.device_identification import collect_device
-from app.services.diagnostics.redaction import mask_identifier
 from app.services.firmware.workspace import FirmwareWorkspaceService
 from app.services.security import SecurityWorkspaceService
 

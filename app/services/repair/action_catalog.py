@@ -11,8 +11,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.core.redaction import mask_identifier, redact_text, snippet
 from app.engines.android_diagnostics.engine import is_valid_serial
-from app.services.diagnostics.redaction import mask_identifier, redact_text, snippet
 
 MODIFYING_ENV = "PENROSE_REPAIR_ALLOW_MODIFYING"
 ALLOWED_SOURCE_CLASSIFICATIONS = frozenset({"official", "oem", "carrier"})

@@ -11,7 +11,7 @@ import json
 from datetime import UTC, datetime
 
 from app.core.database import get_session, session_scope
-from app.services.diagnostics.redaction import redact_value
+from app.core.redaction import redact_value
 
 from .redaction_service import safe_text
 

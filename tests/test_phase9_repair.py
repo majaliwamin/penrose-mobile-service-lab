@@ -11,6 +11,7 @@ import pytest
 from app.api.server import build_server
 from app.core.audit import AuditService
 from app.core.database import init_db, session_scope
+from app.core.redaction import mask_identifier
 from app.engines.android_diagnostics.commands import CommandResult
 from app.models.diagnostics import DiagnosticSession, RepairRecord
 from app.models.firmware import (
@@ -19,7 +20,6 @@ from app.models.firmware import (
     SignatureStatus,
     SourceClassification,
 )
-from app.services.diagnostics.redaction import mask_identifier
 from app.services.firmware import FirmwareWorkspaceService
 from app.services.firmware.schemas import (
     FirmwareMetadata,

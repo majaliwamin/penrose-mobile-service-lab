@@ -1,3 +1,5 @@
+from ui_utils import ui_source
+
 """Phase 10 QA, case-intelligence, compliance and analytics tests.
 
 All records are synthetic and all diagnostic/repair facades are mocked. No
@@ -17,7 +19,7 @@ import pytest
 
 from app.api.server import build_server
 from app.core.database import init_db, session_scope
-from app.services.diagnostics.redaction import mask_identifier
+from app.core.redaction import mask_identifier
 from app.services.quality import QualityWorkspaceService
 from app.services.quality.audit import QualityAuditService
 from app.services.quality.case_intelligence import MIN_SIMILARITY, SUGGESTION_LABEL
@@ -605,7 +607,7 @@ def test_phase10_migration_is_additive_after_phase9():
 
 
 def test_browser_workspace_controls_are_unique_and_safety_labelled():
-    html = (ROOT / "app/api/static/index.html").read_text(encoding="utf-8")
+    html = ui_source()
     ids = re.findall(r'id="([^"]+)"', html)
     duplicates = sorted({item for item in ids if ids.count(item) > 1})
     assert duplicates == []

@@ -11,6 +11,7 @@ from datetime import datetime
 from app.core.audit import AuditService
 from app.core.config import data_dir
 from app.core.database import get_session, init_db, session_scope
+from app.core.redaction import mask_identifier, redact_text, snippet
 from app.models.diagnostics import DiagnosticSession, RepairRecord
 from app.models.repair import (
     RepairConfirmation,
@@ -22,7 +23,6 @@ from app.models.repair import (
     RepairVerification,
 )
 from app.services.diagnostics import DiagnosticsWorkspaceService
-from app.services.diagnostics.redaction import mask_identifier, redact_text, snippet
 from app.services.firmware.workspace import FirmwareWorkspaceService
 
 from .action_catalog import (

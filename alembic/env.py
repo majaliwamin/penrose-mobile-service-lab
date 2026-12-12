@@ -4,7 +4,7 @@ from sqlalchemy import engine_from_config, pool
 
 import app.models  # noqa: F401 - register all models with Base.metadata
 from alembic import context
-from app.core.config import db_path
+from app.core.config import database_url
 from app.core.database import Base
 
 config = context.config
@@ -14,7 +14,7 @@ if config.config_file_name is not None:
 
 url = context.config.attributes.get("url")
 if not url:
-    url = config.get_main_option("sqlalchemy.url") or f"sqlite:///{db_path()}"
+    url = config.get_main_option("sqlalchemy.url") or database_url()
 config.set_main_option("sqlalchemy.url", str(url))
 
 target_metadata = Base.metadata

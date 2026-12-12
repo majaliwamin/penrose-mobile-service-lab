@@ -54,7 +54,7 @@ class DeviceEndpoint:
 
     @property
     def serial_masked(self):
-        from app.services.diagnostics.redaction import mask_identifier
+        from app.core.redaction import mask_identifier
 
         return mask_identifier(self.serial) if self.serial else "[REDACTED]"
 

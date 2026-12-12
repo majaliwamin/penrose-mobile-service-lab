@@ -143,3 +143,29 @@ def test_invalid_requests(api):
         response.read()
     assert exc.value.code == 400
     assert "valid JSON" in error_body(exc.value)["error"]
+
+
+def test_split_ui_assets_are_served_from_allowlist(api):
+    base, _ = api
+
+    status, content_type, body = get_text(base, "/ui")
+    assert status == 200 and content_type == "text/html"
+    assert '<link rel="stylesheet" href="/static/styles.css">' in body
+    assert '<script src="/static/app.js"></script>' in body
+    assert "<style" not in body
+    assert "<script>" not in body
+
+    status, content_type, css = get_text(base, "/static/styles.css")
+    assert status == 200
+    assert content_type == "text/css"
+    assert ":root" in css
+
+    status, content_type, js = get_text(base, "/static/app.js")
+    assert status == 200
+    assert content_type in {"text/javascript", "application/javascript"}
+    assert "const $ =" in js
+
+    for path in ("/static/index.html", "/static/app.js/extra"):
+        with pytest.raises(urllib.error.HTTPError) as denied:
+            get_text(base, path)
+        assert denied.value.code == 404

@@ -10,7 +10,7 @@ import statistics
 from collections import Counter
 
 from app.core.database import get_session
-from app.services.diagnostics.redaction import mask_identifier
+from app.core.redaction import mask_identifier
 
 from .audit import QualityAuditService
 from .redaction_service import safe_preview

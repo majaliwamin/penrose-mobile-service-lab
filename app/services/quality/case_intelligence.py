@@ -12,7 +12,7 @@ import re
 from datetime import UTC, datetime
 
 from app.core.database import get_session, session_scope
-from app.services.diagnostics.redaction import redact_text
+from app.core.redaction import redact_text
 
 from .audit import QualityAuditService
 from .redaction_service import safe_preview, safe_text

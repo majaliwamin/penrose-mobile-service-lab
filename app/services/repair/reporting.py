@@ -4,7 +4,7 @@ import html
 import json
 from pathlib import Path
 
-from app.services.diagnostics.redaction import REDACTION_RULES
+from app.core.redaction import REDACTION_RULES
 from app.services.diagnostics.reporting import _PDF, safe_filename
 
 

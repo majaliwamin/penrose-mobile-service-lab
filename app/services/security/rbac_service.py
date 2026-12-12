@@ -7,7 +7,7 @@ valid session determines the role and request-body roles are ignored.
 """
 
 from app.core.database import get_session, session_scope
-from app.services.diagnostics.redaction import snippet
+from app.core.redaction import snippet
 
 _READ = {
     "diagnostics.view", "repair.view", "firmware.view", "qa.view",

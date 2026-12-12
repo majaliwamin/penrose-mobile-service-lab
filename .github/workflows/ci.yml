@@ -41,11 +41,11 @@ jobs:
         run: |
           python -m alembic upgrade head
           python -m alembic current | tee alembic-current.txt
-          grep -q "008_device_history (head)" alembic-current.txt
+          grep -q "009_email_registrations (head)" alembic-current.txt
           python -m alembic downgrade 005_phase11
           python -m alembic upgrade head
           python -m alembic current | tee alembic-current-final.txt
-          grep -q "008_device_history (head)" alembic-current-final.txt
+          grep -q "009_email_registrations (head)" alembic-current-final.txt
 
       - name: Tests
         run: python -m pytest -q

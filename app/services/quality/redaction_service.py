@@ -1,6 +1,6 @@
 """Shared redaction policy for Phase 10 QA, case and compliance outputs."""
 
-from app.services.diagnostics.redaction import (
+from app.core.redaction import (
     REDACTION_RULES,
     mask_identifier,
     redact_text,

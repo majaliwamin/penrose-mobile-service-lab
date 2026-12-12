@@ -12,7 +12,7 @@ import os
 import shutil
 import subprocess
 
-from app.services.diagnostics.redaction import mask_identifier, redact_text
+from app.core.redaction import mask_identifier, redact_text
 
 from .device_identity import classify_usb_identity
 from .pnp_problem_codes import interpret_problem_code

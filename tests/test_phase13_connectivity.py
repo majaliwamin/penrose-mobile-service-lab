@@ -1,3 +1,5 @@
+from ui_utils import ui_source
+
 """Mocked coverage for multi-transport device connectivity.
 
 No physical Android device, Wi-Fi network or Bluetooth adapter is required.
@@ -619,7 +621,7 @@ def test_api_reports_real_state_and_masks_secrets(api):
 
 # --------------------------------------------------------------------------- UI
 def test_connectivity_ui_is_integrated_and_has_no_screenshot_values():
-    html = UI_INDEX.read_text(encoding="utf-8")
+    html = ui_source()
     for marker in (
         'data-goto="connectivity"', 'id="connectivity"', 'id="conn-transports"',
         'id="conn-devices"', 'id="conn-details"', 'id="conn-pairing-code"',

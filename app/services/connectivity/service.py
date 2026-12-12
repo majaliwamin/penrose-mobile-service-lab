@@ -16,8 +16,8 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.database import init_db, session_scope
+from app.core.redaction import mask_identifier, redact_value
 from app.models.device_history import DeviceObservationEvent
-from app.services.diagnostics.redaction import mask_identifier, redact_value
 from app.services.security.admin_audit_service import AdminAuditService
 from app.services.security.rbac_service import RBACService
 

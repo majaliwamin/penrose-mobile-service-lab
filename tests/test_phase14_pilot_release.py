@@ -1,3 +1,5 @@
+from ui_utils import ui_source
+
 """Phase 14 pilot validation, feedback, readiness and packaging tests.
 
 All tests use isolated SQLite files and synthetic evidence. No Android device,
@@ -468,7 +470,7 @@ def test_api_pilot_requires_admin_before_bootstrap(api):
 
 # -------------------------------------------------------------------------- UI
 def test_pilot_ui_is_integrated_and_evidence_only():
-    html = (ROOT / "app/api/static/index.html").read_text(encoding="utf-8")
+    html = ui_source()
     assert 'data-goto="pilot"' in html and 'id="pilot"' in html
     for selector in (
         "pilot-plan-create", "pilot-run-start", "pilot-result-save", "pilot-evidence-add",

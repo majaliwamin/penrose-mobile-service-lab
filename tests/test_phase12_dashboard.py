@@ -1,3 +1,5 @@
+from ui_utils import ui_source
+
 """Phase 12 dashboard aggregation, safety and integration tests.
 
 Fixtures use synthetic SQLite records and stub device enumeration. No Android
@@ -406,7 +408,7 @@ def test_dashboard_api_enforces_authentication_and_validates_periods(api, db_pat
 
 # ---------------------------------------------------------------------- UI
 def test_dashboard_ui_is_integrated_and_contains_no_screenshot_values():
-    html = (ROOT / "app/api/static/index.html").read_text(encoding="utf-8")
+    html = ui_source()
 
     assert 'data-goto="dashboard"' in html
     assert 'id="dashboard"' in html
@@ -431,7 +433,7 @@ def test_dashboard_ui_is_integrated_and_contains_no_screenshot_values():
 
 
 def test_browser_dom_selectors_and_table_helper_are_valid():
-    html = (ROOT / "app/api/static/index.html").read_text(encoding="utf-8")
+    html = ui_source()
 
     defined_ids = set(re.findall(r'\bid="([^"]+)"', html))
     referenced_ids = set(re.findall(r'\$\("#([A-Za-z0-9_-]+)"\)', html))

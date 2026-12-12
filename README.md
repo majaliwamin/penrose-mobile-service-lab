@@ -88,6 +88,9 @@ python -m app.api.server --host 127.0.0.1 --port 8765
 Then open `http://127.0.0.1:8765/` (or `/ui`) in a browser. The workspace opens
 on the integrated **Dashboard** tab and also includes Firmware, Hardware
 Diagnostics, Technician Workspace, QA & Compliance and Administration tabs.
+The browser workspace is split into `index.html`, `styles.css` and `app.js`,
+served only through the allowlisted `/static/<name>` route. See
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module boundaries.
 Non-browser clients receive the JSON API index at `/`, including the
 `/api/dashboard*`, `/api/connectivity/*`, `/api/pilot/*`, `/api/diagnostics/*`,
 `/api/repair/*`, `/api/quality/*`, `/api/auth/*` and `/api/admin/*` routes.
@@ -206,6 +209,7 @@ python -m app.main --check
 
 ## Documentation
 
+- [Architecture and module boundaries](docs/ARCHITECTURE.md)
 - [Phase 6 diagnostics](README_PHASE6.md)
 - [Phase 7 firmware subsystem](docs/PHASE7_IMPLEMENTATION.md)
 - [Phase 8 hardware diagnostics](docs/PHASE8_IMPLEMENTATION.md)
@@ -219,12 +223,29 @@ python -m app.main --check
 - [Phase 16 Android diagnostics](docs/PHASE16_ANDROID_DIAGNOSTICS.md)
 - [Phase 22 dead-phone assessment](docs/PHASE22_DEAD_PHONE_ASSESSMENT.md)
 - [Penrose Intelligence Phase 1](docs/PENROSE_INTELLIGENCE_PHASE1.md)
+- [Phase 26 remote email registration](docs/PHASE26_EMAIL_REGISTRATION.md)
 - [Third-party components and SBOM](docs/SBOM.md)
 
 ## Data location
 
 By default, SQLite data and logs are written under `%LOCALAPPDATA%\Penrose\MobileServiceLab`.
 Set `PENROSE_DATA_DIR` to use another directory.
+
+### PostgreSQL and email registrations
+
+The default workspace stays on SQLite. To use PostgreSQL, install the optional
+driver and set one environment variable:
+
+```powershell
+pip install -e ".[postgres]"
+$env:PENROSE_DATABASE_URL = "postgresql://user:password@host:5432/penrose"
+python -m alembic upgrade head
+```
+
+Remote email registrations are stored in the additive `email_registrations`
+table via `POST /api/registrations` (public, consent required). Listing,
+verification and archival require an administrator (`user.manage`). See
+[docs/PHASE26_EMAIL_REGISTRATION.md](docs/PHASE26_EMAIL_REGISTRATION.md).
 
 ## Safety
 

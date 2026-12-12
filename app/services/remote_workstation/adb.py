@@ -18,8 +18,8 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app.core.redaction import mask_identifier
 from app.services.connectivity.usb import parse_adb_devices_l
-from app.services.diagnostics.redaction import mask_identifier
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 SAFE_TEXT = re.compile(r"^[\x20-\x7e]{1,200}$")

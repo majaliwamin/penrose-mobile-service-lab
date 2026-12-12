@@ -4,7 +4,7 @@ import secrets
 from datetime import UTC, datetime
 
 from app.core.database import get_session, session_scope
-from app.services.diagnostics.redaction import snippet
+from app.core.redaction import snippet
 
 from .auth_service import (
     DEFAULT_ITERATIONS,

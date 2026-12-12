@@ -10,6 +10,7 @@ bundled with this repository.
 | --- | --- | --- |
 | SQLAlchemy | Firmware repository persistence | MIT |
 | Alembic | Schema migrations | MIT |
+| psycopg | Optional PostgreSQL driver (`[postgres]` extra) | LGPL-3.0-only (verify upstream) |
 | PySide6 | Optional desktop workspace (`[ui]` extra) | LGPLv3/GPLv3/commercial; see Qt/PySide6 distribution |
 | pyserial | Optional serial instrument discovery (`[instruments]` extra) | BSD-3-Clause |
 | pyusb | Optional USB instrument discovery (`[instruments]` extra) | BSD-3-Clause |
@@ -22,12 +23,12 @@ bundled with this repository.
 | lz4 | Optional `[tools]`, reserved for compressed payload support | BSD-2-Clause |
 | zstandard | Optional `[tools]`, reserved for compressed payload support | BSD-3-Clause |
 
-At validation time, SQLAlchemy and Alembic were installed. PySide6, pyserial,
-pyusb, hidapi, pyvisa, construct, protobuf, lz4 and zstandard were **not**
-installed. UI code and instrument drivers are therefore syntax/import checked
-only where available and were not launched in that environment. The Phase 8 and
-Phase 9 PDF writers use only the Python standard library; PDF parsing libraries
-are not required at runtime.
+At validation time, SQLAlchemy and Alembic were installed. psycopg, PySide6,
+pyserial, pyusb, hidapi, pyvisa, construct, protobuf, lz4 and zstandard were
+**not** installed. UI code and instrument drivers are therefore syntax/import
+checked only where available and were not launched in that environment. The
+Phase 8 and Phase 9 PDF writers use only the Python standard library; PDF
+parsing libraries are not required at runtime.
 
 ## Standard library components used
 

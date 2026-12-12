@@ -9,7 +9,7 @@ from pathlib import Path
 from app import __version__
 from app.core.config import data_dir, log_dir
 from app.core.database import get_session, session_scope
-from app.services.diagnostics.redaction import redact_text, redact_value, snippet
+from app.core.redaction import redact_text, redact_value, snippet
 
 from .rbac_service import RBACService, normalise_role
 

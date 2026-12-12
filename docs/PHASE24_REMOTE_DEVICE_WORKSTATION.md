@@ -35,7 +35,7 @@ This audit was completed before any Phase 24 code was written, as required.
 | Working branch | `phase24-remote-device-workstation`, 0 commits ahead of `main` before Phase 24 |
 | Uncommitted work before Phase 24 | untracked `data/` (local SQLite workspace); left untouched |
 | Phase 23 / PR #48 | open, **not merged**, `mergeable_state: clean`, head `feature/phase23-instrument-evidence-framework` @ `5c93f999…` |
-| Migration head | `008_device_history (head)` (must remain the head) |
+| Migration head | `008_device_history (head)` at Phase 24 time; Phase 26 added `009_email_registrations` |
 | Test baseline | `353 passed, 1 skipped, 1 pre-existing environmental failure` |
 | CI | `ruff check .`, `compileall`, migration-head assertion, `pytest`, wheel build, Windows connectivity job |
 
@@ -476,7 +476,8 @@ into a stronger one.
 Full suite: **379 passed, 1 skipped, 1 pre-existing environmental failure**
 (`test_phase12_dashboard` asserts no device; a real handset is connected).
 `ruff check app tests` passes; `python -m compileall -q app` passes; migration
-head remains `008_device_history (head)`.
+head was `008_device_history (head)` at Phase 24 completion (Phase 26 adds
+`009_email_registrations`).
 
 ### 9.2 Simulated ADB / emulator
 
@@ -560,7 +561,7 @@ The live mirror + input + screenshot/recording run requires an operator to press
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .          # or: pip install pytest>=8.0
-.\.venv\Scripts\python.exe -m alembic upgrade head      # head: 008_device_history
+.\.venv\Scripts\python.exe -m alembic upgrade head      # Phase 24 head: 008_device_history (Phase 26: 009_email_registrations)
 .\.venv\Scripts\python.exe -m pytest -q
 ruff check app tests
 pwsh -File scripts/build_android_agent.ps1              # agent APK

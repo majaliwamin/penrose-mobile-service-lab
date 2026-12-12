@@ -1,3 +1,5 @@
+from ui_utils import ui_source
+
 """Release-gap hardening tests with synthetic, explicitly labelled evidence.
 
 No Android device, wireless target, Bluetooth adapter, bench instrument, signing
@@ -95,7 +97,7 @@ def test_version_and_build_identity_are_rc1():
 
     assert __version__ == "0.11.0-rc1"
     assert 'version = "0.11.0-rc1"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert EXPECTED_ALEMBIC_HEAD == "008_device_history"
+    assert EXPECTED_ALEMBIC_HEAD == "009_email_registrations"
     identity = build_identity()
     assert identity["app_version"] == identity["release_candidate"] == "0.11.0-rc1"
     assert identity["build_id"]
@@ -412,7 +414,7 @@ def test_api_maintenance_and_signature_routes_enforce_rbac(db_path):
 
 
 def test_ui_exposes_hardware_signing_maintenance_and_about():
-    html = (ROOT / "app/api/static/index.html").read_text(encoding="utf-8")
+    html = ui_source()
     for selector in (
         "pilot-hardware-load", "pilot-hardware-instructions", "pilot-result-reason",
         "pilot-result-environment", "pilot-signing-load", "pilot-signing-status",

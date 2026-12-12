@@ -13,7 +13,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 
 from app.core.database import get_session, session_scope
-from app.services.diagnostics.redaction import snippet
+from app.core.redaction import snippet
 
 from .rbac_service import RBACService, normalise_role
 
