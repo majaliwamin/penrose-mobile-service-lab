@@ -91,7 +91,11 @@ def _handler(service, service_token):
                     result.pop("token", None)
                     self._send(200, result)
                 elif path == "/v1/auth/password":
-                    result = service.change_password(body.get("session_token"), body.get("current_password"), body.get("new_password"))
+                    result = service.change_password(
+                        body.get("session_token"),
+                        body.get("current_password"),
+                        body.get("new_password"),
+                    )
                     self._send(200, result)
                 else:
                     self._send(404, {"error": "not_found"})
