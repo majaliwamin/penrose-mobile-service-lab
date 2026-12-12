@@ -1,0 +1,60 @@
+"""Enforce the documented modular-monolith dependency boundaries."""
+
+import ast
+from pathlib import Path
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / "app"
+
+FORBIDDEN = {
+    "app/core": ("app.services", "app.api", "app.ui"),
+    "app/models": ("app.services", "app.api", "app.ui"),
+    "app/services": ("app.api", "app.ui"),
+    "app/engines": ("app.api", "app.ui"),
+    "app/api": ("app.ui",),
+    "app/ui": ("app.api",),
+}
+
+
+def _imports(path):
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield alias.name
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            yield node.module
+
+
+def test_python_layer_import_boundaries():
+    violations = []
+    for layer, forbidden_prefixes in FORBIDDEN.items():
+        directory = ROOT / layer
+        if not directory.exists():
+            continue
+        for path in directory.rglob("*.py"):
+            for imported in _imports(path):
+                for prefix in forbidden_prefixes:
+                    if imported == prefix or imported.startswith(prefix + "."):
+                        violations.append(
+                            f"{path.relative_to(ROOT)} imports forbidden {imported}"
+                        )
+    assert not violations, "\n".join(violations)
+
+
+def test_browser_shared_core_is_an_es_module():
+    core = (APP / "api" / "static" / "core.js").read_text(encoding="utf-8")
+    entry = (APP / "api" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "export { $, state, sessionToken, setSessionToken, pretty, api };" in core
+    assert 'from "./core.js"' in entry
+
+
+def test_browser_assets_are_allowlisted_and_packaged():
+    pages = (APP / "api" / "routes" / "pages.py").read_text(encoding="utf-8")
+    assert '"core.js": "text/javascript; charset=utf-8"' in pages
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    package_data = project["tool"]["setuptools"]["package-data"]["app.api"]
+    assert "static/*.html" in package_data
+    assert "static/*.css" in package_data
+    assert "static/*.js" in package_data
