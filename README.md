@@ -267,8 +267,8 @@ verification and archival require an administrator (`user.manage`). See
   shown explicitly. Similar-case results are not diagnoses or guarantees.
 - Sensitive identifiers are masked/redacted in displays and exports. Compliance
   packages include a privacy/redaction note and a SHA-256 integrity manifest.
-- Phase 11 stores only PBKDF2-HMAC-SHA256 password hashes and SHA-256 session
-  token digests; no plaintext password or raw token is persisted. Secrets are
+- Phase 11 stores Argon2id password hashes (with transparent migration of legacy
+  PBKDF2-HMAC-SHA256 hashes) and SHA-256 session token digests; no plaintext password or raw token is persisted. Secrets are
   environment-variable references only. Security actions are recorded in a
   separate append-only SHA-256 audit chain.
 - Backups are local-only packages with manifests and checksums. Restore requires

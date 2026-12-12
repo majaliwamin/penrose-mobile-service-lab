@@ -56,6 +56,15 @@ class AdminRoutes:
     def _post_admin(self, path, body):
         security = self.security
         identity_service = self.identity_client
+        if path == "/api/auth/register":
+            return 202, (identity_service or security).register_email(
+                username=body.get("username"), email=body.get("email"),
+                password=body.get("password"), display_name=body.get("display_name", ""),
+            )
+        if path == "/api/auth/verify-email":
+            return 201, (identity_service or security).verify_email(
+                email=body.get("email"), code=body.get("code")
+            )
         if path == "/api/auth/bootstrap":
             return 201, (identity_service or security).bootstrap_admin(
                 username=body.get("username"),

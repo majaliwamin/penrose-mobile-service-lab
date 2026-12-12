@@ -72,7 +72,7 @@ class UserAdminService:
                 is_active=True,
                 password_hash=_hash_password(password, salt, DEFAULT_ITERATIONS),
                 password_salt=salt,
-                password_iterations=DEFAULT_ITERATIONS,
+                password_iterations=0,
                 created_at=now,
                 updated_at=now,
                 password_changed_at=now,
@@ -161,6 +161,7 @@ class UserAdminService:
                 raise ValueError("user not found")
             user.password_hash = _hash_password(new_password, salt, DEFAULT_ITERATIONS)
             user.password_salt = salt
+            user.password_iterations = 0
             user.password_changed_at = now
             user.updated_at = now
             user.failed_attempts = 0

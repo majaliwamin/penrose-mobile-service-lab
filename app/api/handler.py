@@ -30,6 +30,7 @@ from app.services.connectivity.validation import ConnectivityValidationError
 from app.services.diagnostics.physical_pcb_verification import PCBVerificationError
 from app.services.remote_workstation.config import RemoteFeatureDisabled
 from app.services.remote_workstation.session import SessionNotFound, SessionStateError
+from app.services.security.email_accounts import EmailDeliveryError
 
 MAX_BODY_BYTES = 1024 * 1024
 _log = get_logger("api")
@@ -178,6 +179,8 @@ class FirmwareAPIHandler(
             status, payload = 400, {"error": str(exc)}
         except PCBVerificationError as exc:
             status, payload = 400, {"error": str(exc)}
+        except EmailDeliveryError as exc:
+            status, payload = 503, {"error": str(exc)}
         except ValueError as exc:
             status, payload = 400, {"error": str(exc)}
         except Exception as exc:  # noqa: BLE001 - API clients must always receive JSON

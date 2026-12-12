@@ -29,6 +29,7 @@ from app.services.security.admin_audit_service import GENESIS, AdminAuditService
 from app.services.security.auth_service import (
     DEFAULT_ITERATIONS,
     MAX_FAILED_ATTEMPTS,
+    PASSWORD_ALGORITHM,
     PBKDF2_ALGORITHM,
     _token_hash,
 )
@@ -124,10 +125,32 @@ def test_password_hash_is_salted_and_never_plaintext(db_path, workspace):
         stored = row.password_hash
         salt = row.password_salt
     assert PASSWORD not in stored and PASSWORD not in salt
-    assert stored.startswith(f"{PBKDF2_ALGORITHM}$")
-    assert row.password_iterations >= DEFAULT_ITERATIONS
+    assert stored.startswith("$argon2id$")
+    assert row.password_iterations == 0
     assert re.fullmatch(r"[0-9a-f]{32}", salt)
     assert PASSWORD not in db_path.read_bytes().decode("utf-8", errors="ignore")
+
+
+def test_legacy_pbkdf2_password_is_upgraded_after_successful_login(db_path, workspace):
+    workspace.bootstrap_admin(username="legacy-admin", password=PASSWORD)
+    salt = "ab" * 16
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", PASSWORD.encode("utf-8"), bytes.fromhex(salt), DEFAULT_ITERATIONS
+    ).hex()
+    with session_scope(db_path) as session:
+        from app.models.security import SecurityUser
+        user = session.query(SecurityUser).filter_by(username="legacy-admin").one()
+        user.password_hash = f"{PBKDF2_ALGORITHM}$" + digest
+        user.password_salt = salt
+        user.password_iterations = DEFAULT_ITERATIONS
+    login = workspace.login("legacy-admin", PASSWORD)
+    assert login["token"]
+    with get_session(db_path) as session:
+        from app.models.security import SecurityUser
+        user = session.query(SecurityUser).filter_by(username="legacy-admin").one()
+        assert user.password_hash.startswith("$argon2id$")
+        assert user.password_iterations == 0
+    assert workspace.login("legacy-admin", PASSWORD)["username"] == "legacy-admin"
 
 
 def test_password_policy_rejects_short_values(workspace):
@@ -433,7 +456,7 @@ def test_capabilities_declare_no_tracking_or_device_modification(workspace):
     assert caps["version"] == "phase11"
     assert caps["imei_tracking"] == "not_implemented"
     assert caps["device_modification"] == "disabled"
-    assert caps["password_algorithm"] == PBKDF2_ALGORITHM
+    assert caps["password_algorithm"] == PASSWORD_ALGORITHM
     assert caps["session_token_storage"] == "sha256_digest_only"
 
 

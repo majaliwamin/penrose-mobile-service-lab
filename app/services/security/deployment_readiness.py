@@ -14,7 +14,7 @@ from app import __version__
 from app.core.config import db_path as default_db_path
 
 _REQUIRED_DIRS = ("logs", "backups", "support_bundles")
-EXPECTED_ALEMBIC_HEAD = "009_email_registrations"
+EXPECTED_ALEMBIC_HEAD = "010_verified_identity_emails"
 
 
 def _migration_version(path):

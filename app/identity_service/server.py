@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.services.security import SecurityWorkspaceService
+from app.services.security.email_accounts import EmailDeliveryError
 
 MAX_BODY_BYTES = 64 * 1024
 
@@ -60,7 +61,7 @@ def _handler(service, service_token):
             elif self.path.rstrip("/") == "/v1/auth/status":
                 self._send(200, service.auth_status())
             elif self.path.rstrip("/") == "/v1/identity/capabilities":
-                self._send(200, {"service": "identity", "api_version": "v1", "operations": ["bootstrap", "login", "logout", "resolve", "permissions", "change_password"], "email_verification": "not_implemented", "account_email_binding": "not_implemented"})
+                self._send(200, {"service": "identity", "api_version": "v1", "operations": ["bootstrap", "login", "logout", "resolve", "permissions", "change_password", "register_email", "verify_email"], "email_verification": "10_minute_one_time_code", "account_email_binding": "verified"})
             else:
                 self._send(404, {"error": "not_found"})
         def do_POST(self):
@@ -90,6 +91,15 @@ def _handler(service, service_token):
                     result = service.permissions(token=body.get("session_token"), allow_legacy=False)
                     result.pop("token", None)
                     self._send(200, result)
+                elif path == "/v1/auth/register":
+                    result = service.register_email_account(
+                        username=body.get("username"), email=body.get("email"),
+                        password=body.get("password"), display_name=body.get("display_name", ""),
+                    )
+                    self._send(202, result)
+                elif path == "/v1/auth/verify-email":
+                    result = service.verify_email_account(email=body.get("email"), code=body.get("code"))
+                    self._send(201, result)
                 elif path == "/v1/auth/password":
                     result = service.change_password(
                         body.get("session_token"),
@@ -103,6 +113,8 @@ def _handler(service, service_token):
                 self._send(403, {"error": str(exc)})
             except (ValueError, TypeError) as exc:
                 self._send(400, {"error": str(exc)})
+            except EmailDeliveryError as exc:
+                self._send(503, {"error": str(exc)})
             except SQLAlchemyError:
                 self._send(503, {"error": "identity_storage_unavailable"})
     return Handler

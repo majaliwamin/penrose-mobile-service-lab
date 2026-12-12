@@ -27,6 +27,7 @@ export function createSecurity(dependencies) {
       const boot = data.bootstrap_allowed === true;
       $("#sec-bootstrap").style.display = boot ? "block" : "none";
       $("#sec-login-box").style.display = boot ? "none" : "block";
+      $("#sec-register-box").style.display = boot ? "none" : "block";
       $("#sec-password-box").style.display = (!boot && sessionToken()) ? "block" : "none";
       return data;
     }
@@ -145,6 +146,47 @@ export function createSecurity(dependencies) {
         $("#sec-login-pass").value = "";
         await refreshAdmin();
       } catch (error) { showError(error); }
+    });
+
+    $("#sec-register").addEventListener("click", async () => {
+      const status = $("#sec-register-status");
+      try {
+        status.textContent = "Sending verification email…";
+        await api("/api/auth/register", {
+          method: "POST",
+          body: JSON.stringify({
+            username: $("#sec-register-user").value.trim(),
+            email: $("#sec-register-email").value.trim(),
+            display_name: $("#sec-register-name").value.trim(),
+            password: $("#sec-register-pass").value,
+          }),
+        });
+        $("#sec-verify-box").hidden = false;
+        status.textContent = "If the address can be registered, a verification code has been sent. Check your inbox and enter it below.";
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    });
+
+    $("#sec-verify-email").addEventListener("click", async () => {
+      const status = $("#sec-register-status");
+      try {
+        status.textContent = "Verifying email…";
+        const result = await api("/api/auth/verify-email", {
+          method: "POST",
+          body: JSON.stringify({
+            email: $("#sec-register-email").value.trim(),
+            code: $("#sec-verify-code").value.trim(),
+          }),
+        });
+        setSessionToken(result.token);
+        $("#sec-register-pass").value = "";
+        $("#sec-verify-code").value = "";
+        status.textContent = "Email verified. Your account is ready and you are signed in.";
+        await refreshAdmin();
+      } catch (error) {
+        status.textContent = error.message;
+      }
     });
 
     $("#sec-logout").addEventListener("click", async () => {

@@ -949,6 +949,19 @@
             <label>Password<input id="sec-login-pass" type="password" autocomplete="current-password"></label>
             <div class="actions"><button id="sec-login">Sign in</button><button id="sec-logout" class="secondary">Sign out</button></div>
           </div>
+          <div id="sec-register-box" style="display:none">
+            <h4>Create an account with email verification</h4>
+            <label>Username<input id="sec-register-user" autocomplete="username"></label>
+            <label>Email address<input id="sec-register-email" type="email" autocomplete="email"></label>
+            <label>Display name (optional)<input id="sec-register-name" autocomplete="name"></label>
+            <label>Password (min 12 characters)<input id="sec-register-pass" type="password" autocomplete="new-password"></label>
+            <div class="actions"><button id="sec-register">Send verification code</button></div>
+            <div id="sec-verify-box" hidden>
+              <label>Six-digit email verification code<input id="sec-verify-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+              <div class="actions"><button id="sec-verify-email">Verify email and create account</button></div>
+            </div>
+            <p id="sec-register-status" class="muted" role="status">A verification code will be sent to your email. It expires after 10 minutes.</p>
+          </div>
           <div id="sec-password-box" style="display:none">
             <label>Current password<input id="sec-pw-current" type="password" autocomplete="current-password"></label>
             <label>New password (min 12 characters)<input id="sec-pw-new" type="password" autocomplete="new-password"></label>
