@@ -75,6 +75,10 @@ class FirmwareAPIHandler(
         return self.server.security
 
     @property
+    def identity_client(self):
+        return getattr(self.server, "identity_client", None)
+
+    @property
     def dashboard(self):
         return self.server.dashboard
 
@@ -196,12 +200,14 @@ class FirmwareAPIHandler(
     def _identity(self, *, body=None, query=None, permission=None,
                   legacy_enforce=False):
         """Resolve the caller; authenticated roles override request-body roles."""
-        identity = self.security.resolve(
+        resolver = self.identity_client or self.security
+        identity = resolver.resolve(
             token=self._request_token(body, query),
             role=(body or {}).get("role") or self._query_value(query or {}, "role"),
             actor=(body or {}).get("actor") or self._query_value(query or {}, "actor"),
+            allow_legacy=self.identity_client is None,
         )
-        if identity["auth_mode"] == "legacy_local":
+        if identity.get("auth_mode") == "legacy_local":
             if legacy_enforce and identity["role"] != "administrator":
                 raise PermissionError(
                     "administrator role is required before local user bootstrap"
