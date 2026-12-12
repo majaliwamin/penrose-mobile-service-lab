@@ -14,6 +14,7 @@ STATIC_ASSETS = {
     "core.js": "text/javascript; charset=utf-8",
     "dashboard.js": "text/javascript; charset=utf-8",
     "connectivity.js": "text/javascript; charset=utf-8",
+    "quality.js": "text/javascript; charset=utf-8",
 }
 
 PAGES = {
