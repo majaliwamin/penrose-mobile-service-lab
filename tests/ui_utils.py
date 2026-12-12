@@ -8,7 +8,7 @@ can move between modules without a false failure.
 from pathlib import Path
 
 STATIC = Path(__file__).resolve().parents[1] / "app" / "api" / "static"
-UI_ASSETS = ("index.html", "styles.css", "core.js", "dashboard.js", "connectivity.js", "quality.js", "security.js", "app.js")
+UI_ASSETS = ("index.html", "styles.css", "core.js", "dashboard.js", "connectivity.js", "quality.js", "security.js", "pilot.js", "app.js")
 
 
 def ui_source() -> str:
