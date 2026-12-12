@@ -20,6 +20,7 @@ STATIC_ASSETS = {
     "diagnostics.js": "text/javascript; charset=utf-8",
     "repair.js": "text/javascript; charset=utf-8",
     "mirroring.js": "text/javascript; charset=utf-8",
+    "intelligence.js": "text/javascript; charset=utf-8",
 }
 
 PAGES = {
