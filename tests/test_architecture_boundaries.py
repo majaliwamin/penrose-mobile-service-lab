@@ -45,8 +45,11 @@ def test_python_layer_import_boundaries():
 
 def test_api_handler_is_separate_from_server_composition():
     server = (APP / "api" / "server.py").read_text(encoding="utf-8")
+    application = (APP / "api" / "application.py").read_text(encoding="utf-8")
     handler = (APP / "api" / "handler.py").read_text(encoding="utf-8")
-    assert "from app.api.handler import FirmwareAPIHandler" in server
+    assert "from app.api.application import FirmwareAPIServer, build_server" in server
+    assert "from app.api.handler import FirmwareAPIHandler" in application
+    assert "class FirmwareAPIServer" in application
     assert "class FirmwareAPIHandler" in handler
     assert "app.api.server" not in handler
 
