@@ -152,6 +152,7 @@ def test_legacy_pbkdf2_password_is_upgraded_after_successful_login(db_path, work
         assert user.password_iterations == 0
     assert workspace.login("legacy-admin", PASSWORD)["username"] == "legacy-admin"
 
+
 def test_password_policy_rejects_short_values(workspace):
     workspace.bootstrap_admin(username="admin", password=PASSWORD)
     with pytest.raises(ValueError, match="at least 12"):
