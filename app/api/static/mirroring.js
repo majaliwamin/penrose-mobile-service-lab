@@ -1,6 +1,14 @@
-import { $, api } from "./core.js";
+import { $, api, sessionToken } from "./core.js";
 
 export function createMirroring() {
+  const mirrorState = { timer: null, serial: "", url: "", busy: false, press: null };
+  const MIRROR_KEYS = [
+    ["back", "Back"], ["home", "Home"], ["recents", "Recents"],
+    ["enter", "Enter"], ["delete", "Delete"], ["tab", "Tab"],
+    ["menu", "Menu"], ["notifications", "Notifications"],
+    ["volume_up", "Vol +"], ["volume_down", "Vol -"],
+    ["power", "Power"], ["wakeup", "Wake"],
+  ];
     function mirrorStatus(text, isError) {
       const element = $("#mirror-status");
       element.textContent = text;
