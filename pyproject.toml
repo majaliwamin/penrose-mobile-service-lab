@@ -28,7 +28,7 @@ penrose-lab = "app.main:main"
 include = ["app*"]
 
 [tool.setuptools.package-data]
-"app.api" = ["static/*.html"]
+"app.api" = ["static/*.html", "static/*.css", "static/*.js"]
 "app" = ["resources/hardware_intelligence/*.json"]
 
 [tool.pytest.ini_options]
