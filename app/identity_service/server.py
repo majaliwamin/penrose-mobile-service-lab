@@ -60,7 +60,7 @@ def _handler(service, service_token):
             elif self.path.rstrip("/") == "/v1/auth/status":
                 self._send(200, service.auth_status())
             elif self.path.rstrip("/") == "/v1/identity/capabilities":
-                self._send(200, {"service": "identity", "api_version": "v1", "operations": ["bootstrap", "login", "logout", "resolve", "permissions"], "email_verification": "not_implemented", "account_email_binding": "not_implemented"})
+                self._send(200, {"service": "identity", "api_version": "v1", "operations": ["bootstrap", "login", "logout", "resolve", "permissions", "change_password"], "email_verification": "not_implemented", "account_email_binding": "not_implemented"})
             else:
                 self._send(404, {"error": "not_found"})
         def do_POST(self):
@@ -89,6 +89,9 @@ def _handler(service, service_token):
                 elif path == "/v1/auth/permissions":
                     result = service.permissions(token=body.get("session_token"), allow_legacy=False)
                     result.pop("token", None)
+                    self._send(200, result)
+                elif path == "/v1/auth/password":
+                    result = service.change_password(body.get("session_token"), body.get("current_password"), body.get("new_password"))
                     self._send(200, result)
                 else:
                     self._send(404, {"error": "not_found"})
