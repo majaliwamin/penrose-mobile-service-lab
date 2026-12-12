@@ -17,6 +17,7 @@ STATIC_ASSETS = {
     "quality.js": "text/javascript; charset=utf-8",
     "security.js": "text/javascript; charset=utf-8",
     "pilot.js": "text/javascript; charset=utf-8",
+    "diagnostics.js": "text/javascript; charset=utf-8",
 }
 
 PAGES = {
