@@ -41,3 +41,32 @@ manual check:
 ```powershell
 adb install -r android/penrose-agent/build/penrose-agent.apk
 ```
+
+
+## Find My Phone (Phase 26 foundation)
+
+The same Penrose-owned APK now includes a separate **Penrose Find My Phone**
+launcher activity and a visible Android location foreground service. It is
+independent of the screen-mirroring consent flow.
+
+1. Build the APK using `pwsh -File scripts/build_android_agent.ps1`.
+2. Install `android/penrose-agent/build/penrose-agent.apk` on the phone.
+3. In the Penrose dashboard, sign in and open **Find My Phone**.
+4. Register the phone. Copy the eight-digit pairing code before its 10-minute
+   expiry.
+5. Open **Penrose Find My Phone** on the handset. Enter the HTTPS Penrose API
+   base URL and the pairing code, then approve Android location permission.
+6. Keep the visible Penrose location notification enabled. The agent reports
+   fixes when Android supplies them and sends periodic heartbeats.
+
+The phone must be able to reach the configured API URL over HTTPS. A server
+bound only to `127.0.0.1` on a workstation is not reachable from the phone.
+Use a properly secured HTTPS deployment or reverse proxy; do not expose the
+service directly over unencrypted public HTTP.
+
+Location reporting requires the agent to remain installed, the device to have
+network and location availability, and Android not to force-stop or revoke the
+agent. Uninstalling the agent, force-stopping it, or revoking permission stops
+future reporting. This does not provide carrier-level or post-uninstall
+tracking. The service does not modify Samsung firmware, use IMEI tracking, or
+depend on Google's Find My Device service.

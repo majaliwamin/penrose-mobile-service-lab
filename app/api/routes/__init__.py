@@ -9,6 +9,7 @@ from app.api.routes.connectivity import ConnectivityRoutes
 from app.api.routes.core import CoreRoutes
 from app.api.routes.diagnostics import DiagnosticsRoutes
 from app.api.routes.hardware import HardwareRoutes
+from app.api.routes.find_my_phone import FindMyPhoneRoutes
 from app.api.routes.intelligence import IntelligenceRoutes
 from app.api.routes.maintenance import MaintenanceRoutes
 from app.api.routes.pages import PageRoutes
@@ -24,6 +25,7 @@ __all__ = [
     "CoreRoutes",
     "DiagnosticsRoutes",
     "HardwareRoutes",
+    "FindMyPhoneRoutes",
     "IntelligenceRoutes",
     "MaintenanceRoutes",
     "PageRoutes",
