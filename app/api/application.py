@@ -28,8 +28,8 @@ from app.services.quality import QualityWorkspaceService
 from app.services.registration import RegistrationService
 from app.services.remote_workstation.config import RemoteWorkstationConfig
 from app.services.remote_workstation.session import RemoteWorkstationService
-from app.services.repair import RepairWorkspaceService
 from app.identity_service.client import IdentityServiceClient
+from app.services.repair import RepairWorkspaceService
 from app.services.security import SecurityWorkspaceService
 
 
