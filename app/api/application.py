@@ -1,6 +1,7 @@
 """API application composition and HTTP server lifecycle."""
 
 from http.server import ThreadingHTTPServer
+import os
 from pathlib import Path
 
 from app.api.handler import FirmwareAPIHandler
@@ -29,6 +30,7 @@ from app.services.remote_workstation.config import RemoteWorkstationConfig
 from app.services.remote_workstation.session import RemoteWorkstationService
 from app.services.repair import RepairWorkspaceService
 from app.services.security import SecurityWorkspaceService
+from app.identity_service.client import IdentityServiceClient
 
 
 class FirmwareAPIServer(ThreadingHTTPServer):
@@ -38,12 +40,13 @@ class FirmwareAPIServer(ThreadingHTTPServer):
     def __init__(self, address, workspace, diagnostics, repair, quality, security,
                  dashboard=None, connectivity=None, pilot=None, feedback=None,
                  release=None, packages=None, maintenance=None, remote=None,
-                 registration=None):
+                 registration=None, identity_client=None):
         self.workspace = workspace
         self.diagnostics = diagnostics
         self.repair = repair
         self.quality = quality
         self.security = security
+        self.identity_client = identity_client
         self.registration = registration or RegistrationService(
             getattr(workspace, "db_path", None), audit=security.audit
         )
@@ -111,7 +114,7 @@ class FirmwareAPIServer(ThreadingHTTPServer):
 def build_server(host="127.0.0.1", port=8765, db_path=None, diagnostics=None,
                  repair=None, quality=None, security=None, dashboard=None,
                  connectivity=None, pilot=None, feedback=None, release=None,
-                 packages=None, maintenance=None, remote=None, registration=None):
+                 packages=None, maintenance=None, remote=None, registration=None, identity_client=None):
     workspace = FirmwareWorkspaceService(db_path)
     diagnostics = diagnostics or DiagnosticsWorkspaceService(db_path)
     repair = repair or RepairWorkspaceService(
@@ -121,6 +124,11 @@ def build_server(host="127.0.0.1", port=8765, db_path=None, diagnostics=None,
         db_path, diagnostics=diagnostics, repair=repair
     )
     security = security or SecurityWorkspaceService(db_path)
+    if identity_client is None and os.environ.get("PENROSE_IDENTITY_SERVICE_URL"):
+        identity_client = IdentityServiceClient(
+            os.environ["PENROSE_IDENTITY_SERVICE_URL"],
+            os.environ.get("PENROSE_IDENTITY_SERVICE_TOKEN", ""),
+        )
     connectivity = connectivity or ConnectivityWorkspaceService(
         db_path, audit=security.audit, rbac=security.rbac
     )
@@ -131,7 +139,7 @@ def build_server(host="127.0.0.1", port=8765, db_path=None, diagnostics=None,
     return FirmwareAPIServer(
         (host, port), workspace, diagnostics, repair, quality, security, dashboard,
         connectivity, pilot, feedback, release, packages, maintenance, remote,
-        registration,
+        registration, identity_client,
     )
 
 
