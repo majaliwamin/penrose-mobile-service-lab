@@ -5,6 +5,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from app.api.handler import FirmwareAPIHandler
+from app.identity_service.client import IdentityServiceClient
 from app.services.connectivity.device_diagnostics import AndroidDeviceDiagnostics
 from app.services.connectivity.mirror import DeviceMirrorService
 from app.services.connectivity.remote import RemoteAccessService
@@ -28,7 +29,6 @@ from app.services.quality import QualityWorkspaceService
 from app.services.registration import RegistrationService
 from app.services.remote_workstation.config import RemoteWorkstationConfig
 from app.services.remote_workstation.session import RemoteWorkstationService
-from app.identity_service.client import IdentityServiceClient
 from app.services.repair import RepairWorkspaceService
 from app.services.security import SecurityWorkspaceService
 
