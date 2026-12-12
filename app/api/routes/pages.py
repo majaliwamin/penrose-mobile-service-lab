@@ -11,6 +11,7 @@ STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
 STATIC_ASSETS = {
     "styles.css": "text/css; charset=utf-8",
     "app.js": "text/javascript; charset=utf-8",
+    "core.js": "text/javascript; charset=utf-8",
 }
 
 PAGES = {
