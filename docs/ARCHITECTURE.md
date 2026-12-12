@@ -105,8 +105,9 @@ The browser workspace is split rather than one giant document:
 | `static/repair.js` | repair plans, assertions, preflight, controlled actions and report export |
 | `static/mirroring.js` | Android screen discovery, frame polling and consent-bound input controls |
 | `static/intelligence.js` | Penrose Intelligence chat, status and device-snapshot context workflows |
+| `static/repository.js` | firmware overview, repository filtering, package inspection and refresh operations |
 
-The browser entry point is an ES module and imports shared primitives from `core.js` plus feature factories from `dashboard.js`, `connectivity.js`, `quality.js`, `security.js`, `pilot.js`, `diagnostics.js`, `repair.js`, `mirroring.js` and `intelligence.js`; the static route allowlist includes both dependencies. The dashboard module receives its cross-feature callbacks explicitly, rather than reaching into the entry point through global variables. The wheel package explicitly includes HTML, CSS and JavaScript assets so installed distributions behave like source checkouts.
+The browser entry point is an ES module and imports shared primitives from `core.js` plus feature factories from `dashboard.js`, `connectivity.js`, `quality.js`, `security.js`, `pilot.js`, `diagnostics.js`, `repair.js`, `mirroring.js`, `intelligence.js` and `repository.js`; the static route allowlist includes both dependencies. The dashboard module receives its cross-feature callbacks explicitly, rather than reaching into the entry point through global variables. The wheel package explicitly includes HTML, CSS and JavaScript assets so installed distributions behave like source checkouts.
 
 `/static/<name>` serves **only** names in the `STATIC_ASSETS` allowlist. Any
 other name, including `index.html` or a traversal attempt, returns `404`.
