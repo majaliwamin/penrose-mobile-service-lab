@@ -11,7 +11,6 @@ from app.identity_service.client import IdentityServiceClient
 from app.identity_service.server import build_identity_server
 from app.services.security import SecurityWorkspaceService
 
-
 SERVICE_TOKEN = "gateway-integration-service-token-at-least-32-chars"
 PASSWORD = "CorrectHorseBattery9!"
 
