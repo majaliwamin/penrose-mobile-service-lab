@@ -12,10 +12,11 @@ import re
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from app.core.database import get_session, session_scope
-from app.core.redaction import snippet
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+
+from app.core.database import get_session, session_scope
+from app.core.redaction import snippet
 
 from .rbac_service import RBACService, normalise_role
 
