@@ -2,6 +2,7 @@
 import argparse
 import os
 import sys
+
 from app.identity_service.server import build_identity_server
 
 def main(argv=None):
