@@ -1,8 +1,8 @@
 """Enforce the documented modular-monolith dependency boundaries."""
 
 import ast
-from pathlib import Path
 import tomllib
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app"
@@ -40,7 +40,7 @@ def test_python_layer_import_boundaries():
                         violations.append(
                             f"{path.relative_to(ROOT)} imports forbidden {imported}"
                         )
-    assert not violations, "\n".join(violations)
+    assert not violations, "\\n".join(violations)
 
 
 def test_browser_shared_core_is_an_es_module():
