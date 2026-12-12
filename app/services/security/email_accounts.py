@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import secrets
 import smtplib
@@ -21,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
 
-from app.core.config import data_dir
+from app.core.config import data_dir, log_dir
 from app.core.database import session_scope
 from app.core.redaction import snippet
 from app.models.identity_email import EmailVerificationChallenge, IdentityEmail
@@ -94,14 +95,34 @@ def _load_or_create_local_secret(path):
     return value
 
 
+def _append_to_service_log(message):
+    """Write one JSON line to the service log file; never raise.
+
+    The console of the identity service can be hidden, so the same message is
+    kept in the rotating log file next to it.
+    """
+    payload = {
+        "timestamp": datetime.now(UTC).isoformat(),
+        "level": "INFO",
+        "logger": "penrose.identity.email",
+        "message": message,
+    }
+    try:
+        with (log_dir() / "penrose.log").open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
 def _print_verification_code(email, code):
-    """Write the code to the server console for local development."""
-    print(
+    """Write the code to the server console and the service log file."""
+    message = (
         f"[penrose] Development email delivery: no PENROSE_SMTP_HOST is set, "
         f"so the code is shown here. Code for {email}: {code}. "
-        f"It expires in {CODE_TTL_MINUTES} minutes.",
-        flush=True,
+        f"It expires in {CODE_TTL_MINUTES} minutes."
     )
+    print(message, flush=True)
+    _append_to_service_log(message)
 
 
 def deliver_verification_code(email, code):

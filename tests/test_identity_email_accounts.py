@@ -4,6 +4,7 @@ import re
 
 import pytest
 
+from app.core.config import log_dir
 from app.core.database import get_session
 from app.models.identity_email import EmailVerificationChallenge, IdentityEmail
 from app.models.security import SecurityUser
@@ -137,6 +138,9 @@ def test_console_delivery_prints_the_code_and_keeps_a_stable_secret(
     assert match, output
     code = match.group(1)
     assert code not in json.dumps(result)
+
+    logged = (log_dir() / "penrose.log").read_text(encoding="utf-8")
+    assert f"Code for amin@example.com: {code}" in logged
 
     secret_file = tmp_path / "email_verification_secret"
     assert len(secret_file.read_text(encoding="utf-8").strip()) >= 32
