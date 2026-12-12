@@ -51,6 +51,9 @@ def test_browser_shared_core_is_an_es_module():
     assert 'from "./dashboard.js"' in entry
     assert 'from "./connectivity.js"' in entry
     assert 'from "./quality.js"' in entry
+    assert 'from "./security.js"' in entry
+    security = (APP / "api" / "static" / "security.js").read_text(encoding="utf-8")
+    assert "export function createSecurity" in security
     quality = (APP / "api" / "static" / "quality.js").read_text(encoding="utf-8")
     assert "export function createQuality" in quality
     connectivity = (APP / "api" / "static" / "connectivity.js").read_text(encoding="utf-8")
@@ -65,6 +68,7 @@ def test_browser_assets_are_allowlisted_and_packaged():
     assert '"dashboard.js": "text/javascript; charset=utf-8"' in pages
     assert '"connectivity.js": "text/javascript; charset=utf-8"' in pages
     assert '"quality.js": "text/javascript; charset=utf-8"' in pages
+    assert '"security.js": "text/javascript; charset=utf-8"' in pages
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     package_data = project["tool"]["setuptools"]["package-data"]["app.api"]
     assert "static/*.html" in package_data
