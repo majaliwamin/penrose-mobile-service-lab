@@ -48,7 +48,8 @@ def _handler(service, service_token):
             return payload
         def do_GET(self):
             if not self._authorised():
-                self._send(401, {"error": "unauthorized"}); return
+                self._send(401, {"error": "unauthorized"})
+                return
             if self.path.rstrip("/") == "/health":
                 self._send(200, {"status": "ok", "service": "penrose-identity", "api_version": "v1"})
             elif self.path.rstrip("/") == "/v1/auth/status":
@@ -59,7 +60,8 @@ def _handler(service, service_token):
                 self._send(404, {"error": "not_found"})
         def do_POST(self):
             if not self._authorised():
-                self._send(401, {"error": "unauthorized"}); return
+                self._send(401, {"error": "unauthorized"})
+                return
             try:
                 body = self._body()
                 path = self.path.rstrip("/")
