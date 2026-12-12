@@ -46,7 +46,7 @@ cached SQLAlchemy engines before Windows file replacement during restore.
 | --- | --- |
 | `app/services/security/admin_audit_service.py` | Append-only hash chain, `record`, `annotate`, `list_events`, `verify_chain`. Sensitive-keyed details are scrubbed before JSON serialization. |
 | `app/services/security/rbac_service.py` | Canonical roles, default permissions, `require`, permission editing, legacy role mapping. |
-| `app/services/security/auth_service.py` | PBKDF2-HMAC-SHA256 password hashing with per-user salt, session tokens stored as SHA-256 digests, login lockout, session resolve/logout, password change and session invalidation. |
+| `app/services/security/auth_service.py` | Argon2id password hashing (64 MiB memory, time cost 3, parallelism 4), transparent verification and login-time upgrade of legacy PBKDF2-HMAC-SHA256 hashes, session tokens stored as SHA-256 digests, login lockout, session resolve/logout, password change and session invalidation. |
 | `app/services/security/user_admin_service.py` | User create/role/status/reset with last-active-administrator protection and audited changes. |
 | `app/services/security/secure_settings_service.py` | Default settings, secret references, masked reads, redacted support bundles. |
 | `app/services/security/backup_restore_service.py` | Online SQLite backup, manifest + per-file SHA-256, validation, explicit confirmation, pre-restore safety backup, engine disposal and atomic `os.replace`. |
@@ -70,7 +70,7 @@ without PySide6.
   require `administrator` even in that mode, so an anonymous caller cannot read
   or change admin data.
 - Password policy: minimum 12 characters and at least one letter/digit. Hashing
-  uses `PBKDF2-HMAC-SHA256`, 210 000 iterations, a fresh 16-byte salt per change.
+  uses Argon2id (`argon2-cffi`; 64 MiB memory, time cost 3, parallelism 4). Existing PBKDF2-HMAC-SHA256 hashes are verified and upgraded after a successful login; no password reset is required.
 - Session tokens are `secrets.token_urlsafe(32)`; only their SHA-256 digest is
   stored. Default TTL is 8 hours, configurable via `security.session_ttl_minutes`.
 - Failed logins increment a persisted counter; after 5 failures the account is
