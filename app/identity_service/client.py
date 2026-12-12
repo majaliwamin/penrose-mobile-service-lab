@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 from urllib.parse import urlsplit
-import ipaddress
+from urllib.request import Request, urlopen
 
 from app.api.errors import APIError
 
