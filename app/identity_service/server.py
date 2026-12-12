@@ -4,6 +4,9 @@ import hmac
 import ipaddress
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from sqlalchemy.exc import SQLAlchemyError
+
 from app.services.security import SecurityWorkspaceService
 
 MAX_BODY_BYTES = 64 * 1024
@@ -44,7 +47,7 @@ def _handler(service, service_token):
             raw = self.rfile.read(length) if length else b"{}"
             payload = json.loads(raw.decode("utf-8"))
             if not isinstance(payload, dict):
-                raise ValueError("JSON object required")
+                raise TypeError("JSON object required")
             return payload
         def do_GET(self):
             if not self._authorised():
@@ -91,8 +94,8 @@ def _handler(service, service_token):
                 self._send(403, {"error": str(exc)})
             except (ValueError, TypeError) as exc:
                 self._send(400, {"error": str(exc)})
-            except Exception:
-                self._send(500, {"error": "identity_service_error"})
+            except SQLAlchemyError:
+                self._send(503, {"error": "identity_storage_unavailable"})
     return Handler
 
 class IdentityHTTPServer(ThreadingHTTPServer):
