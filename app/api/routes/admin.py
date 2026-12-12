@@ -7,7 +7,7 @@ class AdminRoutes:
         security = self.security
         identity_service = self.identity_client
         if path == "/api/security/capabilities":
-            return 200, identity_service.capabilities() if identity_service else security.capabilities()
+            return 200, security.capabilities()
         if path == "/api/auth/status":
             return 200, identity_service.auth_status() if identity_service else security.auth_status()
         if path == "/api/auth/permissions":
