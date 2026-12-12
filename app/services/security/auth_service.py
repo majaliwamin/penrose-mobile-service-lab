@@ -417,4 +417,4 @@ class AuthService:
         return {"status": "changed", "sessions_invalidated": invalidated}
 
 
-__all__ = ["MIN_PASSWORD_LENGTH", "PBKDF2_ALGORITHM", "PASSWORD_ALGORITHM", "SESSION_TTL_SECONDS", "AuthService"]
+__all__ = ["MIN_PASSWORD_LENGTH", "PASSWORD_ALGORITHM", "PBKDF2_ALGORITHM", "SESSION_TTL_SECONDS", "AuthService"]
