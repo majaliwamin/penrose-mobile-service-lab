@@ -135,7 +135,7 @@ class EmailAccountService:
                 email=email, username=username,
                 display_name=snippet(display_name or "", 120),
                 password_hash=password_hash, password_salt=salt,
-                password_iterations=DEFAULT_ITERATIONS,
+                password_iterations=0,
                 code_salt=code_salt, code_hash=code_hash,
                 code_key_version=self.verification_key_version, attempts=0,
                 created_at=now, expires_at=now + timedelta(minutes=CODE_TTL_MINUTES),
@@ -167,6 +167,7 @@ class EmailAccountService:
         now = datetime.now(UTC)
         invalid_code = False
         unavailable = False
+        secret_unavailable = False
         with session_scope(self.db_path) as session:
             challenge = (
                 session.query(EmailVerificationChallenge)
@@ -182,9 +183,9 @@ class EmailAccountService:
                         salt=challenge.code_salt, email=email, code=code
                     )
                 except EmailDeliveryError:
-                    unavailable = True
+                    secret_unavailable = True
                     supplied = ""
-                if unavailable:
+                if secret_unavailable:
                     pass
                 elif not hmac.compare_digest(challenge.code_hash, supplied):
                     challenge.attempts += 1
@@ -209,7 +210,7 @@ class EmailAccountService:
                     user_id, username = user.id, user.username
         if invalid_code:
             raise ValueError("verification code is invalid or expired")
-        if unavailable:
+        if secret_unavailable:
             raise EmailDeliveryError(
                 "email verification secret is unavailable or invalid; configure the same secret on every Identity Service instance"
             )
