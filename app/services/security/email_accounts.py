@@ -40,6 +40,12 @@ def _normalise_email(value):
     return email
 
 
+def _as_utc(value):
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
 def _send_verification_email(email, code):
     host = os.environ.get("PENROSE_SMTP_HOST", "").strip()
     sender = os.environ.get("PENROSE_SMTP_FROM", "").strip()
@@ -98,6 +104,12 @@ class EmailAccountService:
             if session.query(IdentityEmail).filter_by(email=email).first():
                 # Same response shape as a fresh request; do not reveal account state.
                 return {"status": "verification_sent"}
+            recent = session.query(EmailVerificationChallenge).filter(
+                EmailVerificationChallenge.email == email,
+                EmailVerificationChallenge.created_at >= now - timedelta(hours=1),
+            ).count()
+            if recent >= 3:
+                raise ValueError("too many verification requests; try again later")
             session.query(EmailVerificationChallenge).filter(
                 EmailVerificationChallenge.email == email,
                 EmailVerificationChallenge.consumed_at.is_(None),
@@ -144,7 +156,7 @@ class EmailAccountService:
                 .order_by(EmailVerificationChallenge.created_at.desc())
                 .first()
             )
-            if challenge is None or challenge.expires_at <= now or challenge.attempts >= MAX_CODE_ATTEMPTS:
+            if challenge is None or _as_utc(challenge.expires_at) <= now or challenge.attempts >= MAX_CODE_ATTEMPTS:
                 invalid_code = True
             else:
                 supplied = hashlib.sha256((challenge.code_salt + code).encode()).hexdigest()
