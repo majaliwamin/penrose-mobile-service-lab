@@ -5,15 +5,18 @@ class AdminRoutes:
 
     def _get_admin(self, path, query):
         security = self.security
+        identity_service = self.identity_client
         if path == "/api/security/capabilities":
-            return 200, security.capabilities()
+            return 200, identity_service.capabilities() if identity_service else security.capabilities()
         if path == "/api/auth/status":
-            return 200, security.auth_status()
+            return 200, identity_service.auth_status() if identity_service else security.auth_status()
         if path == "/api/auth/permissions":
-            return 200, security.permissions(
+            resolver = identity_service or security
+            return 200, resolver.permissions(
                 token=self._request_token(query=query),
                 role=self._query_value(query, "role"),
                 actor=self._query_value(query, "actor"),
+                allow_legacy=identity_service is None,
             )
         if path == "/api/admin/capabilities":
             self._identity(query=query, permission="settings.view", legacy_enforce=True)
@@ -52,24 +55,25 @@ class AdminRoutes:
 
     def _post_admin(self, path, body):
         security = self.security
+        identity_service = self.identity_client
         if path == "/api/auth/bootstrap":
-            return 201, security.bootstrap_admin(
+            return 201, (identity_service or security).bootstrap_admin(
                 username=body.get("username"),
                 password=body.get("password"),
                 display_name=body.get("display_name", "Local Administrator"),
                 actor=body.get("actor", "local-user"),
             )
         if path == "/api/auth/login":
-            return 200, security.login(body.get("username"), body.get("password"))
+            return 200, (identity_service or security).login(body.get("username"), body.get("password"))
         if path == "/api/auth/logout":
             identity = self._identity(body=body)
             token = self._request_token(body)
-            return 200, security.logout(
+            return 200, (identity_service or security).logout(
                 token, actor=identity["actor"], role=identity["role"]
             )
         if path == "/api/auth/password":
             identity = self._identity(body=body)
-            return 200, security.change_password(
+            return 200, (identity_service or security).change_password(
                 self._request_token(body),
                 body.get("current_password"),
                 body.get("new_password"),
