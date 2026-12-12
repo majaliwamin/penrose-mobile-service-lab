@@ -93,6 +93,17 @@ class EmailAccountService:
         self.auth = auth
         self.audit = audit
         self.mailer = mailer or _send_verification_email
+        self.verification_secret = os.environ.get("PENROSE_EMAIL_VERIFICATION_SECRET", "")
+        self.verification_key_version = "v1"
+
+    def _code_digest(self, *, salt, email, code):
+        secret = self.verification_secret.encode("utf-8")
+        if len(secret) < 32:
+            raise EmailDeliveryError(
+                "email verification is unavailable: PENROSE_EMAIL_VERIFICATION_SECRET must contain at least 32 characters"
+            )
+        message = f"{self.verification_key_version}:{salt}:{email}:{code}".encode("utf-8")
+        return hmac.new(secret, message, hashlib.sha256).hexdigest()
 
     def register(self, *, username, email, password, display_name=""):
         email = _normalise_email(email)
@@ -103,7 +114,7 @@ class EmailAccountService:
         password_hash = _hash_password(password, salt)
         code = f"{secrets.randbelow(1_000_000):06d}"
         code_salt = secrets.token_hex(16)
-        code_hash = hashlib.sha256((code_salt + code).encode()).hexdigest()
+        code_hash = self._code_digest(salt=code_salt, email=email, code=code)
         with session_scope(self.db_path) as session:
             if session.query(SecurityUser).filter_by(username=username).first():
                 raise ValueError("username is unavailable")
@@ -125,7 +136,8 @@ class EmailAccountService:
                 display_name=snippet(display_name or "", 120),
                 password_hash=password_hash, password_salt=salt,
                 password_iterations=DEFAULT_ITERATIONS,
-                code_salt=code_salt, code_hash=code_hash, attempts=0,
+                code_salt=code_salt, code_hash=code_hash,
+                code_key_version=self.verification_key_version, attempts=0,
                 created_at=now, expires_at=now + timedelta(minutes=CODE_TTL_MINUTES),
             )
             session.add(challenge)
@@ -165,8 +177,16 @@ class EmailAccountService:
             if challenge is None or _as_utc(challenge.expires_at) <= now or challenge.attempts >= MAX_CODE_ATTEMPTS:
                 invalid_code = True
             else:
-                supplied = hashlib.sha256((challenge.code_salt + code).encode()).hexdigest()
-                if not hmac.compare_digest(challenge.code_hash, supplied):
+                try:
+                    supplied = self._code_digest(
+                        salt=challenge.code_salt, email=email, code=code
+                    )
+                except EmailDeliveryError:
+                    unavailable = True
+                    supplied = ""
+                if unavailable:
+                    pass
+                elif not hmac.compare_digest(challenge.code_hash, supplied):
                     challenge.attempts += 1
                     session.flush()
                     invalid_code = True
@@ -190,7 +210,9 @@ class EmailAccountService:
         if invalid_code:
             raise ValueError("verification code is invalid or expired")
         if unavailable:
-            raise ValueError("registration can no longer be completed")
+            raise EmailDeliveryError(
+                "email verification secret is unavailable or invalid; configure the same secret on every Identity Service instance"
+            )
         token = self.auth._new_session(user_id)
         return {"status": "verified", "token": token, "username": username,
                 "role": "technician", "auth_mode": "authenticated",
