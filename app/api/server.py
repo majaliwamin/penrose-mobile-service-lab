@@ -10,18 +10,20 @@ supported.
 """
 
 import argparse
-import json
 import os
 import sys
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
-from app import __version__
 from app.api.handler import FirmwareAPIHandler\nfrom app.core.logging import get_logger
+from app.services.connectivity.device_diagnostics import AndroidDeviceDiagnostics
+from app.services.connectivity.mirror import DeviceMirrorService
+from app.services.connectivity.remote import RemoteAccessService
+from app.services.connectivity.service import ConnectivityWorkspaceService
 from app.services.connectivity.wireless import WirelessSetupService
 from app.services.dashboard import DashboardService
 from app.services.diagnostics import DiagnosticsWorkspaceService
+from app.services.diagnostics.physical_pcb_verification import PhysicalPCBVerificationService
 from app.services.firmware.workspace import FirmwareWorkspaceService
 from app.services.intelligence import PenroseIntelligence
 from app.services.maintenance import MaintenanceService
@@ -33,10 +35,11 @@ from app.services.pilot import (
 )
 from app.services.quality import QualityWorkspaceService
 from app.services.registration import RegistrationService
+from app.services.remote_workstation.config import RemoteWorkstationConfig
+from app.services.remote_workstation.session import RemoteWorkstationService
 from app.services.repair import RepairWorkspaceService
 from app.services.security import SecurityWorkspaceService
 
-MAX_BODY_BYTES = 1024 * 1024
 _log = get_logger("api")
 
 
