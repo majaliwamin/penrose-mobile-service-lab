@@ -5,6 +5,7 @@ import sys
 
 from app.identity_service.server import build_identity_server
 
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default=os.environ.get("PENROSE_IDENTITY_HOST", "127.0.0.1"))
