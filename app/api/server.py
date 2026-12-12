@@ -4,6 +4,7 @@ import argparse
 import os
 import sys
 
+from app import __version__
 from app.api.application import FirmwareAPIServer, build_server
 from app.core.logging import get_logger
 from app.services.security import SecurityWorkspaceService
