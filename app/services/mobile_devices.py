@@ -47,7 +47,7 @@ class MobileDeviceService:
             verified = db.query(IdentityEmail).filter_by(user_id=user_id).first()
             if not user or not user.is_active or not verified or not verified.verified_at:
                 raise PermissionError("A verified email account is required to register a phone.")
-            code = secrets.token_hex(3).upper()
+            code = secrets.token_hex(5).upper()
             row = RegisteredMobileDevice(
                 owner_user_id=user_id, device_name=(str(device_name).strip()[:120] or "Android device"),
                 pairing_code_hash=_hash(code), pairing_expires_at=datetime.now(UTC) + timedelta(minutes=10),
@@ -59,8 +59,8 @@ class MobileDeviceService:
             return result
 
     def pair(self, code, manufacturer="", model="", android_version=""):
-        if not isinstance(code, str) or len(code.strip()) != 6:
-            raise ValueError("A valid six-character pairing code is required.")
+        if not isinstance(code, str) or len(code.strip()) != 10:
+            raise ValueError("A valid ten-character pairing code is required.")
         with session_scope(self.db_path) as db:
             row = db.query(RegisteredMobileDevice).filter_by(pairing_code_hash=_hash(code.strip().upper())).with_for_update().first()
             now = datetime.now(UTC)
