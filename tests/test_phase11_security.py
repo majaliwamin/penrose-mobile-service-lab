@@ -29,8 +29,8 @@ from app.services.security.admin_audit_service import GENESIS, AdminAuditService
 from app.services.security.auth_service import (
     DEFAULT_ITERATIONS,
     MAX_FAILED_ATTEMPTS,
-    PBKDF2_ALGORITHM,
     PASSWORD_ALGORITHM,
+    PBKDF2_ALGORITHM,
     _token_hash,
 )
 from app.services.security.rbac_service import (
@@ -140,7 +140,7 @@ def test_legacy_pbkdf2_password_is_upgraded_after_successful_login(db_path, work
     with session_scope(db_path) as session:
         from app.models.security import SecurityUser
         user = session.query(SecurityUser).filter_by(username="legacy-admin").one()
-        user.password_hash = "pbkdf2_sha256$" + digest
+        user.password_hash = f"{PBKDF2_ALGORITHM}$" + digest
         user.password_salt = salt
         user.password_iterations = DEFAULT_ITERATIONS
     login = workspace.login("legacy-admin", PASSWORD)
