@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.services.security import SecurityWorkspaceService
+from app.services.security.email_accounts import EmailDeliveryError
 
 MAX_BODY_BYTES = 64 * 1024
 
@@ -112,6 +113,8 @@ def _handler(service, service_token):
                 self._send(403, {"error": str(exc)})
             except (ValueError, TypeError) as exc:
                 self._send(400, {"error": str(exc)})
+            except EmailDeliveryError as exc:
+                self._send(503, {"error": str(exc)})
             except SQLAlchemyError:
                 self._send(503, {"error": "identity_storage_unavailable"})
     return Handler
