@@ -16,12 +16,9 @@ export function createDashboard(dependencies) {
     }
 
     async function dashFetch(path, options = {}) {
-      try {
-        return await api(path, options);
-      } catch (error) {
-        if (/session expired/i.test(error.message || "")) return await api(path, options);
-        throw error;
-      }
+      // api() already clears an expired/revoked token. Never replay the same
+      // request without credentials: that only creates a second 403.
+      return api(path, options);
     }
 
     function dashTime(value) {
@@ -486,7 +483,12 @@ export function createDashboard(dependencies) {
         state.dashboard.updated = null;
         dashSetText("dash-updated", `Refresh failed: ${error.message}`);
         $("#dash-ready").className = "dash-ready failed";
-        $("#dash-ready").lastChild.textContent = "Refresh failed";
+        $("#dash-ready").lastChild.textContent = "Sign-in required";
+        if (/session (expired|no longer valid)|sign in again/i.test(error.message || "")) {
+          dashPanelMessage("#dash-pending-list", "Your session has expired. Sign in from Administration to reload dashboard data.", true);
+          const adminNav = document.querySelector('.dash-nav button[data-goto="admin"]');
+          if (adminNav) adminNav.click();
+        }
         console.error(error);
       } finally {
         state.dashboard.loading = false;
