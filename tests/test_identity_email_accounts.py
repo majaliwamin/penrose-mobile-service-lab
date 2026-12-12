@@ -1,6 +1,4 @@
 """Verified email account creation and one-time code handling."""
-from datetime import UTC, datetime, timedelta
-
 import pytest
 
 from app.core.database import get_session
