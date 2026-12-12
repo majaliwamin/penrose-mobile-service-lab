@@ -499,4 +499,4 @@ def test_windows_packaging_assets_and_package_data_exist():
     assert "app/api/static" in manifest
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "[tool.setuptools.package-data]" in pyproject
-    assert '"app.api" = ["static/*.html"]' in pyproject
+    assert '"app.api" = ["static/*.html", "static/*.css", "static/*.js"]' in pyproject
