@@ -14,7 +14,7 @@ import ssl
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 
-from app.core.database import get_session, session_scope
+from app.core.database import session_scope
 from app.core.redaction import snippet
 from app.models.identity_email import EmailVerificationChallenge, IdentityEmail
 from app.models.security import SecurityUser
