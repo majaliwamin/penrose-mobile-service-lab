@@ -10,6 +10,11 @@ from app.services.security.email_accounts import EmailDeliveryError
 PASSWORD = "CorrectHorseBattery9!"
 
 
+@pytest.fixture(autouse=True)
+def verification_secret(monkeypatch):
+    monkeypatch.setenv("PENROSE_EMAIL_VERIFICATION_SECRET", "test-only-secret-with-at-least-32-bytes")
+
+
 def test_email_verification_creates_technician_account_and_session(tmp_path):
     service = SecurityWorkspaceService(tmp_path / "identity.sqlite3")
     delivered = []
@@ -27,7 +32,8 @@ def test_email_verification_creates_technician_account_and_session(tmp_path):
     with get_session(tmp_path / "identity.sqlite3") as session:
         challenge = session.query(EmailVerificationChallenge).one()
         assert code not in challenge.code_hash
-        assert challenge.code_hash != code
+        assert len(challenge.code_hash) == 64
+        assert challenge.code_key_version == "v1"
         assert session.query(SecurityUser).count() == 0
 
     verified = service.verify_email_account(email="new.tech@example.com", code=code)
@@ -94,3 +100,16 @@ def test_registration_rate_limits_repeated_requests_for_same_email(tmp_path):
         service.register_email_account(
             username="rate-user-four", email="rate@example.com", password=PASSWORD
         )
+
+
+
+def test_missing_hmac_secret_fails_closed(tmp_path, monkeypatch):
+    monkeypatch.delenv("PENROSE_EMAIL_VERIFICATION_SECRET", raising=False)
+    service = SecurityWorkspaceService(tmp_path / "missing-secret.sqlite3")
+    service.email_accounts.mailer = lambda _email, _code: None
+    with pytest.raises(EmailDeliveryError, match="PENROSE_EMAIL_VERIFICATION_SECRET"):
+        service.register_email_account(
+            username="no-secret", email="no-secret@example.com", password=PASSWORD
+        )
+    with get_session(tmp_path / "missing-secret.sqlite3") as session:
+        assert session.query(EmailVerificationChallenge).count() == 0
