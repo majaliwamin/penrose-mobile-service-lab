@@ -55,9 +55,10 @@ def test_failed_codes_increment_attempts_and_do_not_create_accounts(tmp_path):
     service.register_email_account(
         username="attempt-user", email="attempt@example.com", password=PASSWORD
     )
+    wrong_code = "000000" if delivered[0] != "000000" else "000001"
     for _ in range(2):
         with pytest.raises(ValueError, match="invalid or expired"):
-            service.verify_email_account(email="attempt@example.com", code="000000")
+            service.verify_email_account(email="attempt@example.com", code=wrong_code)
 
     with get_session(tmp_path / "attempts.sqlite3") as session:
         challenge = session.query(EmailVerificationChallenge).one()
