@@ -11,6 +11,7 @@ from app.api.routes import (
     ConnectivityRoutes,
     CoreRoutes,
     DiagnosticsRoutes,
+    DeviceTrackingRoutes,
     HardwareRoutes,
     IntelligenceRoutes,
     MaintenanceRoutes,
@@ -18,6 +19,7 @@ from app.api.routes import (
     PilotRoutes,
     QualityRoutes,
     RegistrationRoutes,
+    DeviceTrackingRoutes,
     RemoteWorkstationRoutes,
     RepairRoutes,
 )
@@ -126,6 +128,10 @@ class FirmwareAPIHandler(
     @property
     def registration(self):
         return self.server.registration
+
+    @property
+    def device_tracking(self):
+        return self.server.device_tracking
 
     def log_message(self, fmt, *args):
         _log.info("http %s - %s", self.address_string(), fmt % args)
@@ -371,6 +377,7 @@ class FirmwareAPIHandler(
     def _get(self, path, query):
         for route in (
             self._get_registrations,
+            self._get_device_tracking,
             self._get_remote,
             self._get_intelligence,
             self._get_hardware,
@@ -391,6 +398,8 @@ class FirmwareAPIHandler(
     def _post(self, path, body):
         if path == "/api/registrations" or path.startswith("/api/registrations/"):
             return self._post_registrations(path, body)
+        if path.startswith("/api/tracking/"):
+            return self._post_device_tracking(path, body)
         if path.startswith("/api/remote"):
             return self._remote_post(path, body)
         if path.startswith("/api/hardware"):
