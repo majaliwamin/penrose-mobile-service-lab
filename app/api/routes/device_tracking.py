@@ -40,6 +40,15 @@ class DeviceTrackingRoutes:
                     user_id=user_id, device_id=body.get("device_id"),
                     reason=body.get("reason", "lost_device"),
                 )}
+
+            if path.startswith("/api/tracking/carrier-requests/") and path.endswith("/operator-update"):
+                identity = self._identity(body=body, permission="user.manage", legacy_enforce=True)
+                request_id = int(path.strip("/").split("/")[4])
+                return 200, {"request": self.device_tracking.update_carrier_request(
+                    request_id=request_id, status=body.get("status"),
+                    operator_reference=body.get("operator_reference", ""),
+                    response_summary=body.get("response_summary", ""),
+                ), "updated_by": identity.get("actor") or identity.get("username")}
         except (DeviceTrackingError, ValueError) as exc:
             raise APIError(403 if "verify an email" in str(exc) or "authenticated" in str(exc) else 400, str(exc)) from exc
         raise APIError(404, f"unknown device tracking endpoint: {path}")
