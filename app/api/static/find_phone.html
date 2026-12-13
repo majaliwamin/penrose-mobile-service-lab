@@ -144,10 +144,17 @@ async function loadDevices() {
     const details = document.createElement("p");
     details.textContent = device.imei + " · SIM " + device.sim_slot + " · " + device.carrier.replaceAll("_", " ") + " · " + device.status;
     card.append(heading, details);
-    if (device.status === "active") card.append(actionButton("Report lost", async () => {
-      try { await api("/api/tracking/devices/" + device.id + "/status", {method:"POST",body:JSON.stringify({status:"lost"})}); say("Device marked as lost."); await loadDevices(); }
-      catch (error) { say(error.message, true); }
-    }));
+    if (device.status === "active") {
+      card.append(actionButton("Report lost", async () => {
+        try { await api("/api/tracking/devices/" + device.id + "/status", {method:"POST",body:JSON.stringify({status:"lost"})}); say("Device marked as lost."); await loadDevices(); }
+        catch (error) { say(error.message, true); }
+      }));
+      card.append(actionButton("Report stolen", async () => {
+        if (!window.confirm("Report this device as stolen? This changes its Penrose status and does not contact the carrier or police.")) return;
+        try { await api("/api/tracking/devices/" + device.id + "/status", {method:"POST",body:JSON.stringify({status:"stolen"})}); say("Device marked as stolen. You can now prepare a carrier assistance request."); await loadDevices(); }
+        catch (error) { say(error.message, true); }
+      }));
+    }
     if (["lost","stolen"].includes(device.status) && device.carrier !== "unknown") card.append(actionButton("Prepare carrier request", async () => {
       try { await api("/api/tracking/carrier-requests", {method:"POST",body:JSON.stringify({device_id:device.id,reason:device.status === "stolen" ? "stolen_device" : "lost_device"})}); say("Carrier assistance request prepared. It still needs to be submitted through the operator's official process."); await loadRequests(); }
       catch (error) { say(error.message, true); }
