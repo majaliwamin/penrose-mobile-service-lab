@@ -2,6 +2,7 @@
 
 from .audit import AuditEvent
 from .device_history import DeviceObservationEvent
+from .device_tracking import CarrierTraceRequest, TrackedDevice
 from .diagnostics import (
     DiagnosticFindingRecord,
     DiagnosticResult,
@@ -70,6 +71,7 @@ __all__ = [
     "AuthSession",
     "BackupRecord",
     "CaseFeedback",
+    "CarrierTraceRequest",
     "CaseIndex",
     "CompatibilityAssessment",
     "CompatibilityStatus",
@@ -111,6 +113,7 @@ __all__ = [
     "SignatureStatus",
     "SourceClassification",
     "TechnicianObservation",
+    "TrackedDevice",
     "ValidationEvidence",
     "ValidationItem",
     "ValidationPlan",
