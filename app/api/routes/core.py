@@ -134,8 +134,8 @@ class CoreRoutes:
                     "Phase 10 QA, compliance and analytics are read-only and evidence-based. "
                     "Phase 11 RBAC is enforced server-side after admin bootstrap; backups and restores "
                     "are explicit and audited. Connectivity actions are explicit, rate limited and "
-                    "audited; Bluetooth is reported unsupported. No IMEI tracking or device "
-                    "modification is implemented."
+                    "audited; Bluetooth is reported unsupported. IMEI registration is owner-bound and stores keyed digests only; "
+                    "carrier network location requires authorized operator cooperation. No firmware modification is implemented."
                 ),
             }
         if path == "/health":
