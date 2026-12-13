@@ -5,6 +5,24 @@ from app.services.device_tracking import DeviceTrackingError
 
 class DeviceTrackingRoutes:
     def _get_device_tracking(self, path, query):
+        if path == "/api/tracking/carriers":
+            self._identity(query=query)
+            return 200, {"carriers": [
+                {
+                    "id": "airtel_malawi", "name": "Airtel Malawi",
+                    "status": "operator_authorization_required",
+                    "live_location_available": False,
+                    "integration_note": "No Malawi-specific subscriber-location API contract has been confirmed for Penrose.",
+                    "developer_portal": "https://developers.airtel.africa/",
+                },
+                {
+                    "id": "tnm", "name": "TNM",
+                    "status": "operator_authorization_required",
+                    "live_location_available": False,
+                    "integration_note": "A subscriber-location API and partner access agreement have not been supplied to Penrose.",
+                    "developer_contact": "developers@tnm.co.mw",
+                },
+            ]}
         if path not in {"/api/tracking/devices", "/api/tracking/carrier-requests"}:
             return None
         identity = self._identity(query=query)
