@@ -57,6 +57,10 @@
       </ol>
     </section>
 
+<section class="recovery-card" style="margin-top:18px">
+<h3>Carrier integration status</h3><div id="carrier-capabilities"></div>
+<p style="color:#aebbd9">Live network location remains unavailable until the relevant Malawi operator approves Penrose access, consent rules and API credentials. IMEI registration alone cannot locate a phone.</p>
+</section>
     <section class="recovery-card" style="margin-top:18px">
       <h3>Register your device with Penrose</h3>
       <p>Registration links the IMEI to your signed-in, email-verified Penrose account. Penrose stores a keyed IMEI digest and the last four digits only; the full IMEI is not retained.</p>
@@ -86,6 +90,7 @@ const form = document.getElementById("device-register-form");
 const message = document.getElementById("tracking-message");
 const deviceList = document.getElementById("registered-devices");
 const requestList = document.getElementById("carrier-requests");
+const carrierList = document.getElementById("carrier-capabilities");
 const say = (value, bad=false) => { message.textContent = value; message.style.color = bad ? "#ffb4ab" : "#a9e8c0"; };
 
 function actionButton(label, callback) {
@@ -95,6 +100,33 @@ function actionButton(label, callback) {
   button.textContent = label;
   button.addEventListener("click", callback);
   return button;
+}
+async function loadCarrierCapabilities() {
+  const data = await api("/api/tracking/carriers");
+  carrierList.replaceChildren();
+  for (const carrier of data.carriers) {
+    const card = document.createElement("div");
+    card.style.marginTop = "10px";
+    const title = document.createElement("strong");
+    title.textContent = carrier.name + " — " + (carrier.live_location_available ? "Live location enabled" : "Operator approval required");
+    const detail = document.createElement("p");
+    detail.textContent = carrier.integration_note;
+    card.append(title, detail);
+    if (carrier.developer_portal) {
+      const link = document.createElement("a");
+      link.href = carrier.developer_portal;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "Airtel developer portal";
+      card.append(link);
+    }
+    if (carrier.developer_contact) {
+      const contact = document.createElement("p");
+      contact.textContent = "Developer contact: " + carrier.developer_contact;
+      card.append(contact);
+    }
+    carrierList.append(card);
+  }
 }
 async function loadDevices() {
   const data = await api("/api/tracking/devices");
@@ -149,7 +181,7 @@ form.addEventListener("submit", async event => {
     await loadDevices();
   } catch (error) { say(error.message, true); }
 });
-try { await Promise.all([loadDevices(), loadRequests()]); }
+try { await Promise.all([loadDevices(), loadRequests(), loadCarrierCapabilities()]); }
 catch (error) { say("Sign in with your email-verified Penrose account to use device registration. " + error.message, true); }
 </script>
 
