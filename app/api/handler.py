@@ -19,7 +19,6 @@ from app.api.routes import (
     PilotRoutes,
     QualityRoutes,
     RegistrationRoutes,
-    DeviceTrackingRoutes,
     RemoteWorkstationRoutes,
     RepairRoutes,
 )
@@ -41,6 +40,7 @@ _log = get_logger("api")
 class FirmwareAPIHandler(
     PageRoutes,
     RegistrationRoutes,
+    DeviceTrackingRoutes,
     RemoteWorkstationRoutes,
     HardwareRoutes,
     IntelligenceRoutes,
