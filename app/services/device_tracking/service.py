@@ -195,7 +195,7 @@ class DeviceTrackingService:
                 raise DeviceTrackingError("carrier request not found")
             allowed = {
                 "prepared": {"submitted_to_operator", "closed"},
-                "submitted_to_operator": {"response_received", "closed"},
+                "submitted_to_operator": {"response_received"},
                 "response_received": {"closed"},
                 "closed": set(),
             }
