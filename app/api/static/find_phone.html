@@ -57,9 +57,101 @@
       </ol>
     </section>
 
+    <section class="recovery-card" style="margin-top:18px">
+      <h3>Register your device with Penrose</h3>
+      <p>Registration links the IMEI to your signed-in, email-verified Penrose account. Penrose stores a keyed IMEI digest and the last four digits only; the full IMEI is not retained.</p>
+      <form id="device-register-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px">
+        <label>15-digit IMEI<input name="imei" inputmode="numeric" autocomplete="off" maxlength="17" required></label>
+        <label>Manufacturer<input name="manufacturer" value="Samsung" maxlength="80"></label>
+        <label>Model<input name="model" value="Galaxy M13" maxlength="100"></label>
+        <label>SIM slot<select name="sim_slot"><option value="1">SIM 1</option><option value="2">SIM 2</option></select></label>
+        <label>Carrier<select name="carrier"><option value="unknown">Select later</option><option value="airtel_malawi">Airtel Malawi</option><option value="tnm">TNM</option><option value="other">Other</option></select></label>
+        <button class="button" type="submit" style="align-self:end">Register device</button>
+      </form>
+      <p id="tracking-message" role="status" aria-live="polite"></p>
+      <div id="registered-devices" style="margin-top:12px"></div>
+      <h3 style="margin-top:20px">Carrier assistance requests</h3>
+      <div id="carrier-requests"></div>
+      <p style="color:#aebbd9">A request prepared here is not sent to Airtel or TNM. Carrier network location records can only be disclosed through the operator's authorized legal and customer-protection process.</p>
+    </section>
+
     <div class="recovery-note" role="note">
       <strong>Integration limitation:</strong> Google and Samsung provide owner-facing recovery websites, but the repository currently has no documented provider API that lets Penrose import the Galaxy's Find location coordinates. These controls therefore open the official recovery service directly. Penrose does not claim to display a live location until a supported provider integration exists. Never follow a suspected stolen-phone location yourself; contact local authorities.
     </div>
   </div>
+
+<script type="module">
+import { api } from "/static/core.js";
+const form = document.getElementById("device-register-form");
+const message = document.getElementById("tracking-message");
+const deviceList = document.getElementById("registered-devices");
+const requestList = document.getElementById("carrier-requests");
+const say = (value, bad=false) => { message.textContent = value; message.style.color = bad ? "#ffb4ab" : "#a9e8c0"; };
+
+function actionButton(label, callback) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "button secondary";
+  button.textContent = label;
+  button.addEventListener("click", callback);
+  return button;
+}
+async function loadDevices() {
+  const data = await api("/api/tracking/devices");
+  deviceList.replaceChildren();
+  if (!data.devices.length) {
+    deviceList.textContent = "No devices registered yet.";
+    return;
+  }
+  for (const device of data.devices) {
+    const card = document.createElement("div");
+    card.className = "recovery-card";
+    card.style.marginTop = "10px";
+    const heading = document.createElement("strong");
+    heading.textContent = [device.manufacturer, device.model].filter(Boolean).join(" ") || "Registered device";
+    const details = document.createElement("p");
+    details.textContent = device.imei + " · SIM " + device.sim_slot + " · " + device.carrier.replaceAll("_", " ") + " · " + device.status;
+    card.append(heading, details);
+    if (device.status === "active") card.append(actionButton("Report lost", async () => {
+      try { await api("/api/tracking/devices/" + device.id + "/status", {method:"POST",body:JSON.stringify({status:"lost"})}); say("Device marked as lost."); await loadDevices(); }
+      catch (error) { say(error.message, true); }
+    }));
+    if (["lost","stolen"].includes(device.status) && device.carrier !== "unknown") card.append(actionButton("Prepare carrier request", async () => {
+      try { await api("/api/tracking/carrier-requests", {method:"POST",body:JSON.stringify({device_id:device.id,reason:device.status === "stolen" ? "stolen_device" : "lost_device"})}); say("Carrier assistance request prepared. It still needs to be submitted through the operator's official process."); await loadRequests(); }
+      catch (error) { say(error.message, true); }
+    }));
+    if (["lost","stolen"].includes(device.status)) card.append(actionButton("Mark recovered", async () => {
+      try { await api("/api/tracking/devices/" + device.id + "/status", {method:"POST",body:JSON.stringify({status:"recovered"})}); say("Device marked as recovered."); await loadDevices(); }
+      catch (error) { say(error.message, true); }
+    }));
+    deviceList.append(card);
+  }
+}
+async function loadRequests() {
+  const data = await api("/api/tracking/carrier-requests");
+  requestList.replaceChildren();
+  if (!data.requests.length) { requestList.textContent = "No carrier requests prepared."; return; }
+  for (const item of data.requests) {
+    const p = document.createElement("p");
+    p.textContent = "#" + item.id + " · " + item.carrier.replaceAll("_", " ") + " · " + item.reason.replaceAll("_", " ") + " · " + item.status;
+    requestList.append(p);
+  }
+}
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  const data = new FormData(form);
+  const payload = Object.fromEntries(data.entries());
+  payload.sim_slot = Number(payload.sim_slot);
+  try {
+    await api("/api/tracking/devices", {method:"POST",body:JSON.stringify(payload)});
+    form.elements.imei.value = "";
+    say("Device registered to your verified Penrose account.");
+    await loadDevices();
+  } catch (error) { say(error.message, true); }
+});
+try { await Promise.all([loadDevices(), loadRequests()]); }
+catch (error) { say("Sign in with your email-verified Penrose account to use device registration. " + error.message, true); }
+</script>
+
 </body>
 </html>
