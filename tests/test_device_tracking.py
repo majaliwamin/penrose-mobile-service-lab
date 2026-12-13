@@ -108,3 +108,28 @@ def test_carrier_request_lifecycle_requires_ordered_operator_updates(tmp_path, m
     closed = service.update_carrier_request(request_id=request["id"], status="closed")
     assert closed["status"] == "closed"
 
+
+def test_operator_update_route_extracts_request_id_and_requires_admin():
+    from app.api.routes.device_tracking import DeviceTrackingRoutes
+
+    class TrackingStub:
+        def update_carrier_request(self, **kwargs):
+            return kwargs
+
+    class RouteHarness(DeviceTrackingRoutes):
+        device_tracking = TrackingStub()
+
+        def _identity(self, body=None, permission=None, legacy_enforce=False):
+            if permission == "user.manage":
+                return {"actor": "admin"}
+            return {"user_id": 7}
+
+    route = RouteHarness()
+    status, payload = route._post_device_tracking(
+        "/api/tracking/carrier-requests/37/operator-update",
+        {"status": "submitted_to_operator", "operator_reference": "TNM-CASE-37"},
+    )
+    assert status == 200
+    assert payload["request"]["request_id"] == 37
+    assert payload["updated_by"] == "admin"
+
