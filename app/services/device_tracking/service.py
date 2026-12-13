@@ -15,7 +15,6 @@ from app.models.identity_email import IdentityEmail
 _log = get_logger("device_tracking")
 _ALLOWED_CARRIERS = {"airtel_malawi", "tnm", "other"}
 _ALLOWED_DEVICE_STATES = {"active", "lost", "stolen", "recovered"}
-_ALLOWED_REQUEST_STATES = {"prepared", "submitted_to_operator", "response_received", "closed"}
 
 
 class DeviceTrackingError(ValueError):
@@ -204,6 +203,7 @@ class DeviceTrackingService:
                 raise DeviceTrackingError(
                     f"invalid carrier request transition: {row.status} to {status}"
                 )
+            owner_id = row.owner_user_id
             row.status = status
             if reference:
                 row.operator_reference = reference
@@ -217,7 +217,7 @@ class DeviceTrackingService:
                 "operator_reference": row.operator_reference,
                 "response_summary": row.response_summary,
             }
-        self._audit_event("carrier.trace_request.operator_update", row.owner_user_id, request_id)
+        self._audit_event("carrier.trace_request.operator_update", owner_id, request_id)
         return result
 
     def _audit_event(self, action, user_id, target_id):
