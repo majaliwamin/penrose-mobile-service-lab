@@ -23,8 +23,9 @@ def test_find_phone_page_uses_only_official_provider_origins():
 def test_find_phone_page_does_not_collect_provider_credentials():
     page = (STATIC_DIR / "find_phone.html").read_text(encoding="utf-8").lower()
 
-    assert "<input" not in page
+    assert 'type="password"' not in page
     assert "never asks for or stores your google or samsung password" in page
+    assert "device-register-form" in page
     assert "does not claim to display a live location" in page
 
 
