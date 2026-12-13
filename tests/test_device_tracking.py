@@ -82,3 +82,29 @@ def test_registration_requires_verified_email(tmp_path, monkeypatch):
     service = DeviceTrackingService(db)
     with pytest.raises(DeviceTrackingError, match="verify an email"):
         service.register(user_id=user_id, imei=VALID_IMEI)
+
+def test_carrier_request_lifecycle_requires_ordered_operator_updates(tmp_path, monkeypatch):
+    monkeypatch.setenv("PENROSE_DEVICE_ID_SECRET", "test-only-secret-with-more-than-32-characters")
+    db = tmp_path / "carrier-lifecycle.sqlite3"
+    user_id = owner(db, "carrier-owner", "carrier@example.com")
+    service = DeviceTrackingService(db)
+    device = service.register(user_id=user_id, imei=VALID_IMEI, carrier="airtel_malawi")
+    service.set_status(user_id=user_id, device_id=device["id"], status="lost")
+    request = service.prepare_carrier_request(user_id=user_id, device_id=device["id"])
+    with pytest.raises(DeviceTrackingError, match="operator reference"):
+        service.update_carrier_request(request_id=request["id"], status="submitted_to_operator")
+    submitted = service.update_carrier_request(
+        request_id=request["id"], status="submitted_to_operator",
+        operator_reference="AIRTEL-CASE-123",
+    )
+    assert submitted["status"] == "submitted_to_operator"
+    with pytest.raises(DeviceTrackingError, match="invalid carrier request transition"):
+        service.update_carrier_request(request_id=request["id"], status="closed")
+    received = service.update_carrier_request(
+        request_id=request["id"], status="response_received",
+        response_summary="Operator acknowledged the request; follow-up pending.",
+    )
+    assert received["status"] == "response_received"
+    closed = service.update_carrier_request(request_id=request["id"], status="closed")
+    assert closed["status"] == "closed"
+
