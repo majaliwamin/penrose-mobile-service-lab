@@ -13,7 +13,7 @@ This phase does **not** provide live carrier location or claim that an IMEI look
 - The full IMEI is never stored. Penrose stores a keyed HMAC digest for duplicate detection and the final four digits for the owner's device list.
 - `PENROSE_DEVICE_ID_SECRET` must be configured with at least 32 characters. Without it, registration fails closed.
 - Each registration records manufacturer, model, SIM slot, carrier, consent timestamp, and recovery status.
-- A device owner can list their devices, report a device lost, and mark it recovered.
+- A device owner can list their devices, report a device lost or stolen, and mark it recovered.
 - An owner can prepare a carrier-assistance request linked to their own registered device.
 - All device and request reads are scoped to the authenticated owner.
 
@@ -29,6 +29,8 @@ No live location request is sent to either operator by this release. Do not conf
 ## Carrier request semantics
 
 A request created by Penrose has status `prepared`. Penrose has **not** contacted Airtel or TNM. The owner must submit the prepared request through the carrier's official customer-care, fraud/lost-device, or law-enforcement channel. An operator must decide what information can lawfully be disclosed.
+
+After an operator has been contacted through its authorized channel, an administrator can record the operator reference, a non-sensitive response summary, and the request lifecycle. The workflow requires `prepared → submitted_to_operator → response_received → closed`; it does not represent an automated carrier connection.
 
 The application must not scrape carrier systems, impersonate a subscriber, intercept network traffic, or infer tower location from an IMEI. Direct carrier API integration requires a documented operator agreement, authentication method, purpose limitation, and legal/privacy review.
 
