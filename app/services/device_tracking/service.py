@@ -8,9 +8,11 @@ import re
 from datetime import UTC, datetime
 
 from app.core.database import get_session, init_db, session_scope
+from app.core.logging import get_logger
 from app.models.device_tracking import CarrierTraceRequest, TrackedDevice
 from app.models.identity_email import IdentityEmail
 
+_log = get_logger("device_tracking")
 _ALLOWED_CARRIERS = {"airtel_malawi", "tnm", "other"}
 _ALLOWED_DEVICE_STATES = {"active", "lost", "stolen", "recovered"}
 _ALLOWED_REQUEST_STATES = {"prepared", "submitted_to_operator", "response_received", "closed"}
@@ -176,5 +178,5 @@ class DeviceTrackingService:
                     target_type="tracked_device", target_id=str(target_id),
                     outcome="success",
                 )
-            except Exception:  # noqa: BLE001 - audit failure must not expose IMEI
-                pass
+            except Exception as exc:  # noqa: BLE001 - audit failure must not expose IMEI
+                _log.warning("device tracking audit event could not be recorded: %s", type(exc).__name__)
