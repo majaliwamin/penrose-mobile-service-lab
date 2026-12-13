@@ -221,6 +221,8 @@ def test_alembic_upgrade_creates_registration_table(tmp_path):
         }
     assert version == "011_imei_carrier_tracking"
     assert "email_registrations" in tables
+    assert "tracked_devices" in tables
+    assert "carrier_trace_requests" in tables
 
 
 # ---------------------------------------------------------------- HTTP flow
