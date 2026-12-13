@@ -29,6 +29,7 @@ PAGES = {
     "/dead-phone": ("dead_phone.html", "dead-phone laboratory UI"),
     "/hardware": ("hardware.html", "hardware intelligence UI"),
     "/remote-workstation": ("remote_workstation.html", "remote workstation UI"),
+    "/find-phone": ("find_phone.html", "Find My Phone recovery UI"),
 }
 
 

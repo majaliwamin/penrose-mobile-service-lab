@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Find My Phone | Penrose Mobile Service Lab</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <style>
+    .recovery-wrap{max-width:1120px;margin:0 auto;padding:24px}
+    .recovery-hero{padding:24px;border:1px solid #2a3a69;border-radius:16px;background:linear-gradient(135deg,#111d3d,#172b52)}
+    .recovery-hero h2{margin:0 0 8px}.recovery-hero p{max-width:760px;color:#b8c5e4}
+    .recovery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-top:18px}
+    .recovery-card{padding:20px;border:1px solid #2a3a69;border-radius:14px;background:#101a35}
+    .recovery-card h3{margin-top:0}.recovery-card p{color:#aebbd9;line-height:1.55}
+    .recovery-card a{display:inline-flex;margin-top:8px;text-decoration:none}
+    .recovery-note{margin-top:18px;padding:16px;border-left:4px solid #d6a84f;background:#17213a;border-radius:8px;color:#dce6ff}
+    .recovery-steps{line-height:1.8;color:#c2cde5}
+    .recovery-label{display:inline-block;padding:4px 8px;border-radius:999px;background:#26365e;color:#dce6ff;font-size:12px}
+    @media(max-width:600px){.recovery-wrap{padding:14px}.recovery-hero{padding:18px}}
+  </style>
+</head>
+<body>
+  <div class="recovery-wrap">
+    <p><a href="/ui">← Back to Penrose</a></p>
+    <section class="recovery-hero">
+      <span class="recovery-label">Penrose recovery module · Galaxy M13 test</span>
+      <h2>Find My Phone</h2>
+      <p>Use the recovery services already built into your Samsung Galaxy. No Penrose companion APK is required for these provider-based recovery options. Sign in directly with the provider; Penrose never asks for or stores your Google or Samsung password.</p>
+    </section>
+
+    <div class="recovery-grid">
+      <section class="recovery-card">
+        <h3>Samsung Find</h3>
+        <p>Primary recovery option for the Galaxy M13. Locate your Samsung-account device, refresh its position, and use the provider's available recovery controls.</p>
+        <a class="button" href="https://samsungfind.samsung.com/" target="_blank" rel="noopener noreferrer">Open Samsung Find ↗</a>
+      </section>
+      <section class="recovery-card">
+        <h3>SmartThings Find</h3>
+        <p>Samsung's alternate browser recovery portal. Use it if a feature is not available in the newer Samsung Find interface.</p>
+        <a class="button secondary" href="https://smartthingsfind.samsung.com/" target="_blank" rel="noopener noreferrer">Open SmartThings Find ↗</a>
+      </section>
+      <section class="recovery-card">
+        <h3>Google Find Hub</h3>
+        <p>Independent Android recovery option associated with the Google Account on your phone.</p>
+        <a class="button secondary" href="https://android.com/find" target="_blank" rel="noopener noreferrer">Open Google Find Hub ↗</a>
+      </section>
+    </div>
+
+    <section class="recovery-card" style="margin-top:18px">
+      <h3>Prepare your Samsung Galaxy M13</h3>
+      <ol class="recovery-steps">
+        <li>Confirm that your Samsung Account is signed in on the phone.</li>
+        <li>Open <strong>Settings → Security and privacy → Lost device protection</strong> (the wording may vary by One UI version).</li>
+        <li>Enable <strong>Allow this phone to be found</strong>, <strong>Send last location</strong> and <strong>Offline finding</strong>, where available.</li>
+        <li>Confirm that Google Find Hub is enabled under <strong>Settings → Google → Find Hub</strong>.</li>
+        <li>Keep the phone connected to a network for current location updates. If it is off or offline, the provider may show only its last known location or an offline-finding result.</li>
+      </ol>
+    </section>
+
+    <div class="recovery-note" role="note">
+      <strong>Integration limitation:</strong> Google and Samsung provide owner-facing recovery websites, but the repository currently has no documented provider API that lets Penrose import the Galaxy's Find location coordinates. These controls therefore open the official recovery service directly. Penrose does not claim to display a live location until a supported provider integration exists. Never follow a suspected stolen-phone location yourself; contact local authorities.
+    </div>
+  </div>
+</body>
+</html>
