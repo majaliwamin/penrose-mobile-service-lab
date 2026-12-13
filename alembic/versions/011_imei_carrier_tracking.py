@@ -4,6 +4,7 @@ Revision ID: 011_imei_carrier_tracking
 Revises: 010_verified_identity_emails
 """
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "011_imei_carrier_tracking"
