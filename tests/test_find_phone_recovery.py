@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from app.api.routes.pages import PAGES, STATIC_DIR
 
 
