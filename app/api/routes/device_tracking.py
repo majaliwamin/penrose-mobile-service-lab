@@ -1,0 +1,45 @@
+"""Authenticated owner-only IMEI registry and carrier request routes."""
+from app.api.errors import APIError
+from app.services.device_tracking import DeviceTrackingError
+
+
+class DeviceTrackingRoutes:
+    def _get_device_tracking(self, path, query):
+        if path not in {"/api/tracking/devices", "/api/tracking/carrier-requests"}:
+            return None
+        identity = self._identity(query=query)
+        user_id = identity.get("user_id")
+        try:
+            if path == "/api/tracking/devices":
+                return 200, {"devices": self.device_tracking.list_devices(user_id=user_id)}
+            return 200, {"requests": self.device_tracking.list_carrier_requests(user_id=user_id)}
+        except DeviceTrackingError as exc:
+            raise APIError(403 if "authenticated" in str(exc) or "verify an email" in str(exc) else 400, str(exc)) from exc
+
+    def _post_device_tracking(self, path, body):
+        if not path.startswith("/api/tracking/"):
+            return None
+        if not isinstance(body, dict):
+            raise APIError(400, "a JSON object is required")
+        identity = self._identity(body=body)
+        user_id = identity.get("user_id")
+        try:
+            if path == "/api/tracking/devices":
+                return 201, {"device": self.device_tracking.register(
+                    user_id=user_id, imei=body.get("imei"), sim_slot=body.get("sim_slot", 1),
+                    manufacturer=body.get("manufacturer", ""), model=body.get("model", ""),
+                    carrier=body.get("carrier", "unknown"),
+                )}
+            if path.startswith("/api/tracking/devices/") and path.endswith("/status"):
+                device_id = int(path.strip("/").split("/")[3])
+                return 200, {"device": self.device_tracking.set_status(
+                    user_id=user_id, device_id=device_id, status=body.get("status"),
+                )}
+            if path == "/api/tracking/carrier-requests":
+                return 201, {"request": self.device_tracking.prepare_carrier_request(
+                    user_id=user_id, device_id=body.get("device_id"),
+                    reason=body.get("reason", "lost_device"),
+                )}
+        except (DeviceTrackingError, ValueError) as exc:
+            raise APIError(403 if "verify an email" in str(exc) or "authenticated" in str(exc) else 400, str(exc)) from exc
+        raise APIError(404, f"unknown device tracking endpoint: {path}")
