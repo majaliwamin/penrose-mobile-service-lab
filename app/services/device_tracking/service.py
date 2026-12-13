@@ -59,7 +59,10 @@ class DeviceTrackingService:
     def _owner(session, user_id):
         if not user_id:
             raise DeviceTrackingError("an authenticated account is required")
-        verified = session.query(IdentityEmail).filter_by(user_id=int(user_id)).first()
+        verified = session.query(IdentityEmail).filter(
+            IdentityEmail.user_id == int(user_id),
+            IdentityEmail.verified_at.is_not(None),
+        ).first()
         if verified is None:
             raise DeviceTrackingError("verify an email address on this Penrose account before registering a device")
         return int(user_id)
@@ -169,6 +172,53 @@ class DeviceTrackingService:
                 "response_summary": row.response_summary,
                 "created_at": row.created_at.isoformat() if row.created_at else None,
             } for row in rows]
+
+
+    def update_carrier_request(self, *, request_id, status, operator_reference="", response_summary=""):
+        """Record a carrier response after an authorized operator interaction.
+
+        This records workflow metadata only; it does not query a carrier network.
+        """
+        status = str(status or "").strip().lower()
+        if status not in {"submitted_to_operator", "response_received", "closed"}:
+            raise DeviceTrackingError(
+                "operator status must be submitted_to_operator, response_received or closed"
+            )
+        reference = str(operator_reference or "").strip()[:120]
+        summary = str(response_summary or "").strip()[:1000]
+        if status == "submitted_to_operator" and not reference:
+            raise DeviceTrackingError("an operator reference is required when marking a request submitted")
+        if status == "response_received" and not summary:
+            raise DeviceTrackingError("a brief non-sensitive response summary is required")
+        with session_scope(self.db_path) as session:
+            row = session.query(CarrierTraceRequest).filter_by(id=int(request_id)).first()
+            if row is None:
+                raise DeviceTrackingError("carrier request not found")
+            allowed = {
+                "prepared": {"submitted_to_operator", "closed"},
+                "submitted_to_operator": {"response_received", "closed"},
+                "response_received": {"closed"},
+                "closed": set(),
+            }
+            if status not in allowed.get(row.status, set()):
+                raise DeviceTrackingError(
+                    f"invalid carrier request transition: {row.status} to {status}"
+                )
+            row.status = status
+            if reference:
+                row.operator_reference = reference
+            if summary:
+                row.response_summary = summary
+            row.updated_at = datetime.now(UTC)
+            session.flush()
+            result = {
+                "id": row.id, "device_id": row.device_id, "carrier": row.carrier,
+                "reason": row.reason, "status": row.status,
+                "operator_reference": row.operator_reference,
+                "response_summary": row.response_summary,
+            }
+        self._audit_event("carrier.trace_request.operator_update", row.owner_user_id, request_id)
+        return result
 
     def _audit_event(self, action, user_id, target_id):
         if self.audit:
