@@ -4,7 +4,7 @@
 
 Add a first-class **Find My Phone** module to Penrose Mobile Service Lab. The initial validation device is the owner's Samsung Galaxy M13. The laptop runs Penrose; the phone does not need a Penrose companion APK for the primary recovery path.
 
-The module must use the phone owner's own, explicitly authorized platform accounts. It must not enable covert tracking, bypass Android protections, collect IMEI/SIM identifiers, or request account passwords inside Penrose.
+The module must use the phone owner's own, explicitly authorized platform accounts. It must not enable covert tracking, bypass Android protections, or request account passwords inside Penrose. IMEI registration is added separately under Phase 27 with verified ownership and keyed-digest safeguards.
 
 ## Verified provider constraints
 
