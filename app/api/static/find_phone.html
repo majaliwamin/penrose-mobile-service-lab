@@ -25,7 +25,7 @@
     <section class="recovery-hero">
       <span class="recovery-label">Penrose recovery module · Galaxy M13 test</span>
       <h2>Find My Phone</h2>
-      <p>Use the recovery services already built into your Samsung Galaxy. No Penrose companion APK is required for these provider-based recovery options. Sign in directly with the provider; Penrose never asks for or stores your Google or Samsung password.</p>
+      <p>Penrose's own recovery workflow uses your verified account, IMEI registration and carrier-assistance records. It does not depend on Google or Samsung. The provider links below are optional fallbacks only; Penrose never asks for or stores those account passwords.</p>
     </section>
 
     <div class="recovery-grid">
@@ -47,12 +47,12 @@
     </div>
 
     <section class="recovery-card" style="margin-top:18px">
-      <h3>Prepare your Samsung Galaxy M13</h3>
+      <h3>Optional provider-side recovery settings</h3>
       <ol class="recovery-steps">
         <li>Confirm that your Samsung Account is signed in on the phone.</li>
         <li>Open <strong>Settings → Security and privacy → Lost device protection</strong> (the wording may vary by One UI version).</li>
         <li>Enable <strong>Allow this phone to be found</strong>, <strong>Send last location</strong> and <strong>Offline finding</strong>, where available.</li>
-        <li>Confirm that Google Find Hub is enabled under <strong>Settings → Google → Find Hub</strong>.</li>
+        <li>Google Find Hub is optional. Penrose IMEI registration and carrier-assistance records do not require a Google account or Google location service.</li>
         <li>Keep the phone connected to a network for current location updates. If it is off or offline, the provider may show only its last known location or an offline-finding result.</li>
       </ol>
     </section>
@@ -80,7 +80,7 @@
     </section>
 
     <div class="recovery-note" role="note">
-      <strong>Integration limitation:</strong> Google and Samsung provide owner-facing recovery websites, but the repository currently has no documented provider API that lets Penrose import the Galaxy's Find location coordinates. These controls therefore open the official recovery service directly. Penrose does not claim to display a live location until a supported provider integration exists. Never follow a suspected stolen-phone location yourself; contact local authorities.
+      <strong>Penrose tracking status:</strong> IMEI registration and owner-authorized carrier-assistance records are Penrose-native and do not depend on Google or Samsung. Live carrier positioning is not yet enabled because Airtel Malawi and TNM authorization/API contracts are still required. The external recovery links are optional fallbacks, not dependencies. Never follow a suspected stolen-phone location yourself; contact local authorities.
     </div>
   </div>
 
