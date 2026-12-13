@@ -1,4 +1,4 @@
-import { $, state, pretty, api } from "./core.js";
+import { $, state, pretty, api, sessionToken } from "./core.js";
 
 export function createDashboard(dependencies) {
   const {
@@ -446,6 +446,12 @@ export function createDashboard(dependencies) {
 
     async function dashRefresh() {
       if (state.dashboard.loading) return;
+      // No token means the session expired or the user signed out. Asking
+      // again only adds another 403 on every auto-refresh tick.
+      if (!sessionToken()) {
+        dashSetText("dash-updated", "Sign in to load dashboard data.");
+        return;
+      }
       state.dashboard.loading = true;
       $("#dash-refresh").disabled = true;
       const params = new URLSearchParams({
