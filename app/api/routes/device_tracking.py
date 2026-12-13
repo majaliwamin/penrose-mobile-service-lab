@@ -61,7 +61,7 @@ class DeviceTrackingRoutes:
 
             if path.startswith("/api/tracking/carrier-requests/") and path.endswith("/operator-update"):
                 identity = self._identity(body=body, permission="user.manage", legacy_enforce=True)
-                request_id = int(path.strip("/").split("/")[4])
+                request_id = int(path.strip("/").split("/")[3])
                 return 200, {"request": self.device_tracking.update_carrier_request(
                     request_id=request_id, status=body.get("status"),
                     operator_reference=body.get("operator_reference", ""),
