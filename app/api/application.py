@@ -12,6 +12,7 @@ from app.services.connectivity.remote import RemoteAccessService
 from app.services.connectivity.service import ConnectivityWorkspaceService
 from app.services.connectivity.wireless import WirelessSetupService
 from app.services.dashboard import DashboardService
+from app.services.device_tracking import DeviceTrackingService
 from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.diagnostics.physical_pcb_verification import (
     PhysicalPCBVerificationService,
@@ -48,6 +49,9 @@ class FirmwareAPIServer(ThreadingHTTPServer):
         self.security = security
         self.identity_client = identity_client
         self.registration = registration or RegistrationService(
+            getattr(workspace, "db_path", None), audit=security.audit
+        )
+        self.device_tracking = DeviceTrackingService(
             getattr(workspace, "db_path", None), audit=security.audit
         )
         self.connectivity = connectivity or ConnectivityWorkspaceService(

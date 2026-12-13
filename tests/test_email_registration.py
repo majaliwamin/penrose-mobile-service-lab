@@ -183,6 +183,8 @@ def test_init_db_creates_registration_table_on_sqlite(tmp_path):
     init_db(db)
     tables = set(inspect(get_engine(db)).get_table_names())
     assert "email_registrations" in tables
+    assert "tracked_devices" in tables
+    assert "carrier_trace_requests" in tables
 
 
 # --------------------------------------------------------------- migration
@@ -217,8 +219,10 @@ def test_alembic_upgrade_creates_registration_table(tmp_path):
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-    assert version == "010_verified_identity_emails"
+    assert version == "011_imei_carrier_tracking"
     assert "email_registrations" in tables
+    assert "tracked_devices" in tables
+    assert "carrier_trace_requests" in tables
 
 
 # ---------------------------------------------------------------- HTTP flow

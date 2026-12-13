@@ -7,6 +7,7 @@ service layer stays independent of HTTP.
 from app.api.routes.admin import AdminRoutes
 from app.api.routes.connectivity import ConnectivityRoutes
 from app.api.routes.core import CoreRoutes
+from app.api.routes.device_tracking import DeviceTrackingRoutes
 from app.api.routes.diagnostics import DiagnosticsRoutes
 from app.api.routes.hardware import HardwareRoutes
 from app.api.routes.intelligence import IntelligenceRoutes
@@ -22,6 +23,7 @@ __all__ = [
     "AdminRoutes",
     "ConnectivityRoutes",
     "CoreRoutes",
+    "DeviceTrackingRoutes",
     "DiagnosticsRoutes",
     "HardwareRoutes",
     "IntelligenceRoutes",

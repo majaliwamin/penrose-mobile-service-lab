@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Find My Phone | Penrose Mobile Service Lab</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <style>
+    .recovery-wrap{max-width:1120px;margin:0 auto;padding:24px}
+    .recovery-hero{padding:24px;border:1px solid #2a3a69;border-radius:16px;background:linear-gradient(135deg,#111d3d,#172b52)}
+    .recovery-hero h2{margin:0 0 8px}.recovery-hero p{max-width:760px;color:#b8c5e4}
+    .recovery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-top:18px}
+    .recovery-card{padding:20px;border:1px solid #2a3a69;border-radius:14px;background:#101a35}
+    .recovery-card h3{margin-top:0}.recovery-card p{color:#aebbd9;line-height:1.55}
+    .recovery-card a{display:inline-flex;margin-top:8px;text-decoration:none}
+    .recovery-note{margin-top:18px;padding:16px;border-left:4px solid #d6a84f;background:#17213a;border-radius:8px;color:#dce6ff}
+    .recovery-steps{line-height:1.8;color:#c2cde5}
+    .recovery-label{display:inline-block;padding:4px 8px;border-radius:999px;background:#26365e;color:#dce6ff;font-size:12px}
+    @media(max-width:600px){.recovery-wrap{padding:14px}.recovery-hero{padding:18px}}
+  </style>
+</head>
+<body>
+  <div class="recovery-wrap">
+    <p><a href="/ui">← Back to Penrose</a></p>
+    <section class="recovery-hero">
+      <span class="recovery-label">Penrose recovery module · Galaxy M13 test</span>
+      <h2>Find My Phone</h2>
+      <p>Penrose's own recovery workflow uses your verified account, IMEI registration and carrier-assistance records. It does not depend on Google or Samsung. The provider links below are optional fallbacks only; Penrose never asks for or stores those account passwords.</p>
+    </section>
+
+    <div class="recovery-grid">
+      <section class="recovery-card">
+        <h3>Samsung Find</h3>
+        <p>Primary recovery option for the Galaxy M13. Locate your Samsung-account device, refresh its position, and use the provider's available recovery controls.</p>
+        <a class="button" href="https://samsungfind.samsung.com/" target="_blank" rel="noopener noreferrer">Open Samsung Find ↗</a>
+      </section>
+      <section class="recovery-card">
+        <h3>SmartThings Find</h3>
+        <p>Samsung's alternate browser recovery portal. Use it if a feature is not available in the newer Samsung Find interface.</p>
+        <a class="button secondary" href="https://smartthingsfind.samsung.com/" target="_blank" rel="noopener noreferrer">Open SmartThings Find ↗</a>
+      </section>
+      <section class="recovery-card">
+        <h3>Google Find Hub</h3>
+        <p>Independent Android recovery option associated with the Google Account on your phone.</p>
+        <a class="button secondary" href="https://android.com/find" target="_blank" rel="noopener noreferrer">Open Google Find Hub ↗</a>
+      </section>
+    </div>
+
+    <section class="recovery-card" style="margin-top:18px">
+      <h3>Optional provider-side recovery settings</h3>
+      <ol class="recovery-steps">
+        <li>Confirm that your Samsung Account is signed in on the phone.</li>
+        <li>Open <strong>Settings → Security and privacy → Lost device protection</strong> (the wording may vary by One UI version).</li>
+        <li>Enable <strong>Allow this phone to be found</strong>, <strong>Send last location</strong> and <strong>Offline finding</strong>, where available.</li>
+        <li>Google Find Hub is optional. Penrose IMEI registration and carrier-assistance records do not require a Google account or Google location service.</li>
+        <li>Keep the phone connected to a network for current location updates. If it is off or offline, the provider may show only its last known location or an offline-finding result.</li>
+      </ol>
+    </section>
+
+<section class="recovery-card" style="margin-top:18px">
+<h3>Carrier integration status</h3><div id="carrier-capabilities"></div>
+<p style="color:#aebbd9">Live network location remains unavailable until the relevant Malawi operator approves Penrose access, consent rules and API credentials. IMEI registration alone cannot locate a phone.</p>
+</section>
+    <section class="recovery-card" style="margin-top:18px">
+      <h3>Register your device with Penrose</h3>
+      <p>Registration links the IMEI to your signed-in, email-verified Penrose account. Penrose stores a keyed IMEI digest and the last four digits only; the full IMEI is not retained.</p>
+      <form id="device-register-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px">
+        <label>15-digit IMEI<input name="imei" inputmode="numeric" autocomplete="off" maxlength="17" required></label>
+        <label>Manufacturer<input name="manufacturer" value="Samsung" maxlength="80"></label>
+        <label>Model<input name="model" value="Galaxy M13" maxlength="100"></label>
+        <label>SIM slot<select name="sim_slot"><option value="1">SIM 1</option><option value="2">SIM 2</option></select></label>
+        <label>Carrier<select name="carrier"><option value="unknown">Select later</option><option value="airtel_malawi">Airtel Malawi</option><option value="tnm">TNM</option><option value="other">Other</option></select></label>
+        <button class="button" type="submit" style="align-self:end">Register device</button>
+      </form>
+      <p id="tracking-message" role="status" aria-live="polite"></p>
+      <div id="registered-devices" style="margin-top:12px"></div>
+      <h3 style="margin-top:20px">Carrier assistance requests</h3>
+      <div id="carrier-requests"></div>
+      <p style="color:#aebbd9">A request prepared here is not sent to Airtel or TNM. Carrier network location records can only be disclosed through the operator's authorized legal and customer-protection process.</p>
+    </section>
+
+    <div class="recovery-note" role="note">
+      <strong>Penrose tracking status:</strong> IMEI registration and owner-authorized carrier-assistance records are Penrose-native and do not depend on Google or Samsung. Live carrier positioning is not yet enabled because Airtel Malawi and TNM authorization/API contracts are still required. The external recovery links are optional fallbacks, not dependencies. Never follow a suspected stolen-phone location yourself; contact local authorities.
+    </div>
+  </div>
+
+<script type="module">
+import { api } from "/static/core.js";
+const form = document.getElementById("device-register-form");
+const message = document.getElementById("tracking-message");
+const deviceList = document.getElementById("registered-devices");
+const requestList = document.getElementById("carrier-requests");
+const carrierList = document.getElementById("carrier-capabilities");
+const say = (value, bad=false) => { message.textContent = value; message.style.color = bad ? "#ffb4ab" : "#a9e8c0"; };
+
+function actionButton(label, callback) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "button secondary";
+  button.textContent = label;
+  button.addEventListener("click", callback);
+  return button;
+}
+async function loadCarrierCapabilities() {
+  const data = await api("/api/tracking/carriers");
+  carrierList.replaceChildren();
+  for (const carrier of data.carriers) {
+    const card = document.createElement("div");
+    card.style.marginTop = "10px";
+    const title = document.createElement("strong");
+    title.textContent = carrier.name + " — " + (carrier.live_location_available ? "Live location enabled" : "Operator approval required");
+    const detail = document.createElement("p");
+    detail.textContent = carrier.integration_note;
+    card.append(title, detail);
+    if (carrier.developer_portal) {
+      const link = document.createElement("a");
+      link.href = carrier.developer_portal;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "Airtel developer portal";
+      card.append(link);
+    }
+    if (carrier.developer_contact) {
+      const contact = document.createElement("p");
+      contact.textContent = "Developer contact: " + carrier.developer_contact;
+      card.append(contact);
+    }
+    carrierList.append(card);
+  }
+}
+async function loadDevices() {
+  const data = await api("/api/tracking/devices");
+  deviceList.replaceChildren();
+  if (!data.devices.length) {
+    deviceList.textContent = "No devices registered yet.";
+    return;
+  }
+  for (const device of data.devices) {
+    const card = document.createElement("div");
+    card.className = "recovery-card";
+    card.style.marginTop = "10px";
+    const heading = document.createElement("strong");
+    heading.textContent = [device.manufacturer, device.model].filter(Boolean).join(" ") || "Registered device";
+    const details = document.createElement("p");
+    details.textContent = device.imei + " · SIM " + device.sim_slot + " · " + device.carrier.replaceAll("_", " ") + " · " + device.status;
+    card.append(heading, details);
+    if (device.status === "active") {
+      card.append(actionButton("Report lost", async () => {
+        try { await api("/api/tracking/devices/" + device.id + "/status", {method:"POST",body:JSON.stringify({status:"lost"})}); say("Device marked as lost."); await loadDevices(); }
+        catch (error) { say(error.message, true); }
+      }));
+      card.append(actionButton("Report stolen", async () => {
+        if (!window.confirm("Report this device as stolen? This changes its Penrose status and does not contact the carrier or police.")) return;
+        try { await api("/api/tracking/devices/" + device.id + "/status", {method:"POST",body:JSON.stringify({status:"stolen"})}); say("Device marked as stolen. You can now prepare a carrier assistance request."); await loadDevices(); }
+        catch (error) { say(error.message, true); }
+      }));
+    }
+    if (["lost","stolen"].includes(device.status) && device.carrier !== "unknown") card.append(actionButton("Prepare carrier request", async () => {
+      try { await api("/api/tracking/carrier-requests", {method:"POST",body:JSON.stringify({device_id:device.id,reason:device.status === "stolen" ? "stolen_device" : "lost_device"})}); say("Carrier assistance request prepared. It still needs to be submitted through the operator's official process."); await loadRequests(); }
+      catch (error) { say(error.message, true); }
+    }));
+    if (["lost","stolen"].includes(device.status)) card.append(actionButton("Mark recovered", async () => {
+      try { await api("/api/tracking/devices/" + device.id + "/status", {method:"POST",body:JSON.stringify({status:"recovered"})}); say("Device marked as recovered."); await loadDevices(); }
+      catch (error) { say(error.message, true); }
+    }));
+    deviceList.append(card);
+  }
+}
+async function loadRequests() {
+  const data = await api("/api/tracking/carrier-requests");
+  requestList.replaceChildren();
+  if (!data.requests.length) { requestList.textContent = "No carrier requests prepared."; return; }
+  for (const item of data.requests) {
+    const p = document.createElement("p");
+    p.textContent = "#" + item.id + " · " + item.carrier.replaceAll("_", " ") + " · " + item.reason.replaceAll("_", " ") + " · " + item.status;
+    requestList.append(p);
+  }
+}
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  const data = new FormData(form);
+  const payload = Object.fromEntries(data.entries());
+  payload.sim_slot = Number(payload.sim_slot);
+  try {
+    await api("/api/tracking/devices", {method:"POST",body:JSON.stringify(payload)});
+    form.elements.imei.value = "";
+    say("Device registered to your verified Penrose account.");
+    await loadDevices();
+  } catch (error) { say(error.message, true); }
+});
+try { await Promise.all([loadDevices(), loadRequests(), loadCarrierCapabilities()]); }
+catch (error) { say("Sign in with your email-verified Penrose account to use device registration. " + error.message, true); }
+</script>
+
+</body>
+</html>
