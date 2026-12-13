@@ -17,6 +17,15 @@ This phase does **not** provide live carrier location or claim that an IMEI look
 - An owner can prepare a carrier-assistance request linked to their own registered device.
 - All device and request reads are scoped to the authenticated owner.
 
+## Malawi operator integration status
+
+The application exposes a carrier-capability endpoint and clearly reports both Malawi operators as requiring formal operator authorization. The Airtel Africa developer portal supports country-specific onboarding, but the public material reviewed does not establish that subscriber-location APIs are available for Malawi. Airtel Locate documentation found during implementation describes an Airtel India service and must not be treated as a Malawi API contract. TNM's public developer information describes API integration capabilities but does not publish a subscriber-location API contract.
+
+- Airtel Africa developer portal: https://developers.airtel.africa/
+- TNM developer contact listed in TNM's public app support information: developers@tnm.co.mw
+
+No live location request is sent to either operator by this release. Do not configure generic API URLs or copy India-specific endpoints into the Malawi deployment. A provider adapter may be enabled only after the relevant Malawi operator supplies its approved API specification, credentials, consent process, service limits, and written authorization.
+
 ## Carrier request semantics
 
 A request created by Penrose has status `prepared`. Penrose has **not** contacted Airtel or TNM. The owner must submit the prepared request through the carrier's official customer-care, fraud/lost-device, or law-enforcement channel. An operator must decide what information can lawfully be disclosed.
@@ -35,13 +44,15 @@ Use a stable secret across restarts and deployments sharing the same database. D
 
 ## API
 
+- `GET /api/tracking/carriers` (operator integration capability and readiness)
 - `GET /api/tracking/devices`
 - `POST /api/tracking/devices`
 - `POST /api/tracking/devices/{id}/status`
 - `GET /api/tracking/carrier-requests`
 - `POST /api/tracking/carrier-requests`
+- `POST /api/tracking/carrier-requests/{id}/operator-update` (administrator-only workflow update after an out-of-band operator interaction)
 
-All endpoints require a valid Penrose session and a verified email binding.
+Device and request endpoints require a valid Penrose session and a verified email binding. Carrier capability reads require a valid session. Operator lifecycle updates additionally require the existing `user.manage` permission.
 
 ## Deferred capabilities
 
