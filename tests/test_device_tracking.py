@@ -1,7 +1,7 @@
 """Phase 27: owner-bound IMEI registration and carrier request workflow."""
 import pytest
 
-from app.core.database import session_scope
+from app.core.database import init_db, session_scope
 from app.models.identity_email import IdentityEmail
 from app.models.security import SecurityUser
 from app.services.device_tracking import DeviceTrackingError, DeviceTrackingService
@@ -10,6 +10,7 @@ VALID_IMEI = "490154203237518"
 
 
 def owner(db, username, email):
+    init_db(db)
     with session_scope(db) as session:
         user = SecurityUser(
             username=username, display_name_redacted=username, role="technician",
@@ -69,6 +70,7 @@ def test_only_verified_owner_can_change_device_status_or_request_carrier_help(tm
 def test_registration_requires_verified_email(tmp_path, monkeypatch):
     monkeypatch.setenv("PENROSE_DEVICE_ID_SECRET", "test-only-secret-with-more-than-32-characters")
     db = tmp_path / "tracking.sqlite3"
+    init_db(db)
     with session_scope(db) as session:
         user = SecurityUser(
             username="unverified", display_name_redacted="unverified", role="technician",
