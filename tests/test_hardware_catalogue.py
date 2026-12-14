@@ -64,6 +64,14 @@ def test_board_image_path_cannot_escape_catalogue_directory(asset_path):
         }))
 
 
+def test_board_image_path_requires_explicit_side():
+    with pytest.raises(ValueError, match="asset_side must be front or back"):
+        validate_hardware_catalogue(catalogue({
+            "asset_path": "assets/phone-x-rev-a-front.png",
+            "asset_sha256": "a" * 64,
+        }))
+
+
 def test_board_image_path_accepts_safe_relative_path_and_digest():
     result = validate_hardware_catalogue(catalogue({
         "asset_path": "assets/phone-x-rev-a-front.png",
