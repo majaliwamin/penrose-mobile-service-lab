@@ -243,7 +243,7 @@ async function submitPcbEvidence(){
  const status=$("#pcbSubmitStatus");status.textContent="Preparing evidence…";
  try{
   const target=selectedPcbTarget(),file=$("#pcbPhoto").files[0];
-  if(!target)throw new Error("Select a freshly detected connected device.");
+  if(!target)throw new Error("Select the active QR handset or a freshly detected ADB device.");
   if(!file)throw new Error("Choose a clear PCB marking photograph.");
   if(file.size>512*1024)throw new Error("Photograph must be 512 KiB or smaller.");
   if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Only JPEG, PNG or WebP photographs are accepted.");
