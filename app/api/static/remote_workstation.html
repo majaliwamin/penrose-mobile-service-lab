@@ -536,6 +536,12 @@ async function pollSession() {
 
 function applySession(session) {
   state.session = session;
+  const hardwareLink = $("hardwareIntelLink");
+  if (hardwareLink) {
+    hardwareLink.href = session?.session_id
+      ? `/hardware?remote_session_id=${encodeURIComponent(session.session_id)}`
+      : "/hardware";
+  }
   const streaming = !!(session.stream && session.stream.streaming);
   if (session.stream) {
     state.frameWidth = session.stream.width || state.frameWidth;
