@@ -104,6 +104,8 @@ def validate_hardware_catalogue(payload: Any) -> dict[str, list[dict[str, Any]]]
             asset_path = board["asset_path"]
             if not isinstance(asset_path, str) or not asset_path.strip():
                 raise TypeError(f"{prefix}.asset_path must be a non-empty relative path.")
+            if "\\" in asset_path or "\x00" in asset_path:
+                raise ValueError(f"{prefix}.asset_path contains unsupported path characters.")
             from pathlib import PurePosixPath
             relative = PurePosixPath(asset_path)
             if relative.is_absolute() or any(part in {"", ".", ".."} for part in relative.parts):
