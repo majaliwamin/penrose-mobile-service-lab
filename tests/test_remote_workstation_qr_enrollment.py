@@ -26,7 +26,8 @@ def test_create_returns_scannable_png_and_never_exposes_digest():
 def test_valid_redeem_is_single_use_and_session_bound():
     manager = QREnrollmentManager()
     created = manager.create(
-        session_id="s1", actor="tech-1", endpoint="http://192.168.1.20:8765"
+        session_id="s1", actor="tech-1", endpoint="http://192.168.1.20:8765",
+        session_token="session-secret-token", stream_host="192.168.1.20", stream_port=43210
     )
     payload = created["payload"]
     with pytest.raises(EnrollmentError):
@@ -53,7 +54,7 @@ def test_invalid_token_cancel_and_regenerate_invalidate_old_attempt():
         manager.redeem(
             attempt_id=first["attempt_id"], token="x" * 40, session_id="s1"
         )
-    second = manager.create(session_id="s1", actor="tech-1", endpoint="http://host:8765")
+    second = manager.create(session_id="s1", actor="tech-1", endpoint="http://host:8765", session_token="session-secret-token", stream_host="192.168.1.20", stream_port=43210)
     assert manager.status(first["attempt_id"], session_id="s1")["state"] == "superseded"
     assert manager.cancel(second["attempt_id"], session_id="s1")["state"] == "cancelled"
 
