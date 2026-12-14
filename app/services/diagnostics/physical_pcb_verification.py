@@ -100,14 +100,14 @@ class PhysicalPCBVerificationService:
     @staticmethod
     def device_reference(device_id: str) -> str:
         """Return a non-reversible opaque reference; never expose raw device identifiers."""
-        return hashlib.sha256(device_id.encode("utf-8")).hexdigest()[:32]
+        return hashlib.sha256(device_id.encode("utf-8")).hexdigest()[:16]
 
     def submit(self, payload: dict[str, Any], *, actor: str,
                detected_identity: dict[str, str]) -> dict[str, Any]:
         if not isinstance(payload, dict):
             raise PCBVerificationError("A JSON evidence object is required.")
         device_ref = _required_text(payload.get("device_ref"), "device_ref", 64)
-        if not _HEX.fullmatch(device_ref) and not re.fullmatch(r"[0-9a-f]{32}", device_ref) and not re.fullmatch(r"qr-rs-[0-9a-f]{16}", device_ref):
+        if not _HEX.fullmatch(device_ref) and not re.fullmatch(r"[0-9a-f]{16}", device_ref) and not re.fullmatch(r"[0-9a-f]{32}", device_ref) and not re.fullmatch(r"qr-rs-[0-9a-f]{16}", device_ref):
             raise PCBVerificationError("device_ref is invalid.")
         remote_session_id = payload.get("remote_session_id")
         if remote_session_id is not None and not re.fullmatch(r"rs-[0-9a-f]{16}", str(remote_session_id)):
