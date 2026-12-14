@@ -476,6 +476,7 @@ class RemoteWorkstationService:
                         session.stream.close()
                     session.stream = stream
                     session.state = "streaming"
+                    self.enrollment.mark_connected(session.session_id)
                     session.last_error = ""
                     session.transport = "lan_qr"
                     session.connection = "lan"
