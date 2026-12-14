@@ -85,7 +85,7 @@ class HardwareRoutes:
                 },
             }
         if path == "/api/hardware/board-image":
-            self._identity(query=query, permission="diagnostics.view")
+            identity = self._identity(query=query, permission="diagnostics.view")
             board_id = self._query_value(query, "board_id")
             side = self._query_value(query, "side") or "front"
             if side not in {"front", "back"}:
