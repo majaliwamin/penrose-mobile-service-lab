@@ -77,5 +77,7 @@ def test_board_image_path_accepts_safe_relative_path_and_digest():
         "asset_path": "assets/phone-x-rev-a-front.png",
         "asset_sha256": "a" * 64,
         "asset_side": "front",
+        "asset_width": 1200,
+        "asset_height": 1800,
     }))
     assert result["boards"][0]["asset_path"] == "assets/phone-x-rev-a-front.png"
