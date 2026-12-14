@@ -450,6 +450,65 @@ class RemoteWorkstationService:
         )
         return payload
 
+    def create_qr_session(self, identity, *, consent, case_reference=None,
+                          diagnostic_session_id=None):
+        """Create a pending LAN-only session without requiring ADB pairing."""
+        self._enabled()
+        resolved = self._require(identity, CONTROL_PERMISSION)
+        if consent is not True:
+            raise RemoteWorkstationError(
+                "explicit technician consent is required to open a session"
+            )
+        case_reference = validate_case_reference(case_reference)
+        diagnostic_session_id = self._diagnostic_id(diagnostic_session_id)
+        with self._lock:
+            self._prune()
+            active = [
+                item for item in self._sessions.values()
+                if item.state in {"connected", "awaiting_consent", "starting",
+                                  "streaming", "interrupted"}
+            ]
+            if len(active) >= self.config.max_sessions:
+                raise RemoteWorkstationError(
+                    "the maximum number of concurrent remote sessions is reached"
+                )
+            session = RemoteSession(
+                session_id="rs-" + uuid.uuid4().hex[:16],
+                token=secrets.token_urlsafe(32),
+                actor=resolved["actor"],
+                role=resolved["role"],
+                serial="",
+                device_ref="qr-pending",
+                transport="qr",
+                connection="lan",
+                device={
+                    "model": "Waiting for Android device",
+                    "manufacturer": "",
+                    "android": "",
+                    "panel": {},
+                },
+                created_at=_iso_now(),
+                created_monotonic=time.monotonic(),
+                case_reference=case_reference,
+                diagnostic_session_id=diagnostic_session_id,
+                consent={
+                    "recorded": True,
+                    "at": _iso_now(),
+                    "actor": resolved["actor"],
+                    "scope": "live screen capture and technician input",
+                },
+            )
+            session.device_ref = "qr-" + session.session_id
+            self._sessions[session.session_id] = session
+        self._record(
+            "qr_session_created", identity, "awaiting_device",
+            target_id=session.session_id, case_reference=case_reference or "",
+        )
+        payload = self._public(session)
+        payload["session_token"] = session.token
+        payload["next"] = "scan the QR code with the installed Penrose Android Agent"
+        return payload
+
     def prepare_lan_enrollment(self, identity, session_id, *, advertised_host=None):
         """Open a one-shot LAN socket and verify the agent's existing stream hello."""
         self._enabled()
