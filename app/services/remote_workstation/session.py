@@ -36,7 +36,7 @@ VIEW_PERMISSION = "diagnostics.view"
 CONTROL_PERMISSION = "diagnostics.run"
 
 STATES = {
-    "connected", "awaiting_consent", "starting", "streaming", "interrupted",
+    "connected", "awaiting_device", "awaiting_consent", "starting", "streaming", "interrupted",
     "stopped", "aborted",
 }
 
@@ -302,7 +302,7 @@ class RemoteWorkstationService:
         agent_present = bool(apk and apk.is_file())
         active = [
             session for session in self._sessions.values()
-            if session.state in {"connected", "awaiting_consent", "starting",
+            if session.state in {"connected", "awaiting_device", "awaiting_consent", "starting",
                                  "streaming", "interrupted"}
         ]
         return {
@@ -431,6 +431,7 @@ class RemoteWorkstationService:
                 device=details,
                 created_at=_iso_now(),
                 created_monotonic=time.monotonic(),
+                state="awaiting_device",
                 case_reference=case_reference,
                 diagnostic_session_id=diagnostic_session_id,
                 consent={
@@ -703,7 +704,7 @@ class RemoteWorkstationService:
                 )
         if session.state in {"awaiting_consent", "starting", "interrupted"}:
             self._attach(session, timeout=1.0)
-        if session.state == "streaming":
+        if session.state in {"awaiting_device", "streaming"}:
             session.last_used = time.monotonic()
         self._prune()
         return self._public(session)
@@ -1387,7 +1388,7 @@ class RemoteWorkstationService:
         with self._lock:
             expired = []
             for session in list(self._sessions.values()):
-                if session.state not in {"streaming", "connected", "awaiting_consent",
+                if session.state not in {"streaming", "connected", "awaiting_device", "awaiting_consent",
                                           "starting", "interrupted"}:
                     if session.ended_at is None:
                         continue
@@ -1402,7 +1403,7 @@ class RemoteWorkstationService:
                 session = self._sessions.get(session_id)
                 if session is None:
                     continue
-                if session.state in {"streaming", "connected", "awaiting_consent",
+                if session.state in {"streaming", "connected", "awaiting_device", "awaiting_consent",
                                      "starting", "interrupted"}:
                     self.stop(
                         {"actor": session.actor, "role": session.role},
