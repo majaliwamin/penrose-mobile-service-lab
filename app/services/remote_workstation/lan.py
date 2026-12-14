@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import socket
 import threading
-from typing import Callable
+from collections.abc import Callable
 
 
 class LanListenerError(RuntimeError):
@@ -38,7 +38,7 @@ class LanStreamListener:
         while not self._stop.is_set():
             try:
                 connection, _address = self._server.accept()
-            except socket.timeout:
+            except TimeoutError:
                 continue
             except OSError:
                 break
@@ -47,7 +47,7 @@ class LanStreamListener:
                 break
             try:
                 self._on_socket(connection)
-            except Exception:
+            except (OSError, RuntimeError, ValueError, TypeError):
                 try:
                     connection.close()
                 except OSError:
