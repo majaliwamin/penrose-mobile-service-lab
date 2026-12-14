@@ -87,7 +87,7 @@ class QREnrollmentManager:
             "state": "waiting",
             "expires_in": self.ttl_seconds,
             "payload": payload,
-            "deep_link": "penrose://enroll?" + urlencode({key: payload[key] for key in ("attempt_id", "session_id", "endpoint", "token")}),
+            "deep_link": "penrose://enroll?" + urlencode({key: payload[key] for key in ("attempt_id", "session_id", "endpoint", "token", "stream_host", "stream_port")}),
             "qr_data_url": self._qr_data_url(payload),
         }
 
