@@ -75,7 +75,10 @@ class HardwareRoutes:
                 "viewer_capabilities": {
                     "zoom": True, "pan": True, "layer_selection": True,
                     "component_search": True, "net_tracing": False,
-                    "verified_board_image_available": False,
+                    "verified_board_image_available": any(
+                        bool(board.get("asset_path") and board.get("asset_sha256"))
+                        for board in catalogue["boards"]
+                    ),
                 },
                 "safety": {
                     "exact_board_revision_required": True,
