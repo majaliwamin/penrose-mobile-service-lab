@@ -60,6 +60,32 @@ jobs:
       - name: Build wheel
         run: python -m build --wheel
 
+      - name: Verify wheel runtime assets
+        run: |
+          python - <<'PY'
+          import glob
+          import sys
+          import zipfile
+
+          required = {
+              "app/api/static/index.html",
+              "app/api/static/styles.css",
+              "app/api/static/app.js",
+              "app/api/static/dead_phone.html",
+              "app/api/static/hardware.html",
+              "app/api/static/remote_workstation.html",
+              "app/services/diagnostics/rules.json",
+              "app/resources/hardware_intelligence/catalogue.json",
+              "app/resources/board_references/registry.json",
+          }
+          wheel = glob.glob("dist/*.whl")[0]
+          names = set(zipfile.ZipFile(wheel).namelist())
+          missing = sorted(required - names)
+          if missing:
+              sys.exit("wheel is missing runtime assets: " + ", ".join(missing))
+          print(f"wheel assets OK: {len(names)} files")
+          PY
+
       - name: Generate artifact checksum checklist
         run: python tools/build_release_artifacts.py
 

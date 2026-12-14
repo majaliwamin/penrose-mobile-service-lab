@@ -12,6 +12,7 @@ import json
 import re
 import sqlite3
 import threading
+import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -497,6 +498,9 @@ def test_windows_packaging_assets_and_package_data_exist():
         assert (ROOT / relative).is_file(), relative
     manifest = (ROOT / "MANIFEST.in").read_text(encoding="utf-8")
     assert "app/api/static" in manifest
-    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert "[tool.setuptools.package-data]" in pyproject
-    assert '"app.api" = ["static/*.html", "static/*.css", "static/*.js"]' in pyproject
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    package_data = pyproject["tool"]["setuptools"]["package-data"]
+    assert "static/*.html" in package_data["app.api"]
+    assert "static/*.css" in package_data["app.api"]
+    assert "static/*.js" in package_data["app.api"]
+    assert "rules.json" in package_data["app.services.diagnostics"]
