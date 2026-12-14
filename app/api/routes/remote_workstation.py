@@ -125,8 +125,14 @@ class RemoteWorkstationRoutes:
             if not endpoint.startswith(("http://", "https://")):
                 raise APIError(400, "PENROSE_WORKSTATION_URL must use HTTP or HTTPS")
             try:
+                rendezvous = service.prepare_lan_enrollment(identity, session_id)
                 return 201, service.enrollment.create(
-                    session_id=session_id, actor=identity["actor"], endpoint=endpoint
+                    session_id=session_id,
+                    actor=identity["actor"],
+                    endpoint=endpoint,
+                    session_token=session.token,
+                    stream_host=rendezvous["host"],
+                    stream_port=rendezvous["port"],
                 )
             except ValueError as exc:
                 raise APIError(503, str(exc)) from exc
