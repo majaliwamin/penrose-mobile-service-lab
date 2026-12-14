@@ -60,6 +60,7 @@ def test_board_image_path_cannot_escape_catalogue_directory(asset_path):
         validate_hardware_catalogue(catalogue({
             "asset_path": asset_path,
             "asset_sha256": "a" * 64,
+            "asset_side": "front",
         }))
 
 
@@ -67,5 +68,6 @@ def test_board_image_path_accepts_safe_relative_path_and_digest():
     result = validate_hardware_catalogue(catalogue({
         "asset_path": "assets/phone-x-rev-a-front.png",
         "asset_sha256": "a" * 64,
+        "asset_side": "front",
     }))
     assert result["boards"][0]["asset_path"] == "assets/phone-x-rev-a-front.png"
