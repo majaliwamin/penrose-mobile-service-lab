@@ -29,6 +29,7 @@ from .mapping import (
     panel_dimensions,
 )
 from .stream import MirrorStream, StreamError
+from .enrollment import QREnrollmentManager
 
 VIEW_PERMISSION = "diagnostics.view"
 CONTROL_PERMISSION = "diagnostics.run"
@@ -151,6 +152,7 @@ class RemoteWorkstationService:
         self._sessions: dict[str, RemoteSession] = {}
         self._lock = threading.RLock()
         self._closed = False
+        self.enrollment = QREnrollmentManager()
 
     # ---------------------------------------------------------------- helpers
     def _identity(self, identity=None):
