@@ -373,10 +373,10 @@ function renderIdentity() {
 function updateButtons() {
   if ($("qrConnectBtn")) $("qrConnectBtn").disabled =
     !state.feature?.enabled || !$("consent").checked ||
-    !!(state.session && !["connected"].includes(state.session.state));
+    !!(state.session && !["connected", "awaiting_device"].includes(state.session.state));
   const session = state.session;
   const streaming = !!(session && session.stream && session.stream.streaming);
-  const active = !!(session && ["awaiting_consent", "starting", "streaming", "interrupted"].includes(session.state));
+  const active = !!(session && ["awaiting_device", "awaiting_consent", "starting", "streaming", "interrupted"].includes(session.state));
   const adbAvailable = !!session?.device?.serial_masked;
   $("connectBtn").disabled = !state.feature?.enabled || !state.selectedRef || !$("consent").checked || active;
   $("startBtn").disabled = !session || !adbAvailable || streaming || !state.feature?.enabled;
@@ -586,6 +586,7 @@ function applySession(session) {
   setText("durationBadge", `session ${session.duration_seconds ?? 0}s`);
   setText("mFps", session.stream?.fps ?? "–");
   const stateText = {
+    awaiting_device: "Waiting for the handset to scan the QR code and complete its authenticated handshake.",
     connected: "Session open. Start mirroring when ready.",
     awaiting_consent: "Waiting for the technician to approve MediaProjection consent on the handset.",
     starting: "Capture agent starting…",
