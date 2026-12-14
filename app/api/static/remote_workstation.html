@@ -106,6 +106,7 @@ pre{white-space:pre-wrap;overflow:auto;max-height:180px;background:#060d17;borde
         <div id="qrStatus" class="small">Preparing one-time connection…</div>
         <img id="qrImage" alt="One-time Penrose workstation enrollment QR code" style="display:block;width:240px;max-width:100%;margin:12px auto;background:#fff;padding:8px;border-radius:8px">
         <div id="qrCountdown" class="small"></div>
+        <button id="qrRegenerateBtn" class="ghost small" type="button">Regenerate QR</button>
         <button id="qrCancelBtn" class="danger small" type="button">Cancel QR attempt</button>
         <p class="small muted">The QR code contains a short-lived single-use token. Do not share or photograph it.</p>
       </section>
@@ -225,7 +226,7 @@ const state = {
   seq: 0, polling: null, fallbackTimer: null, fallbackActive: false,
   zoom: 1, panX: 0, panY: 0, dragging: null,
   recordStartedAt: null, evidence: [], seenEvidence: new Set(),
-  streamNote: "", lastPointer: null, qrAttempt: null, qrTimer: null,
+  streamNote: "", lastPointer: null, qrAttempt: null, qrTimer: null, qrPoll: null,
 };
 
 async function apiGet(path) {
@@ -410,6 +411,22 @@ async function createQrEnrollment() {
         $("qrImage").removeAttribute("src");
       }
     }, 1000);
+    if (state.qrPoll) clearInterval(state.qrPoll);
+    state.qrPoll = setInterval(async () => {
+      if (!state.session || !state.qrAttempt) return;
+      try {
+        const status = await apiGet(`/api/remote/sessions/${id}/qr/${state.qrAttempt.attempt_id}/status`);
+        if (status.state === "redeemed") {
+          $("qrStatus").textContent = "Phone redeemed the code. Waiting for authenticated device transport and identity verification; not connected yet.";
+        } else if (["expired", "cancelled", "superseded"].includes(status.state)) {
+          $("qrStatus").textContent = `QR attempt ${status.state}. Generate a new code.`;
+          $("qrImage").removeAttribute("src");
+          clearInterval(state.qrPoll); state.qrPoll = null;
+        }
+      } catch (error) {
+        $("qrStatus").textContent = `QR status check failed: ${error.message}`;
+      }
+    }, 1500);
   } catch (error) {
     $("qrStatus").textContent = `QR generation failed: ${error.message}`;
   }
@@ -424,7 +441,8 @@ async function cancelQrEnrollment() {
     return;
   }
   if (state.qrTimer) clearInterval(state.qrTimer);
-  state.qrTimer = null; state.qrAttempt = null;
+  if (state.qrPoll) clearInterval(state.qrPoll);
+  state.qrTimer = null; state.qrPoll = null; state.qrAttempt = null;
   $("qrImage").removeAttribute("src");
   $("qrStatus").textContent = "QR enrollment cancelled.";
 }
@@ -868,6 +886,7 @@ $("refreshDevices").addEventListener("click", loadDevices);
 $("consent").addEventListener("change", updateButtons);
 $("connectBtn").addEventListener("click", openSession);
 $("qrConnectBtn").addEventListener("click", createQrEnrollment);
+$("qrRegenerateBtn").addEventListener("click", async () => { await cancelQrEnrollment(); await createQrEnrollment(); });
 $("qrCancelBtn").addEventListener("click", cancelQrEnrollment);
 $("startBtn").addEventListener("click", startMirroring);
 $("stopBtn").addEventListener("click", () => stopSession("technician_stopped"));
