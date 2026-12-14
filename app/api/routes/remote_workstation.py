@@ -123,11 +123,19 @@ class RemoteWorkstationRoutes:
                 except ValueError:
                     pass
                 endpoint = "http://" + host
-            if not endpoint.startswith(("http://", "https://")):
-                raise APIError(400, "PENROSE_WORKSTATION_URL must use HTTP or HTTPS")
+            parsed_endpoint = urlsplit(endpoint)
+            if parsed_endpoint.scheme not in {"http", "https"} or not parsed_endpoint.hostname:
+                raise APIError(400, "PENROSE_WORKSTATION_URL must be a valid HTTP(S) URL")
+            try:
+                endpoint_ip = ipaddress.ip_address(parsed_endpoint.hostname)
+                if endpoint_ip.is_loopback or endpoint_ip.is_unspecified:
+                    raise APIError(409, "QR enrollment cannot advertise a loopback or wildcard workstation address")
+            except ValueError:
+                if parsed_endpoint.hostname.lower() == "localhost":
+                    raise APIError(409, "QR enrollment requires a LAN-reachable workstation address")
             try:
                 rendezvous = service.prepare_lan_enrollment(
-                    identity, session_id, advertised_host=urlsplit(endpoint).hostname
+                    identity, session_id, advertised_host=parsed_endpoint.hostname
                 )
                 return 201, service.enrollment.create(
                     session_id=session_id,
