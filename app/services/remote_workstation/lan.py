@@ -54,6 +54,10 @@ class LanStreamListener:
                     pass
                 break
             break
+        try:
+            self._server.close()
+        except OSError:
+            pass
 
     def close(self):
         self._stop.set()
