@@ -53,8 +53,6 @@ final class AgentServer implements EncoderPipeline.Sink {
     AgentServer(Context context, MediaProjection projection, String socketName,
                 String token, String sessionId, int bitrate, int fps,
                 Runnable onFinished) {
-        this.context = context;
-        this.projection = projection;
         this(context, projection, socketName, null, 0, token, sessionId,
                 bitrate, fps, onFinished);
     }
