@@ -2,7 +2,9 @@
 import base64
 import hashlib
 
-from app.services.diagnostics.physical_pcb_verification import PhysicalPCBVerificationService
+from app.services.diagnostics.physical_pcb_verification import (
+    PhysicalPCBVerificationService,
+)
 
 
 def test_device_reference_matches_remote_workstation_stable_id():
