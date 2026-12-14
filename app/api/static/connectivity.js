@@ -217,24 +217,37 @@ export function createConnectivity(dependencies) {
     }
 
     async function connRefresh() {
-      const data = await api("/api/connectivity");
-      state.connectivity.data = data;
-      connRenderTransports(data.transports || []);
-      connRenderDevices(data.devices || []);
-      connRenderToolchain(data.toolchain || []);
-      $("#conn-setting-tcpip-port").value = data.settings?.tcpip_port ?? "";
-      $("#conn-setting-max-attempts").value = data.settings?.max_attempts_per_minute ?? "";
-      $("#conn-setting-adb-path").value = data.settings?.adb_path ?? "";
-      $("#conn-setting-fastboot-path").value = data.settings?.fastboot_path ?? "";
-      $("#conn-settings").textContent = pretty(data.settings || {});
-      const audit = await api("/api/connectivity/audit?limit=50");
-      connRenderAudit(audit.events || []);
-      await dashApplyPermissions();
-      const errors = (data.errors || []).filter(Boolean);
-      const suffix = errors.length ? ` Discovery errors: ${errors.join(" | ")}` : "";
-      connStatus(`${(data.devices || []).length} endpoint(s) observed. ${connBluetoothSummary(data)}${suffix}`, false);
-      connCheckUsb().catch(() => {});
-      return data;
+      try {
+        const data = await api("/api/connectivity");
+        state.connectivity.data = data;
+        connRenderTransports(data.transports || []);
+        connRenderDevices(data.devices || []);
+        connRenderToolchain(data.toolchain || []);
+        $("#conn-setting-tcpip-port").value = data.settings?.tcpip_port ?? "";
+        $("#conn-setting-max-attempts").value = data.settings?.max_attempts_per_minute ?? "";
+        $("#conn-setting-adb-path").value = data.settings?.adb_path ?? "";
+        $("#conn-setting-fastboot-path").value = data.settings?.fastboot_path ?? "";
+        $("#conn-settings").textContent = pretty(data.settings || {});
+        try {
+          const audit = await api("/api/connectivity/audit?limit=50");
+          connRenderAudit(audit.events || []);
+        } catch (_e) {
+          /* Audit requires permission; connectivity view should still render. */
+        }
+        const errors = (data.errors || []).filter(Boolean);
+        const suffix = errors.length ? ` Discovery errors: ${errors.join(" | ")}` : "";
+        connStatus(`${(data.devices || []).length} endpoint(s) observed. ${connBluetoothSummary(data)}${suffix}`, false);
+        connCheckUsb().catch(() => {});
+        return data;
+      } catch (error) {
+        const message = error && error.message ? error.message : String(error);
+        if (/Session expired|sign in again|authentication is required/i.test(message)) {
+          connStatus("Sign in required to load connectivity workspace.", false);
+          return null;
+        }
+        connStatus(`Connectivity unavailable: ${message}`, true);
+        throw error;
+      }
     }
 
     async function connAction(path, payload, label) {

@@ -38,7 +38,7 @@ function showTab(name) {
   else mirrorStop();
 
   if (name === "pilot") pilotRefresh().catch(pilotLoadError);
-  if (name === "maintenance") maintLoad().catch(showError);
+  if (name === "maintenance") maintLoad().catch((e) => { const m = e && e.message ? e.message : String(e); if (!/Session expired|sign in again/i.test(m)) showError(e); });
   if (name === "about") aboutLoad().catch(showError);
 }
 
@@ -204,7 +204,13 @@ $("#import-run").addEventListener("click", async () => {
 
 function showError(error) {
   console.error(error);
-  alert(error.message || String(error));
+  const message = error && error.message ? error.message : String(error);
+  // Session expiry/unauthenticated state is surfaced by the admin/dashboard UI;
+  // avoid alert storms during background refreshes.
+  if (/Session expired or signed out; sign in again\./i.test(message)) {
+    return;
+  }
+  alert(message);
 }
 
 const {

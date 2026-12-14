@@ -932,128 +932,296 @@
     </section>
 
     <section class="tab" id="admin">
-      <p class="safety-inline" style="background:#fff7e6;color:#8a5a00;border:1px solid #f3d9a4;border-radius:6px;padding:9px 12px;margin-bottom:14px;font-weight:600">Phase 11 administration is local-only. Authentication, RBAC and an append-only audit chain protect security actions. Backups and restores never modify a device; no IMEI or carrier tracking exists.</p>
-      <div class="grid two">
-        <div class="panel">
-          <h3>Local session</h3>
-          <pre id="sec-auth-status">Loading authentication status…</pre>
-          <pre id="sec-identity">Session: not authenticated</pre>
-          <div id="sec-bootstrap" style="display:none">
-            <label>Administrator username<input id="sec-boot-user" autocomplete="username"></label>
-            <label>Initial password (min 6 characters)<input id="sec-boot-pass" type="password" autocomplete="new-password"></label>
-            <div class="actions"><button id="sec-boot">Create local administrator</button></div>
-            <p class="muted">First-run only. This creates the local administrator and signs you in. Store the password securely — it is never shown again.</p>
-          </div>
-          <div id="sec-login-box" style="display:none">
-            <label>Username<input id="sec-login-user" autocomplete="username"></label>
-            <label>Password<input id="sec-login-pass" type="password" autocomplete="current-password"></label>
-            <div class="actions"><button id="sec-login">Sign in</button><button id="sec-logout" class="secondary">Sign out</button></div>
-          </div>
-          <div id="sec-register-box" style="display:none">
-            <h4>Create an account with email verification</h4>
-            <label>Username<input id="sec-register-user" autocomplete="username"></label>
-            <label>Email address<input id="sec-register-email" type="email" autocomplete="email"></label>
-            <label>Display name (optional)<input id="sec-register-name" autocomplete="name"></label>
-            <label>Password (min 6 characters)<input id="sec-register-pass" type="password" autocomplete="new-password"></label>
-            <div class="actions"><button id="sec-register">Send verification code</button></div>
-            <div id="sec-verify-box" hidden>
-              <label>Six-digit email verification code<input id="sec-verify-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
-              <div class="actions"><button id="sec-verify-email">Verify email and create account</button></div>
-            </div>
-            <p id="sec-register-status" class="muted" role="status">A verification code will be sent to your email. When no mail server is set, the code is printed in the server console. It expires after 10 minutes.</p>
-          </div>
-          <div id="sec-password-box" style="display:none">
-            <label>Current password<input id="sec-pw-current" type="password" autocomplete="current-password"></label>
-            <label>New password (min 6 characters)<input id="sec-pw-new" type="password" autocomplete="new-password"></label>
-            <div class="actions"><button id="sec-pw-change" class="secondary">Change password</button></div>
-          </div>
+      <p class="safety-inline" style="background:#fff7e6;color:#8a5a00;border:1px solid #f3d9a4;border-radius:6px;padding:9px 12px;margin-bottom:14px;font-weight:600">Administration is local-only. Authentication, role-based access control and an append-only audit chain protect security actions. Backups and restores never modify a device. No IMEI or carrier tracking exists.</p>
+
+      <div class="admin-subnav" role="tablist" aria-label="Administration sections">
+        <button class="secondary active" data-admin-tab="admin-overview">Overview</button>
+        <button class="secondary" data-admin-tab="admin-users">Users &amp; Roles</button>
+        <button class="secondary" data-admin-tab="admin-security">Security</button>
+        <button class="secondary" data-admin-tab="admin-audit">Audit Log</button>
+        <button class="secondary" data-admin-tab="admin-backups">Backup &amp; Restore</button>
+        <button class="secondary" data-admin-tab="admin-advanced">Advanced Diagnostics</button>
+      </div>
+
+      <div class="admin-tab active" id="admin-overview">
+        <div class="admin-cards">
+          <div class="admin-card"><span class="admin-card-label">Service</span><strong id="adm-card-service" class="admin-card-value">Checking…</strong><small id="adm-card-service-sub" class="muted">Local API</small></div>
+          <div class="admin-card"><span class="admin-card-label">Authentication</span><strong id="adm-card-auth" class="admin-card-value">Checking…</strong><small id="adm-card-auth-sub" class="muted">Session / bootstrap state</small></div>
+          <div class="admin-card"><span class="admin-card-label">Users</span><strong id="adm-card-users" class="admin-card-value">—</strong><small id="adm-card-users-sub" class="muted">Registered local users</small></div>
+          <div class="admin-card"><span class="admin-card-label">Current session</span><strong id="adm-card-session" class="admin-card-value">Not signed in</strong><small id="adm-card-session-sub" class="muted">Sign in required for protected actions</small></div>
+          <div class="admin-card"><span class="admin-card-label">Security posture</span><strong id="adm-card-security" class="admin-card-value">Checking…</strong><small id="adm-card-security-sub" class="muted">Confirmed by readiness checks</small></div>
+          <div class="admin-card"><span class="admin-card-label">Latest audit</span><strong id="adm-card-audit" class="admin-card-value">Not loaded</strong><small id="adm-card-audit-sub" class="muted">Append-only audit chain</small></div>
+          <div class="admin-card"><span class="admin-card-label">Backups</span><strong id="adm-card-backup" class="admin-card-value">Not loaded</strong><small id="adm-card-backup-sub" class="muted">Local data only; never a device</small></div>
+          <div class="admin-card"><span class="admin-card-label">Version</span><strong id="adm-card-version" class="admin-card-value">—</strong><small id="adm-card-version-sub" class="muted">Running application</small></div>
         </div>
-        <div class="panel">
-          <h3>Administration status</h3>
-          <pre id="sec-status">Load to inspect capabilities.</pre>
-          <div class="actions">
-            <button id="sec-load" class="secondary">Load administration</button>
-            <button id="sec-support" data-permission="support.bundle">Export redacted support bundle</button>
+
+        <div class="grid two">
+          <div class="panel">
+            <h3>Local session</h3>
+            <p id="adm-session-message" class="muted">Checking authentication status…</p>
+            <div id="adm-session-summary" class="admin-kv" aria-live="polite">
+              <div><span>Status</span><strong id="adm-session-status">Checking…</strong></div>
+              <div><span>Signed-in user</span><strong id="adm-session-user">—</strong></div>
+              <div><span>Role</span><strong id="adm-session-role">—</strong></div>
+              <div><span>Session expiry</span><strong id="adm-session-expiry">—</strong></div>
+            </div>
+
+            <div id="sec-bootstrap" style="display:none" class="admin-form-block">
+              <h4>Create local administrator</h4>
+              <p class="muted">First-run only. This creates the local administrator and signs you in. The password is never shown again.</p>
+              <label>Administrator username<input id="sec-boot-user" autocomplete="username"></label>
+              <label>Initial password (minimum 6 characters)<input id="sec-boot-pass" type="password" autocomplete="new-password"></label>
+              <div class="actions"><button id="sec-boot">Create local administrator</button></div>
+            </div>
+
+            <div id="sec-login-box" style="display:none" class="admin-form-block">
+              <h4>Sign in</h4>
+              <label>Username<input id="sec-login-user" autocomplete="username"></label>
+              <label>Password<input id="sec-login-pass" type="password" autocomplete="current-password"></label>
+              <div class="actions"><button id="sec-login">Sign in</button><button id="sec-logout" class="secondary">Sign out</button></div>
+              <p id="adm-login-feedback" class="muted" role="status">Accounts lock temporarily after repeated failed sign-ins.</p>
+            </div>
+
+            <div id="sec-register-box" style="display:none" class="admin-form-block">
+              <h4>Create an account (email verification)</h4>
+              <label>Username<input id="sec-register-user" autocomplete="username"></label>
+              <label>Email address<input id="sec-register-email" type="email" autocomplete="email"></label>
+              <label>Display name (optional)<input id="sec-register-name" autocomplete="name"></label>
+              <label>Password (minimum 6 characters)<input id="sec-register-pass" type="password" autocomplete="new-password"></label>
+              <div class="actions"><button id="sec-register" class="secondary">Send verification code</button></div>
+              <div id="sec-verify-box" hidden>
+                <label>Six-digit verification code<input id="sec-verify-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+                <div class="actions"><button id="sec-verify-email">Verify email and create account</button></div>
+              </div>
+              <p id="sec-register-status" class="muted" role="status">A verification code is sent when mail is configured; otherwise the code is printed in the local server console. Codes expire after 10 minutes.</p>
+            </div>
+
+            <div id="sec-password-box" style="display:none" class="admin-form-block">
+              <h4>Change password</h4>
+              <label>Current password<input id="sec-pw-current" type="password" autocomplete="current-password"></label>
+              <label>New password (minimum 6 characters)<input id="sec-pw-new" type="password" autocomplete="new-password"></label>
+              <div class="actions"><button id="sec-pw-change" class="secondary">Change password</button></div>
+              <p class="muted">Changing your password invalidates existing sessions for that account.</p>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>Administration status</h3>
+            <p class="muted">Summary from the running local service. Raw configuration is available in Advanced Diagnostics for authorised users.</p>
+            <div class="admin-kv" id="adm-status-kv">
+              <div><span>Auth mode</span><strong id="adm-auth-mode">—</strong></div>
+              <div><span>Bootstrap</span><strong id="adm-bootstrap">—</strong></div>
+              <div><span>Roles</span><strong id="adm-roles-count">—</strong></div>
+              <div><span>Device modification</span><strong id="adm-device-mod">Disabled</strong></div>
+              <div><span>IMEI/carrier tracking</span><strong id="adm-imei">Not implemented</strong></div>
+              <div><span>Backup package</span><strong id="adm-backup-cap">—</strong></div>
+            </div>
+            <div class="actions">
+              <button id="sec-load" class="secondary">Refresh administration data</button>
+              <button id="sec-support" data-permission="support.bundle">Export redacted support bundle</button>
+            </div>
+            <p id="adm-status-note" class="muted" role="status">Sign in to load protected administration data.</p>
           </div>
         </div>
       </div>
 
-      <div class="grid two">
-        <div class="panel">
-          <h3>Local users</h3>
-          <div class="table-wrap"><table>
-            <thead><tr><th>ID</th><th>Username</th><th>Role</th><th>Active</th><th>Last login</th></tr></thead>
-            <tbody id="sec-users"><tr><td colspan="5">Sign in to load users.</td></tr></tbody>
-          </table></div>
-          <label>New username<input id="sec-new-user" autocomplete="off"></label>
-          <label>New password (min 6 characters)<input id="sec-new-pass" type="password" autocomplete="new-password"></label>
-          <label>Role<select id="sec-new-role"></select></label>
-          <div class="actions"><button id="sec-user-create" data-permission="user.manage">Create user</button></div>
-          <div class="filters">
-            <input id="sec-target-user" placeholder="User ID" style="max-width:120px">
-            <select id="sec-new-user-role"></select>
-            <button id="sec-user-role" class="secondary" data-permission="user.manage">Set role</button>
-            <button id="sec-user-disable" class="secondary" data-permission="user.manage">Disable</button>
-            <button id="sec-user-enable" class="secondary" data-permission="user.manage">Enable</button>
+      <div class="admin-tab" id="admin-users">
+        <div class="grid two">
+          <div class="panel">
+            <h3>Local users</h3>
+            <p class="muted">User management requires an authenticated administrator session. Actions are enforced by the backend.</p>
+            <div class="table-wrap"><table>
+              <thead><tr><th>ID</th><th>Username</th><th>Role</th><th>Active</th><th>Last login</th></tr></thead>
+              <tbody id="sec-users"><tr><td colspan="5">Sign in to load users.</td></tr></tbody>
+            </table></div>
+            <div class="filters" style="margin-top:10px">
+              <input id="sec-target-user" placeholder="Selected user ID" style="max-width:140px">
+              <select id="sec-new-user-role"></select>
+              <button id="sec-user-role" class="secondary" data-permission="user.manage">Set role</button>
+              <button id="sec-user-disable" class="secondary" data-permission="user.manage">Disable</button>
+              <button id="sec-user-enable" class="secondary" data-permission="user.manage">Enable</button>
+            </div>
           </div>
-          <label>Reset password for user ID<input id="sec-reset-user" style="max-width:120px" autocomplete="off"></label>
-          <label>New password<input id="sec-reset-pass" type="password" autocomplete="new-password"></label>
-          <div class="actions"><button id="sec-user-reset" class="secondary" data-permission="user.manage">Reset password</button></div>
+          <div class="panel">
+            <h3>Create user</h3>
+            <label>Username<input id="sec-new-user" autocomplete="off"></label>
+            <label>Password (minimum 6 characters)<input id="sec-new-pass" type="password" autocomplete="new-password"></label>
+            <label>Role<select id="sec-new-role"></select></label>
+            <div class="actions"><button id="sec-user-create" data-permission="user.manage">Create user</button></div>
+            <hr style="border:none;border-top:1px solid #e5e7eb;margin:14px 0">
+            <h3>Reset password</h3>
+            <label>User ID<input id="sec-reset-user" style="max-width:140px" autocomplete="off"></label>
+            <label>New password<input id="sec-reset-pass" type="password" autocomplete="new-password"></label>
+            <div class="actions"><button id="sec-user-reset" class="secondary" data-permission="user.manage">Reset password</button></div>
+            <p class="muted">Resetting a password invalidates that user's sessions.</p>
+          </div>
         </div>
         <div class="panel">
           <h3>Roles and permissions</h3>
-          <pre id="sec-roles">Sign in to load roles.</pre>
-          <div class="filters">
-            <input id="sec-perm-role" placeholder="Role" style="max-width:150px">
-            <input id="sec-perm-name" placeholder="Permission" style="max-width:210px">
+          <p class="muted">Role definitions are preserved. Permission changes are audited and enforced by the backend.</p>
+          <div id="sec-roles-table-wrap" class="table-wrap"><table>
+            <thead><tr><th>Role</th><th>Permissions (count)</th><th>Details</th></tr></thead>
+            <tbody id="sec-roles-table"><tr><td colspan="3">Sign in to load roles.</td></tr></tbody>
+          </table></div>
+          <div class="filters" style="margin-top:10px">
+            <input id="sec-perm-role" placeholder="Role (e.g. technician)" style="max-width:180px">
+            <input id="sec-perm-name" placeholder="Permission (e.g. audit.view)" style="max-width:240px">
             <label class="checkline"><input type="checkbox" id="sec-perm-enabled" checked> Enabled</label>
             <button id="sec-perm-set" class="secondary" data-permission="user.manage">Update permission</button>
           </div>
         </div>
       </div>
 
-      <div class="grid two">
-        <div class="panel">
-          <h3>Secure settings</h3>
-          <pre id="sec-settings">Sign in to load settings.</pre>
-          <div class="filters">
-            <input id="sec-setting-key" placeholder="Setting key" style="max-width:250px">
-            <input id="sec-setting-value" placeholder="Value" style="max-width:180px">
-            <button id="sec-setting-set" class="secondary" data-permission="settings.write">Update setting</button>
+      <div class="admin-tab" id="admin-security">
+        <div class="grid two">
+          <div class="panel">
+            <h3>Security configuration</h3>
+            <div class="admin-kv">
+              <div><span>Authentication mode</span><strong id="adm-sec-auth-mode">—</strong><small class="muted">How access is enforced for this local installation.</small></div>
+              <div><span>Password hashing</span><strong id="adm-sec-hash">—</strong><small class="muted">Stored passwords are hashed; plaintext passwords are never stored.</small></div>
+              <div><span>Session token storage</span><strong id="adm-sec-token">—</strong><small class="muted">Only a digest is stored server-side.</small></div>
+              <div><span>Session timeout</span><strong id="adm-sec-ttl">—</strong><small class="muted">Issued sessions expire automatically.</small></div>
+              <div><span>Failed login limit</span><strong id="adm-sec-fails">—</strong><small class="muted">Repeated failures trigger temporary lockout.</small></div>
+              <div><span>Lockout duration</span><strong id="adm-sec-lockout">—</strong><small class="muted">Temporary protection against brute-force attempts.</small></div>
+              <div><span>Minimum password length</span><strong id="adm-sec-minpw">—</strong><small class="muted">Enforced when setting/changing passwords.</small></div>
+              <div><span>Bootstrap status</span><strong id="adm-sec-bootstrap">—</strong><small class="muted">Bootstrap is only for the first local administrator.</small></div>
+              <div><span>Device modification</span><strong id="adm-sec-devmod">Disabled</strong><small class="muted">Administration does not modify connected devices.</small></div>
+            </div>
           </div>
-          <pre id="sec-secrets">Secret references are masked.</pre>
+          <div class="panel">
+            <h3>Deployment readiness</h3>
+            <p class="muted">Checks are read-only and confirm local prerequisites. A warning does not always block use.</p>
+            <div id="adm-health-summary" class="admin-health-summary">Load administration to run checks.</div>
+            <div class="table-wrap" style="margin-top:10px"><table>
+              <thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead>
+              <tbody id="adm-health-table"><tr><td colspan="3">No readiness data loaded.</td></tr></tbody>
+            </table></div>
+          </div>
         </div>
         <div class="panel">
-          <h3>Deployment readiness</h3>
-          <pre id="sec-health">Load administration to run checks.</pre>
+          <h3>Secure settings (administrator)</h3>
+          <p class="muted">Settings changes are audited. Secret values are masked; only reference/status is shown.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Key</th><th>Value</th></tr></thead>
+            <tbody id="adm-settings-table"><tr><td colspan="2">Sign in to load settings.</td></tr></tbody>
+          </table></div>
+          <div class="filters" style="margin-top:10px">
+            <input id="sec-setting-key" placeholder="Setting key" style="max-width:260px">
+            <input id="sec-setting-value" placeholder="Value" style="max-width:200px">
+            <button id="sec-setting-set" class="secondary" data-permission="settings.write">Update setting</button>
+          </div>
+          <p class="muted" style="margin-top:10px">Secret references:</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Name</th><th>Status</th></tr></thead>
+            <tbody id="adm-secrets-table"><tr><td colspan="2">Sign in to load secret status.</td></tr></tbody>
+          </table></div>
         </div>
       </div>
 
-      <div class="grid two">
+      <div class="admin-tab" id="admin-audit">
         <div class="panel">
-          <h3>Backups</h3>
-          <div class="filters"><input id="sec-backup-label" placeholder="Optional label"><button id="sec-backup-create" data-permission="backup.create">Create backup</button></div>
-          <div class="table-wrap"><table>
-            <thead><tr><th>ID</th><th>Created</th><th>Status</th><th>DB version</th></tr></thead>
-            <tbody id="sec-backups"><tr><td colspan="4">Sign in to load backups.</td></tr></tbody>
-          </table></div>
-          <div class="actions">
-            <button id="sec-backup-validate" class="secondary" data-permission="backup.validate">Validate selected</button>
-            <button id="sec-backup-restore" class="danger" data-permission="backup.restore">Restore selected</button>
-          </div>
-          <label class="checkline"><input type="checkbox" id="sec-backup-confirm"> I explicitly confirm restoring the selected backup</label>
-          <p class="muted">Restore requires permission, explicit confirmation, manifest/checksum validation and a pre-restore safety backup. It overwrites local application data only — never a device.</p>
-          <pre id="sec-backup-status">No backup action performed.</pre>
-        </div>
-        <div class="panel">
-          <h3>Security audit</h3>
+          <h3>Security audit log</h3>
+          <p class="muted">Append-only, hash-chained audit events. Records cannot be edited or deleted; corrections are appended as annotations.</p>
           <div class="filters">
-            <button id="sec-audit-load" class="secondary" data-permission="audit.view">Load recent events</button>
+            <input id="adm-audit-action" placeholder="Action contains (e.g. auth.login)" style="max-width:240px">
+            <input id="adm-audit-actor" placeholder="Actor" style="max-width:160px">
+            <select id="adm-audit-outcome" style="max-width:170px">
+              <option value="">Any outcome</option>
+              <option value="success">success</option>
+              <option value="failed">failed</option>
+              <option value="blocked">blocked</option>
+              <option value="created">created</option>
+              <option value="updated">updated</option>
+              <option value="recorded">recorded</option>
+              <option value="verified">verified</option>
+            </select>
+            <select id="adm-audit-limit" style="max-width:120px">
+              <option value="50">50 rows</option>
+              <option value="200" selected>200 rows</option>
+              <option value="500">500 rows</option>
+            </select>
+            <button id="sec-audit-load" class="secondary" data-permission="audit.view">Load audit events</button>
             <button id="sec-audit-verify" class="secondary" data-permission="audit.view">Verify hash chain</button>
           </div>
-          <pre id="sec-audit">Sign in to load audit events.</pre>
+          <p id="adm-audit-status" class="muted" role="status">Sign in to load audit events.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Time</th><th>Actor</th><th>Role</th><th>Action</th><th>Outcome</th><th>Target</th></tr></thead>
+            <tbody id="adm-audit-table"><tr><td colspan="6">No audit events loaded.</td></tr></tbody>
+          </table></div>
         </div>
       </div>
+
+      <div class="admin-tab" id="admin-backups">
+        <div class="grid two">
+          <div class="panel">
+            <h3>Backup status</h3>
+            <div class="admin-kv">
+              <div><span>Last backup</span><strong id="adm-backup-last">Not loaded</strong></div>
+              <div><span>Last backup status</span><strong id="adm-backup-last-status">—</strong></div>
+              <div><span>Backups recorded</span><strong id="adm-backup-count">—</strong></div>
+              <div><span>Scope</span><strong id="adm-backup-scope">Local app data only</strong><small class="muted">Never modifies a connected device.</small></div>
+            </div>
+            <div class="filters" style="margin-top:10px"><input id="sec-backup-label" placeholder="Optional label (e.g. before update)"><button id="sec-backup-create" data-permission="backup.create">Create backup</button></div>
+            <p id="sec-backup-status" class="muted" role="status">No backup action performed.</p>
+          </div>
+          <div class="panel">
+            <h3>Restore backup</h3>
+            <p class="muted">Restore requires permission, explicit confirmation, manifest/checksum validation and a pre-restore safety backup. It overwrites local application data only.</p>
+            <label>Selected backup ID<input id="adm-backup-selected" placeholder="Select from the list" readonly></label>
+            <div class="actions">
+              <button id="sec-backup-validate" class="secondary" data-permission="backup.validate">Validate selected</button>
+              <button id="sec-backup-restore" class="danger" data-permission="backup.restore">Restore selected</button>
+            </div>
+            <label class="checkline"><input type="checkbox" id="sec-backup-confirm"> I explicitly confirm restoring the selected backup</label>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>Available backups</h3>
+          <p class="muted">Select a row to validate or restore it.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>ID</th><th>Created</th><th>Status</th><th>Label</th><th>DB version</th></tr></thead>
+            <tbody id="sec-backups"><tr><td colspan="5">Sign in to load backups.</td></tr></tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <div class="admin-tab" id="admin-advanced">
+        <div class="panel">
+          <h3>Advanced diagnostics (authorised)</h3>
+          <p class="muted">Raw technical configuration/status for troubleshooting. Hidden from the normal administration flow; sensitive values are redacted by the backend. Do not share secrets.</p>
+          <div class="actions"><button id="adm-copy-diag" class="secondary" type="button">Copy diagnostics JSON</button></div>
+          <details class="admin-details" open>
+            <summary>Authentication status (raw)</summary>
+            <pre id="sec-auth-status">Loading authentication status…</pre>
+          </details>
+          <details class="admin-details">
+            <summary>Administration capabilities (raw)</summary>
+            <pre id="sec-status">Load to inspect capabilities.</pre>
+          </details>
+          <details class="admin-details">
+            <summary>Roles and permissions (raw)</summary>
+            <pre id="sec-roles">Sign in to load roles.</pre>
+          </details>
+          <details class="admin-details">
+            <summary>Settings (raw)</summary>
+            <pre id="sec-settings">Sign in to load settings.</pre>
+          </details>
+          <details class="admin-details">
+            <summary>Secret references (raw)</summary>
+            <pre id="sec-secrets">Secret references are masked.</pre>
+          </details>
+          <details class="admin-details">
+            <summary>Deployment readiness (raw)</summary>
+            <pre id="sec-health">Load administration to run checks.</pre>
+          </details>
+          <details class="admin-details">
+            <summary>Audit events (raw, last load)</summary>
+            <pre id="sec-audit">Sign in to load audit events.</pre>
+          </details>
+        </div>
+      </div>
+
+      <p id="sec-identity" class="muted" style="margin-top:10px">Session: not authenticated</p>
     </section>
     <section class="tab" id="about">
       <p class="safety-inline">Local release evidence only. Version, build and commit metadata come from the running application; commit data is shown only when a local Git checkout is available.</p>
