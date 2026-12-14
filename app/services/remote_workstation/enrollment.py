@@ -79,6 +79,7 @@ class QREnrollmentManager:
             "state": "waiting",
             "expires_in": self.ttl_seconds,
             "payload": payload,
+            "deep_link": "penrose://enroll?" + urlencode({key: payload[key] for key in ("attempt_id", "session_id", "endpoint", "token")}),
             "qr_data_url": self._qr_data_url(payload),
         }
 
@@ -89,7 +90,8 @@ class QREnrollmentManager:
         except ImportError as exc:
             raise EnrollmentError("QR support is unavailable; install the project dependencies") from exc
         encoded = __import__("json").dumps(payload, separators=(",", ":"), sort_keys=True)
-        image = qrcode.make(encoded)
+        link = "penrose://enroll?" + urlencode({key: payload[key] for key in ("attempt_id", "session_id", "endpoint", "token")})
+        image = qrcode.make(link)
         buffer = io.BytesIO()
         image.save(buffer, format="PNG")
         return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
