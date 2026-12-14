@@ -118,6 +118,8 @@ class HardwareRoutes:
             asset_hash = board.get("asset_sha256")
             if not asset_path or not asset_hash:
                 raise APIError(409, "No rights-cleared board image is curated for this exact revision.")
+            if board.get("asset_side") != side:
+                raise APIError(409, "A verified image for the selected PCB side is not curated.")
             root = catalogue_path.parent.resolve()
             asset = (root / asset_path).resolve()
             if root not in asset.parents or not asset.is_file():
