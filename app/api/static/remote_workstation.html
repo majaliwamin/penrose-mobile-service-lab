@@ -246,6 +246,17 @@ async function apiPost(path, payload) {
   return data;
 }
 function setText(id, value) { const node = $(id); if (node) node.textContent = value; }
+function updateHardwareIntelLink() {
+  const link = $("hardwareIntelLink");
+  if (!link) return;
+  const sessionId = state.session?.session_id;
+  link.href = sessionId
+    ? "/hardware?remote_session_id=" + encodeURIComponent(sessionId)
+    : "/hardware";
+  link.setAttribute("aria-label", sessionId
+    ? "Open Hardware Intelligence with the current remote session device evidence"
+    : "Open Hardware Intelligence");
+}
 function badge(id, text, kind) {
   const node = $(id); if (!node) return;
   node.className = "badge" + (kind ? " " + kind : "");
@@ -385,6 +396,7 @@ async function openSession() {
       diagnostic_session_id: diagnostic === "" ? null : diagnostic,
     });
     state.session = session;
+    updateHardwareIntelLink();
     state.sessionToken = session.session_token || state.sessionToken;
     setText("sessionState", `Session ${session.session_id} opened for ${session.device.model || "device"}. Next: start mirroring and approve the handset dialog.`);
     notice(session.next || "Session open.", "info");
@@ -417,6 +429,7 @@ async function createQrEnrollment() {
         diagnostic_session_id: diagnostic === "" ? null : diagnostic,
       });
       state.session = created.session;
+      updateHardwareIntelLink();
       state.sessionToken = created.session.session_token || "";
       result = created.enrollment;
       startPolling();
