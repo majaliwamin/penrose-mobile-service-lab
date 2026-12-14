@@ -121,6 +121,9 @@ class MirrorStream:
         if not token_matches(self.token, hello.get("token_digest")):
             self.close()
             raise StreamError("the device stream token did not match this session")
+        if hello.get("session_id") != self.session_id:
+            self.close()
+            raise StreamError("the device stream identified a different session")
         self._hello = dict(hello)
         self._config = {
             "width": hello["width"],
