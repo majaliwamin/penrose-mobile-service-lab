@@ -46,6 +46,13 @@ class RemoteWorkstationRoutes:
             identity = self._identity(query=query, permission="diagnostics.view")
             evidence_id = self._remote_part(path, 3)
             return self._remote_evidence_record(identity, evidence_id)
+        if path.startswith("/api/remote/sessions/") and self._remote_part(path, 4) == "qr":
+            identity = self._identity(query=query, permission="diagnostics.view")
+            session_id = self._remote_part(path, 3)
+            self.remote._owned(identity, self.remote._session(session_id))
+            attempt_id = self._remote_part(path, 5)
+            if self._remote_part(path, 6) == "status":
+                return self.remote.enrollment.status(attempt_id, session_id=session_id)
         if path.startswith("/api/remote/sessions/"):
             identity = self._identity(query=query, permission="diagnostics.view")
             session_id = self._remote_part(path, 3)
@@ -77,10 +84,44 @@ class RemoteWorkstationRoutes:
                 case_reference=body.get("case_reference"),
                 diagnostic_session_id=body.get("diagnostic_session_id"),
             )
+        if path == "/api/remote/enrollment/redeem":
+            try:
+                return 200, service.enrollment.redeem(
+                    attempt_id=body.get("attempt_id"),
+                    token=body.get("token"),
+                    session_id=body.get("session_id"),
+                )
+            except ValueError as exc:
+                raise APIError(400, str(exc)) from exc
         if not path.startswith("/api/remote/sessions/"):
             raise APIError(404, f"unknown remote workstation endpoint: {path}")
         session_id = self._remote_part(path, 3)
         action = self._remote_part(path, 4)
+        if action == "qr":
+            identity = self._identity(body=body, permission="diagnostics.run")
+            session = service._session(session_id)
+            service._owned(identity, session)
+            if session.state not in {"connected", "streaming"}:
+                raise APIError(409, "workstation session must be active before QR enrollment")
+            host = self.headers.get("Host", "").strip()
+            if not host or any(ch in host for ch in "\\r\\n/\\\\"):
+                raise APIError(400, "invalid workstation Host header")
+            endpoint = "http://" + host
+            try:
+                return 201, service.enrollment.create(
+                    session_id=session_id, actor=identity["actor"], endpoint=endpoint
+                )
+            except ValueError as exc:
+                raise APIError(503, str(exc)) from exc
+        if action == "qr" and self._remote_part(path, 5) == "cancel":
+            identity = self._identity(body=body, permission="diagnostics.run")
+            service._owned(identity, service._session(session_id))
+            try:
+                return 200, service.enrollment.cancel(
+                    self._remote_part(path, 5), session_id=session_id
+                )
+            except ValueError as exc:
+                raise APIError(404, str(exc)) from exc
         if action == "start":
             identity = self._identity(body=body, permission="diagnostics.run")
             return 200, service.start(identity, session_id)
