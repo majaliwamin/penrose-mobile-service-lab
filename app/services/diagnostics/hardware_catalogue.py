@@ -110,6 +110,10 @@ def validate_hardware_catalogue(payload: Any) -> dict[str, list[dict[str, Any]]]
                 raise ValueError(f"{prefix}.asset_path must stay inside the catalogue asset directory.")
             if not board.get("asset_sha256"):
                 raise ValueError(f"{prefix}.asset_sha256 is required when an asset_path is supplied.")
+            if board.get("asset_side") not in {"front", "back"}:
+                raise ValueError(f"{prefix}.asset_side must be front or back when an asset_path is supplied.")
+        elif board.get("asset_side") is not None:
+            raise ValueError(f"{prefix}.asset_side requires an asset_path.")
         if board.get("asset_sha256") is not None and not re.fullmatch(
             r"[0-9a-fA-F]{64}", str(board["asset_sha256"])
         ):
