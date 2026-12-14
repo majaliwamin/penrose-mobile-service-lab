@@ -120,9 +120,14 @@ class PhysicalPCBVerificationService:
             supplied = _required_text(payload.get(field), field)
             detected = detected_identity.get(field)
             if not detected or supplied.casefold() != detected.casefold():
-                raise PCBVerificationError(
-                    f"{field} must exactly match the currently detected connected device."
-                )
+                if identity_source == "qr_agent_reported_model_and_technician_variant_pending_review":
+                    message = (
+                        f"{field} must match the QR-reported or technician-entered "
+                        "identity value; independent review is still required."
+                    )
+                else:
+                    message = f"{field} must exactly match the currently detected connected device."
+                raise PCBVerificationError(message)
             identity[field] = supplied
         board_revision = _required_text(payload.get("board_revision"), "board_revision", 120)
         pcb_marking = _required_text(payload.get("pcb_marking"), "pcb_marking", 500)
