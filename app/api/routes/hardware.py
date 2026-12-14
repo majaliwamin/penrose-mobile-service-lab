@@ -139,6 +139,8 @@ class HardwareRoutes:
             asset = (root / asset_path).resolve()
             if root not in asset.parents or not asset.is_file():
                 raise APIError(409, "The curated board image asset is missing or outside the catalogue asset directory.")
+            if asset.stat().st_size > 20 * 1024 * 1024:
+                raise APIError(413, "The curated board image exceeds the 20 MiB viewer limit.")
             import base64
             import hashlib
             import mimetypes
