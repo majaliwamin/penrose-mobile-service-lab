@@ -236,7 +236,7 @@ async function loadVerificationTargets(){
    if(!pcbTargets.length){const option=document.createElement("option");option.value="";option.textContent="No active QR handset or fresh ADB device";select.append(option);}
    pcbTargets.forEach(target=>{const option=document.createElement("option");option.value=target.device_ref;option.textContent=target.manufacturer+" "+target.model+" · "+target.variant+" · "+target.transport;select.append(option);});
   }
-  select.addEventListener("change",fillPcbTarget);fillPcbTarget();
+  select.onchange=fillPcbTarget;fillPcbTarget();
  }catch(error){const option=document.createElement("option");option.value="";option.textContent="Unable to load connected devices";select.append(option);$("#pcbSubmitStatus").textContent=error.message;}
 }
 async function submitPcbEvidence(){
@@ -291,13 +291,13 @@ renderComponents();$("#provenance").textContent=JSON.stringify({sources:catalogu
 await loadBoardImage();
 status.textContent=catalogue.boards.length?catalogue.boards.length+" verified board record(s) loaded.":"Catalogue is valid but empty. No motherboard image or component location will be fabricated.";
 }catch(e){status.textContent="Unable to load catalogue: "+e.message;}}
-$("#refresh").addEventListener("click",load);$("#board").addEventListener("change",()=>{renderComponents();loadBoardImage();});$("#verificationRecord").addEventListener("change",loadBoardImage);$("#side").addEventListener("change",()=>{renderComponents();loadBoardImage();});$("#search").addEventListener("input",renderComponents);
+$("#refresh").addEventListener("click",async()=>{await load();await loadRemoteSessionEvidence();await loadVerificationTargets();await loadVerificationRecords();});$("#board").addEventListener("change",()=>{renderComponents();loadBoardImage();});$("#verificationRecord").addEventListener("change",loadBoardImage);$("#side").addEventListener("change",()=>{renderComponents();loadBoardImage();});$("#search").addEventListener("input",renderComponents);
 $("#plus").addEventListener("click",()=>{scale=Math.min(4,scale*1.2);view();});$("#minus").addEventListener("click",()=>{scale=Math.max(.5,scale/1.2);view();});
 $("#reset").addEventListener("click",()=>{scale=1;offset={x:0,y:0};view();});
 $("#stage").addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,ox:offset.x,oy:offset.y};e.currentTarget.setPointerCapture(e.pointerId);});
 $("#stage").addEventListener("pointermove",e=>{if(!drag)return;offset={x:drag.ox+e.clientX-drag.x,y:drag.oy+e.clientY-drag.y};view();});
 $("#stage").addEventListener("pointerup",()=>drag=null);$("#stage").addEventListener("pointercancel",()=>drag=null);
-load();loadRemoteSessionEvidence();
+load();loadRemoteSessionEvidence().then(loadBoardImage);
 loadDeviceEvidence();loadVerificationTargets();loadVerificationRecords();$("#submitPcbEvidence").addEventListener("click",submitPcbEvidence);
 </script>
 </body></html>
