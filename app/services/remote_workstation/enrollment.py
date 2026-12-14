@@ -1,0 +1,142 @@
+"""Short-lived, single-use QR enrollment attempts for remote workstation sessions.
+
+This module creates enrollment credentials only. A successful redemption is
+NOT treated as a connected device; the transport handshake must still verify
+the agent before the workstation may mark a device connected.
+"""
+from __future__ import annotations
+
+import base64
+import io
+import secrets
+import threading
+import time
+import uuid
+from dataclasses import dataclass
+from urllib.parse import urlencode
+
+
+class EnrollmentError(ValueError):
+    pass
+
+
+@dataclass
+class EnrollmentAttempt:
+    attempt_id: str
+    session_id: str
+    actor: str
+    token_digest: str
+    created: float
+    expires: float
+    state: str = "waiting"
+
+
+class QREnrollmentManager:
+    """In-memory enrollment attempts; secrets are stored only as SHA-256 digests."""
+
+    def __init__(self, *, ttl_seconds: int = 180, clock=time.monotonic):
+        self.ttl_seconds = max(120, min(int(ttl_seconds), 300))
+        self._clock = clock
+        self._attempts: dict[str, EnrollmentAttempt] = {}
+        self._lock = threading.RLock()
+
+    @staticmethod
+    def _digest(token: str) -> str:
+        import hashlib
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    def create(self, *, session_id: str, actor: str, endpoint: str) -> dict:
+        if not session_id or not actor or not endpoint.startswith(("http://", "https://")):
+            raise EnrollmentError("session, actor and an HTTP(S) endpoint are required")
+        now = self._clock()
+        token = secrets.token_urlsafe(32)
+        attempt_id = str(uuid.uuid4())
+        attempt = EnrollmentAttempt(
+            attempt_id=attempt_id,
+            session_id=str(session_id),
+            actor=str(actor),
+            token_digest=self._digest(token),
+            created=now,
+            expires=now + self.ttl_seconds,
+        )
+        with self._lock:
+            for old in self._attempts.values():
+                if old.session_id == str(session_id) and old.state == "waiting":
+                    old.state = "superseded"
+            self._attempts[attempt_id] = attempt
+        payload = {
+            "version": 1,
+            "type": "penrose-workstation-enrollment",
+            "attempt_id": attempt_id,
+            "session_id": str(session_id),
+            "endpoint": endpoint.rstrip("/"),
+            "token": token,
+            "expires_in": self.ttl_seconds,
+        }
+        return {
+            "attempt_id": attempt_id,
+            "session_id": str(session_id),
+            "state": "waiting",
+            "expires_in": self.ttl_seconds,
+            "payload": payload,
+            "qr_data_url": self._qr_data_url(payload),
+        }
+
+    @staticmethod
+    def _qr_data_url(payload: dict) -> str:
+        try:
+            import qrcode
+        except ImportError as exc:
+            raise EnrollmentError("QR support is unavailable; install the project dependencies") from exc
+        encoded = __import__("json").dumps(payload, separators=(",", ":"), sort_keys=True)
+        image = qrcode.make(encoded)
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+    def status(self, attempt_id: str, *, session_id: str) -> dict:
+        with self._lock:
+            attempt = self._attempts.get(str(attempt_id))
+            if attempt is None or attempt.session_id != str(session_id):
+                raise EnrollmentError("enrollment attempt was not found")
+            self._expire(attempt)
+            return {
+                "attempt_id": attempt.attempt_id,
+                "session_id": attempt.session_id,
+                "state": attempt.state,
+                "expires_in": max(0, int(attempt.expires - self._clock())),
+            }
+
+    def redeem(self, *, attempt_id: str, token: str, session_id: str) -> dict:
+        if not isinstance(token, str) or len(token) < 32:
+            raise EnrollmentError("invalid enrollment token")
+        with self._lock:
+            attempt = self._attempts.get(str(attempt_id))
+            if attempt is None or attempt.session_id != str(session_id):
+                raise EnrollmentError("enrollment attempt was not found")
+            self._expire(attempt)
+            if attempt.state != "waiting":
+                raise EnrollmentError("enrollment attempt is no longer usable")
+            import hashlib
+            import hmac
+            if not hmac.compare_digest(attempt.token_digest, self._digest(token)):
+                raise EnrollmentError("invalid enrollment token")
+            attempt.state = "redeemed"
+            return {
+                "attempt_id": attempt.attempt_id,
+                "session_id": attempt.session_id,
+                "state": "redeemed",
+            }
+
+    def cancel(self, attempt_id: str, *, session_id: str) -> dict:
+        with self._lock:
+            attempt = self._attempts.get(str(attempt_id))
+            if attempt is None or attempt.session_id != str(session_id):
+                raise EnrollmentError("enrollment attempt was not found")
+            if attempt.state == "waiting":
+                attempt.state = "cancelled"
+            return {"attempt_id": attempt.attempt_id, "state": attempt.state}
+
+    def _expire(self, attempt: EnrollmentAttempt) -> None:
+        if attempt.state == "waiting" and self._clock() >= attempt.expires:
+            attempt.state = "expired"
