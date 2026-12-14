@@ -450,7 +450,7 @@ class RemoteWorkstationService:
         )
         return payload
 
-    def prepare_lan_enrollment(self, identity, session_id):
+    def prepare_lan_enrollment(self, identity, session_id, *, advertised_host=None):
         """Open a one-shot LAN socket and verify the agent's existing stream hello."""
         self._enabled()
         self._require(identity, CONTROL_PERMISSION)
@@ -514,7 +514,11 @@ class RemoteWorkstationService:
                 "could not open a LAN listener; check workstation firewall and port permissions"
             ) from exc
         session.lan_listener = listener
-        return {"host": listener.host, "port": listener.port, "state": "waiting"}
+        return {
+            "host": str(advertised_host or listener.host),
+            "port": listener.port,
+            "state": "waiting",
+        }
 
     def _device_for(self, device_ref):
         summaries = self.adb.devices()
