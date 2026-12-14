@@ -176,6 +176,12 @@ def parse_hello(payload):
         "model": str(message.get("model") or "")[:80],
         "manufacturer": str(message.get("manufacturer") or "")[:80],
         "android": str(message.get("android") or "")[:20],
+        "brand": str(message.get("brand") or "")[:80],
+        "device": str(message.get("device") or "")[:80],
+        "product": str(message.get("product") or "")[:80],
+        "board": str(message.get("board") or "")[:80],
+        "hardware": str(message.get("hardware") or "")[:80],
+        "build_id": str(message.get("build_id") or "")[:80],
     }
     return result
 
