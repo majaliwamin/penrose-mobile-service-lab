@@ -21,7 +21,9 @@ from app.services.connectivity.validation import stable_device_id
 
 from .adb import ADBClient, ADBCommandError, ADBError, ADBUnavailable, is_mp4
 from .config import RemoteWorkstationConfig
+from .enrollment import QREnrollmentManager
 from .evidence import EvidenceError, EvidenceStore, validate_case_reference
+from .lan import LanStreamListener
 from .mapping import (
     FrameGeometry,
     MappingError,
@@ -29,8 +31,6 @@ from .mapping import (
     panel_dimensions,
 )
 from .stream import MirrorStream, StreamError
-from .enrollment import QREnrollmentManager
-from .lan import LanStreamListener
 
 VIEW_PERMISSION = "diagnostics.view"
 CONTROL_PERMISSION = "diagnostics.run"
