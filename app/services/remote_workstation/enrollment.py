@@ -142,6 +142,13 @@ class QREnrollmentManager:
                 "session_token": attempt.session_token,
             }
 
+    def mark_connected(self, session_id: str) -> None:
+        """Advance a redeemed attempt only after the stream handshake succeeds."""
+        with self._lock:
+            for attempt in self._attempts.values():
+                if attempt.session_id == str(session_id) and attempt.state == "redeemed":
+                    attempt.state = "connected"
+
     def cancel(self, attempt_id: str, *, session_id: str) -> dict:
         with self._lock:
             attempt = self._attempts.get(str(attempt_id))
