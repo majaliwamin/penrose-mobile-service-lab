@@ -698,6 +698,9 @@ class RemoteWorkstationService:
             session, {"actor": session.actor, "role": session.role},
             reason=reason, best_effort=True,
         )
+        if session.lan_listener is not None:
+            session.lan_listener.close()
+            session.lan_listener = None
         try:
             if session.stream is not None:
                 session.stream.close()
