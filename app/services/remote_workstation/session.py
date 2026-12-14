@@ -539,7 +539,6 @@ class RemoteWorkstationService:
                     session.last_error = ""
                     session.transport = "lan_qr"
                     session.connection = "lan"
-                    session.serial = ""
                     session.device.update({
                         "model": hello.get("model") or "Android device",
                         "manufacturer": hello.get("manufacturer") or "",
