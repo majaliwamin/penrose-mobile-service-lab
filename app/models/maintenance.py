@@ -8,7 +8,7 @@ under the configured local data directory.
 import json
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -35,7 +35,7 @@ class MaintenanceJob(Base):
     __tablename__ = "maintenance_jobs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True, index=True)
     job_type: Mapped[str] = mapped_column(String(60), default="retention", nullable=False)
     scope: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     retention_days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
@@ -61,6 +61,9 @@ class MaintenanceJob(Base):
 
 class MaintenanceRun(Base):
     __tablename__ = "maintenance_runs"
+    __table_args__ = (
+        Index("ix_maintenance_runs_job_status", "job_id", "status"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     job_id: Mapped[int] = mapped_column(Integer, ForeignKey("maintenance_jobs.id"), nullable=False, index=True)

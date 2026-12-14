@@ -20,6 +20,7 @@ from .firmware import (
     SignatureStatus,
     SourceClassification,
 )
+from .identity_email import EmailVerificationChallenge, IdentityEmail
 from .maintenance import MaintenanceJob, MaintenanceRun
 from .pilot import (
     FeedbackDisposition,
@@ -80,9 +81,11 @@ __all__ = [
     "DiagnosticSession",
     "DiagnosticSetting",
     "EmailRegistration",
+    "EmailVerificationChallenge",
     "FeedbackDisposition",
     "FirmwareFormat",
     "FirmwarePackage",
+    "IdentityEmail",
     "KnownLimitation",
     "MaintenanceJob",
     "MaintenanceRun",

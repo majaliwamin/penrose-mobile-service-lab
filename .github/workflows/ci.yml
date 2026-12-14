@@ -48,11 +48,14 @@ jobs:
         run: |
           python -m alembic upgrade head
           python -m alembic current | tee alembic-current.txt
-          grep -q "010_verified_identity_emails (head)" alembic-current.txt
+          grep -q "011_schema_alignment (head)" alembic-current.txt
           python -m alembic downgrade 005_phase11
           python -m alembic upgrade head
           python -m alembic current | tee alembic-current-final.txt
-          grep -q "010_verified_identity_emails (head)" alembic-current-final.txt
+          grep -q "011_schema_alignment (head)" alembic-current-final.txt
+
+      - name: Schema matches models
+        run: python -m alembic check
 
       - name: Tests
         run: python -m pytest -q

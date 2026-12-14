@@ -9,7 +9,16 @@ by Phase 10.
 import json
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -193,11 +202,13 @@ class QAOverride(Base):
 
 class CaseIndex(Base):
     __tablename__ = "case_index"
+    __table_args__ = (
+        UniqueConstraint("repair_record_id", name="uq_case_index_repair_record"),
+        Index("ix_case_index_repair_record_id", "repair_record_id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    repair_record_id: Mapped[int] = mapped_column(
-        ForeignKey("repair_records.id"), index=True, unique=True
-    )
+    repair_record_id: Mapped[int] = mapped_column(ForeignKey("repair_records.id"))
     plan_id: Mapped[int | None] = mapped_column(ForeignKey("repair_plans.id"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
@@ -278,7 +289,7 @@ class QualityAuditEvent(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
-    actor: Mapped[str] = mapped_column(String(80))
+    actor: Mapped[str] = mapped_column(String(80), index=True)
     role: Mapped[str] = mapped_column(String(40), default="unknown")
     repair_record_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     action: Mapped[str] = mapped_column(String(120), index=True)
