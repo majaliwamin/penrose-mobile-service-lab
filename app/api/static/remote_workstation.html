@@ -344,13 +344,16 @@ function currentDevice() {
 }
 
 function renderIdentity() {
-  const device = currentDevice() || (state.session?.device ? {
-    ...state.session.device,
-    state: state.session.state,
-    pairing: "QR enrolled",
-    connection: state.session.device.connection || "LAN",
-    transport: state.session.device.transport || "QR LAN",
-  } : null);
+  const sessionDevice=state.session?.device||null;
+  const isQrSession=String(sessionDevice?.device_ref||"").startsWith("qr-rs-");
+  const fallbackDevice=sessionDevice?{
+    ...sessionDevice,
+    state:state.session.state,
+    pairing:isQrSession?"QR enrolled":"workstation session",
+    connection:sessionDevice.connection||"LAN",
+    transport:sessionDevice.transport||"workstation",
+  }:null;
+  const device = isQrSession ? fallbackDevice : (currentDevice() || fallbackDevice);
   if (!device) { setText("identity", "No device selected."); return; }
   const session = state.session;
   const stream = session && session.stream ? session.stream : null;
