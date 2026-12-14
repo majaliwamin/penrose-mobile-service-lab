@@ -10,6 +10,7 @@ import hashlib
 import ipaddress
 import os
 import struct
+from urllib.parse import urlsplit
 
 from app.api.errors import APIError
 from app.services.remote_workstation.stream import StreamError
@@ -125,7 +126,9 @@ class RemoteWorkstationRoutes:
             if not endpoint.startswith(("http://", "https://")):
                 raise APIError(400, "PENROSE_WORKSTATION_URL must use HTTP or HTTPS")
             try:
-                rendezvous = service.prepare_lan_enrollment(identity, session_id)
+                rendezvous = service.prepare_lan_enrollment(
+                    identity, session_id, advertised_host=urlsplit(endpoint).hostname
+                )
                 return 201, service.enrollment.create(
                     session_id=session_id,
                     actor=identity["actor"],
