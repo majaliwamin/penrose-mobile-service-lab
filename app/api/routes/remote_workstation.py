@@ -113,7 +113,7 @@ class RemoteWorkstationRoutes:
                 )
             except ValueError as exc:
                 raise APIError(503, str(exc)) from exc
-        if action == "qr" and self._remote_part(path, 5) == "cancel":
+        if action == "qr" and self._remote_part(path, 6) == "cancel":
             identity = self._identity(body=body, permission="diagnostics.run")
             service._owned(identity, service._session(session_id))
             try:
