@@ -7,6 +7,8 @@ remote sessions. Capture, protocol and evidence handling stay in
 
 import base64
 import hashlib
+import ipaddress
+import os
 import struct
 
 from app.api.errors import APIError
@@ -103,10 +105,25 @@ class RemoteWorkstationRoutes:
             service._owned(identity, session)
             if session.state not in {"connected", "streaming"}:
                 raise APIError(409, "workstation session must be active before QR enrollment")
-            host = self.headers.get("Host", "").strip()
-            if not host or any(ch in host for ch in "\\r\\n/\\\\"):
-                raise APIError(400, "invalid workstation Host header")
-            endpoint = "http://" + host
+            endpoint = os.environ.get("PENROSE_WORKSTATION_URL", "").strip().rstrip("/")
+            if not endpoint:
+                host = self.headers.get("Host", "").strip()
+                if not host or any(ch in host for ch in "\\r\\n/\\\\"):
+                    raise APIError(400, "invalid workstation Host header")
+                hostname = host.rsplit(":", 1)[0].strip("[]").lower()
+                if hostname in {"localhost", "127.0.0.1", "::1"}:
+                    raise APIError(
+                        409,
+                        "QR connection needs a LAN-reachable workstation URL; open Penrose using its LAN IP or set PENROSE_WORKSTATION_URL",
+                    )
+                try:
+                    if ipaddress.ip_address(hostname).is_loopback:
+                        raise APIError(409, "QR endpoint cannot use a loopback address")
+                except ValueError:
+                    pass
+                endpoint = "http://" + host
+            if not endpoint.startswith(("http://", "https://")):
+                raise APIError(400, "PENROSE_WORKSTATION_URL must use HTTP or HTTPS")
             try:
                 return 201, service.enrollment.create(
                     session_id=session_id, actor=identity["actor"], endpoint=endpoint
