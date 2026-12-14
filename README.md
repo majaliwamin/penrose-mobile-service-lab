@@ -95,6 +95,13 @@ Non-browser clients receive the JSON API index at `/`, including the
 `/api/dashboard*`, `/api/connectivity/*`, `/api/pilot/*`, `/api/diagnostics/*`,
 `/api/repair/*`, `/api/quality/*`, `/api/auth/*` and `/api/admin/*` routes.
 
+Runtime state (SQLite database, logs, backups) defaults to
+`%LOCALAPPDATA%\Penrose\MobileServiceLab` on Windows and
+`~/.penrose-mobile-service-lab` elsewhere. Override it with `PENROSE_DATA_DIR`
+or `.\scripts\launch_api.ps1 -DataDir <path>`. Give each checkout its own
+directory when two servers run at the same time; otherwise both processes
+contend for the same database and log file.
+
 Controlled repair workflows stay blocked unless explicitly enabled for the
 local process, after reviewing the warnings and confirming authorisation:
 
