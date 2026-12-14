@@ -81,7 +81,7 @@ const token=()=>sessionStorage.getItem(SESSION_KEY)||"";
 async function api(path){const response=await fetch(path,{headers:token()?{"X-Session-Token":token()}:{}});
 const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"HTTP "+response.status);return data;}
 async function apiPost(path,payload){const headers={"Content-Type":"application/json"};if(token())headers["X-Session-Token"]=token();const response=await fetch(path,{method:"POST",headers,body:JSON.stringify(payload)});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"HTTP "+response.status);return data;}
-let catalogue=null,scale=1,offset={x:0,y:0},drag=null;
+let catalogue=null,scale=1,offset={x:0,y:0},drag=null,remoteDeviceRef=null;
 function view(){const g=$("#viewport");g.setAttribute("transform","translate("+offset.x+" "+offset.y+") translate(400 260) scale("+scale+") translate(-400 -260)");}
 function renderComponents(){const host=$("#components");host.replaceChildren();const board=$("#board").value;
 const q=$("#search").value.trim().toLowerCase();const side=$("#side").value;const rows=(catalogue?.components||[]).filter(c=>c.board_id===board&&(c.side==="both"||c.side===side||!c.side||c.side==="unknown")&&(!q||(c.name+" "+(c.circuit||"")).toLowerCase().includes(q)));
@@ -105,7 +105,8 @@ if(!board){showBoardPlaceholder("No exact-revision board reference is curated.")
 try{
 const verificationId=$("#verificationRecord").value;
 if(!verificationId){showBoardPlaceholder("Select an independently approved physical PCB record matching this exact board revision.");return;}
-const asset=await api("/api/hardware/board-image?board_id="+encodeURIComponent(board)+"&side="+encodeURIComponent(side)+"&verification_id="+encodeURIComponent(verificationId));
+if(!remoteDeviceRef){showBoardPlaceholder("Open Hardware Intelligence from the active workstation session so the evidence can be bound to this device.");return;}
+const asset=await api("/api/hardware/board-image?board_id="+encodeURIComponent(board)+"&side="+encodeURIComponent(side)+"&verification_id="+encodeURIComponent(verificationId)+"&device_ref="+encodeURIComponent(remoteDeviceRef));
 const group=$("#viewport");group.replaceChildren();
 const image=document.createElementNS("http://www.w3.org/2000/svg","image");
 image.setAttribute("x","35");image.setAttribute("y","30");image.setAttribute("width","730");image.setAttribute("height","460");image.setAttribute("preserveAspectRatio","xMidYMid meet");image.setAttribute("href",asset.data_uri);group.append(image);
@@ -121,6 +122,7 @@ async function loadRemoteSessionEvidence(){
  try{
   const session=await api("/api/remote/sessions/"+encodeURIComponent(sessionId));
   const device=session.device||{};
+  remoteDeviceRef=device.device_ref||null;
   const fields=[
    ["Session",session.session_id||"Not reported"],
    ["Session state",session.state||"Not reported"],
