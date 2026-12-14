@@ -171,10 +171,13 @@ class HardwareRoutes:
                 device = session.get("device") or {}
                 if session.get("state") != "streaming":
                     raise APIError(409, "The QR handset must be actively connected before submitting PCB evidence.")
+                supplied_variant = body.get("variant")
+                if not isinstance(supplied_variant, str) or not supplied_variant.strip():
+                    raise APIError(400, "Enter the handset variant from its label or an authoritative service reference.")
                 detected = {
                     "manufacturer": device.get("manufacturer") or "",
                     "model": device.get("model") or "",
-                    "variant": body.get("variant") or "",
+                    "variant": supplied_variant.strip(),
                 }
                 if not detected["manufacturer"] or not detected["model"]:
                     raise APIError(409, "The QR handset has not reported manufacturer and model build identity.")
