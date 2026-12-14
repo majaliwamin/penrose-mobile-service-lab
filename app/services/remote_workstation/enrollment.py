@@ -48,7 +48,8 @@ class QREnrollmentManager:
         import hashlib
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
-    def create(self, *, session_id: str, actor: str, endpoint: str) -> dict:
+    def create(self, *, session_id: str, actor: str, endpoint: str,
+               session_token: str, stream_host: str, stream_port: int) -> dict:
         if not session_id or not actor or not endpoint.startswith(("http://", "https://")):
             raise EnrollmentError("session, actor and an HTTP(S) endpoint are required")
         now = self._clock()
@@ -98,7 +99,7 @@ class QREnrollmentManager:
         except ImportError as exc:
             raise EnrollmentError("QR support is unavailable; install the project dependencies") from exc
         encoded = __import__("json").dumps(payload, separators=(",", ":"), sort_keys=True)
-        link = "penrose://enroll?" + urlencode({key: payload[key] for key in ("attempt_id", "session_id", "endpoint", "token")})
+        link = "penrose://enroll?" + urlencode({key: payload[key] for key in ("attempt_id", "session_id", "endpoint", "token", "stream_host", "stream_port")})
         image = qrcode.make(link)
         buffer = io.BytesIO()
         image.save(buffer, format="PNG")
@@ -136,6 +137,9 @@ class QREnrollmentManager:
                 "attempt_id": attempt.attempt_id,
                 "session_id": attempt.session_id,
                 "state": "redeemed",
+                "stream_host": attempt.stream_host,
+                "stream_port": attempt.stream_port,
+                "session_token": attempt.session_token,
             }
 
     def cancel(self, attempt_id: str, *, session_id: str) -> dict:
