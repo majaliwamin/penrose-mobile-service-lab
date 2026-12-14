@@ -1,5 +1,4 @@
 """LAN socket adoption and authenticated hello checks for QR transport."""
-import json
 import socket
 import threading
 
