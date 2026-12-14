@@ -9,9 +9,13 @@ import android.os.Build;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.Closeable;
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -30,6 +34,8 @@ final class AgentServer implements EncoderPipeline.Sink {
     private final Context context;
     private final MediaProjection projection;
     private final String socketName;
+    private final String lanHost;
+    private final int lanPort;
     private final String token;
     private final String sessionId;
     private final int bitrate;
@@ -39,7 +45,7 @@ final class AgentServer implements EncoderPipeline.Sink {
     private final Object writeLock = new Object();
     private volatile boolean running;
     private volatile LocalServerSocket serverSocket;
-    private volatile LocalSocket client;
+    private volatile Closeable client;
     private volatile OutputStream out;
     private volatile EncoderPipeline encoder;
     private volatile boolean clientGone;
@@ -49,7 +55,18 @@ final class AgentServer implements EncoderPipeline.Sink {
                 Runnable onFinished) {
         this.context = context;
         this.projection = projection;
+        this(context, projection, socketName, null, 0, token, sessionId,
+                bitrate, fps, onFinished);
+    }
+
+    AgentServer(Context context, MediaProjection projection, String socketName,
+                String lanHost, int lanPort, String token, String sessionId,
+                int bitrate, int fps, Runnable onFinished) {
+        this.context = context;
+        this.projection = projection;
         this.socketName = socketName;
+        this.lanHost = lanHost;
+        this.lanPort = lanPort;
         this.token = token;
         this.sessionId = sessionId;
         this.bitrate = bitrate;
@@ -59,7 +76,9 @@ final class AgentServer implements EncoderPipeline.Sink {
 
     void start() {
         running = true;
-        Thread thread = new Thread(this::acceptLoop, "penrose-agent-server");
+        Thread thread = new Thread(
+                lanHost == null ? this::acceptLoop : this::connectLanLoop,
+                "penrose-agent-server");
         thread.setDaemon(true);
         thread.start();
     }
@@ -80,6 +99,25 @@ final class AgentServer implements EncoderPipeline.Sink {
             } catch (IOException exc) {
                 // Already closed.
             }
+        }
+    }
+
+    private void connectLanLoop() {
+        while (running) {
+            Socket socket = new Socket();
+            try {
+                socket.connect(new InetSocketAddress(lanHost, lanPort), 10000);
+                socket.setTcpNoDelay(true);
+                stream(socket);
+                break;
+            } catch (IOException exc) {
+                closeQuietly(socket);
+                if (running) sleepQuietly(1000);
+            }
+        }
+        if (running) {
+            running = false;
+            runFinished();
         }
     }
 
@@ -132,14 +170,26 @@ final class AgentServer implements EncoderPipeline.Sink {
     }
 
     private void stream(LocalSocket accepted) {
+        try {
+            accepted.setSoTimeout(0);
+            stream(accepted, accepted.getInputStream(), accepted.getOutputStream());
+        } catch (IOException exc) {
+            closeQuietly(accepted);
+        }
+    }
+
+    private void stream(Socket accepted) throws IOException {
+        stream(accepted, accepted.getInputStream(), accepted.getOutputStream());
+    }
+
+    private void stream(Closeable accepted, InputStream input, OutputStream output) {
         clientGone = false;
         client = accepted;
         final DataInputStream reader;
         try {
-            reader = new DataInputStream(accepted.getInputStream());
-            out = accepted.getOutputStream();
-            accepted.setSoTimeout(0);
-        } catch (IOException exc) {
+            reader = new DataInputStream(input);
+            out = output;
+        } catch (Exception exc) {
             closeClient();
             return;
         }
@@ -368,10 +418,22 @@ final class AgentServer implements EncoderPipeline.Sink {
     private void closeClient() {
         clientGone = true;
         out = null;
-        LocalSocket socket = client;
+        Closeable socket = client;
         client = null;
         if (socket != null) {
-            closeQuietly(socket);
+            try {
+                socket.close();
+            } catch (IOException exc) {
+                // Already closed.
+            }
+        }
+    }
+
+    private static void closeQuietly(Socket socket) {
+        try {
+            socket.close();
+        } catch (IOException exc) {
+            // Already closed.
         }
     }
 
