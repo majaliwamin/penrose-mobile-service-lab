@@ -37,14 +37,14 @@ class StreamError(RuntimeError):
 
 
 class MirrorStream:
-    def __init__(self, port, token, session_id, *, queue_size=8,
-                 connect_timeout=10.0):
-        self.port = int(port)
+    def __init__(self, port=None, token="", session_id="", *, queue_size=8,
+                 connect_timeout=10.0, connected_socket=None):
+        self.port = None if port is None else int(port)
         self.token = str(token)
         self.session_id = str(session_id)
         self.queue_size = max(2, int(queue_size))
         self.connect_timeout = float(connect_timeout)
-        self._socket = None
+        self._socket = connected_socket
         self._reader = FrameReader()
         self._thread = None
         self._stop = threading.Event()
@@ -78,14 +78,22 @@ class MirrorStream:
     def open(self, timeout=None):
         """Connect, read and validate the hello frame."""
         timeout = self.connect_timeout if timeout is None else float(timeout)
+        sock = self._socket
+        if sock is None:
+            if self.port is None:
+                raise StreamError("no device socket or ADB-forward port was supplied")
+            try:
+                sock = socket.create_connection(("127.0.0.1", self.port), timeout)
+            except OSError as exc:
+                raise StreamError(
+                    f"the device stream is not reachable: {type(exc).__name__}"
+                ) from exc
+            self._socket = sock
         try:
-            sock = socket.create_connection(("127.0.0.1", self.port), timeout)
+            sock.settimeout(0.2)
         except OSError as exc:
-            raise StreamError(
-                f"the device stream is not reachable: {type(exc).__name__}"
-            ) from exc
-        self._socket = sock
-        sock.settimeout(0.2)
+            self.close()
+            raise StreamError("the accepted device socket is unavailable") from exc
         deadline = time.monotonic() + timeout
         hello = None
         while time.monotonic() < deadline:
