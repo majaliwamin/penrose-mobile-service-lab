@@ -110,6 +110,9 @@ const asset=await api("/api/hardware/board-image?board_id="+encodeURIComponent(b
 const group=$("#viewport");group.replaceChildren();
 const image=document.createElementNS("http://www.w3.org/2000/svg","image");
 image.setAttribute("x","35");image.setAttribute("y","30");image.setAttribute("width","730");image.setAttribute("height","460");image.setAttribute("preserveAspectRatio","xMidYMid meet");image.setAttribute("href",asset.data_uri);group.append(image);
+const imageScale=Math.min(730/asset.image_width,460/asset.image_height);
+const renderedWidth=asset.image_width*imageScale,renderedHeight=asset.image_height*imageScale;
+const imageLeft=35+(730-renderedWidth)/2,imageTop=30+(460-renderedHeight)/2;
 const mapped=(catalogue?.components||[]).filter(component=>
  component.board_id===board &&
  (component.side==="both"||component.side===side) &&
@@ -118,9 +121,9 @@ const mapped=(catalogue?.components||[]).filter(component=>
 );
 mapped.forEach(component=>{
  const marker=document.createElementNS("http://www.w3.org/2000/svg","circle");
- marker.setAttribute("cx",String(35+component.x*730));
- marker.setAttribute("cy",String(30+component.y*460));
- marker.setAttribute("r",String(Math.max(4,component.radius*460)));
+ marker.setAttribute("cx",String(imageLeft+component.x*renderedWidth));
+ marker.setAttribute("cy",String(imageTop+component.y*renderedHeight));
+ marker.setAttribute("r",String(Math.max(4,component.radius*Math.min(renderedWidth,renderedHeight))));
  marker.setAttribute("fill","rgba(34,211,238,.18)");
  marker.setAttribute("stroke","#22d3ee");
  marker.setAttribute("stroke-width","2");
@@ -135,7 +138,7 @@ mapped.forEach(component=>{
  marker.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();choose();}});
  group.append(marker);
 });
-$("#provenance").textContent=JSON.stringify({board_image:asset.source,side:asset.side,sha256:asset.sha256,verified_component_markers:mapped.length},null,2);
+$("#provenance").textContent=JSON.stringify({board_image:asset.source,side:asset.side,sha256:asset.sha256,image_dimensions:[asset.image_width,asset.image_height],verified_component_markers:mapped.length},null,2);
 }catch(error){showBoardPlaceholder(error.message);}
 }
 async function loadRemoteSessionEvidence(){
