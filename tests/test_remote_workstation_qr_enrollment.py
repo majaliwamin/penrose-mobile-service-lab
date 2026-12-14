@@ -14,6 +14,7 @@ def test_create_returns_scannable_png_and_never_exposes_digest():
     assert result["state"] == "waiting"
     assert result["expires_in"] == 180
     assert result["payload"]["type"] == "penrose-workstation-enrollment"
+    assert result["deep_link"].startswith("penrose://enroll?")
     assert result["payload"]["session_id"] == "session-123"
     png = base64.b64decode(result["qr_data_url"].split(",", 1)[1])
     assert png.startswith(b"\x89PNG\r\n\x1a\n")
