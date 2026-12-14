@@ -98,7 +98,6 @@ class QREnrollmentManager:
             import qrcode
         except ImportError as exc:
             raise EnrollmentError("QR support is unavailable; install the project dependencies") from exc
-        encoded = __import__("json").dumps(payload, separators=(",", ":"), sort_keys=True)
         link = "penrose://enroll?" + urlencode({key: payload[key] for key in ("attempt_id", "session_id", "endpoint", "token", "stream_host", "stream_port")})
         image = qrcode.make(link)
         buffer = io.BytesIO()
@@ -128,7 +127,6 @@ class QREnrollmentManager:
             self._expire(attempt)
             if attempt.state != "waiting":
                 raise EnrollmentError("enrollment attempt is no longer usable")
-            import hashlib
             import hmac
             if not hmac.compare_digest(attempt.token_digest, self._digest(token)):
                 raise EnrollmentError("invalid enrollment token")
