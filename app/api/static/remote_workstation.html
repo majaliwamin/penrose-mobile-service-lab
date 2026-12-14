@@ -344,7 +344,13 @@ function currentDevice() {
 }
 
 function renderIdentity() {
-  const device = currentDevice();
+  const device = currentDevice() || (state.session?.device ? {
+    ...state.session.device,
+    state: state.session.state,
+    pairing: "QR enrolled",
+    connection: state.session.device.connection || "LAN",
+    transport: state.session.device.transport || "QR LAN",
+  } : null);
   if (!device) { setText("identity", "No device selected."); return; }
   const session = state.session;
   const stream = session && session.stream ? session.stream : null;
@@ -354,7 +360,9 @@ function renderIdentity() {
     <div><strong>${escapeHtml(device.manufacturer || "")} ${escapeHtml(device.model || "")}</strong></div>
     <div>ADB state: <span class="mono">${escapeHtml(device.state)}</span> · transport <span class="mono">${escapeHtml(device.transport)}</span></div>
     <div>Pairing: <span class="mono">${escapeHtml(device.pairing)}</span> · connection <span class="mono">${escapeHtml(device.connection)}</span></div>
-    <div>Android ${escapeHtml(device.android || "unknown")} · serial ${escapeHtml(device.serial_masked || "")}</div>
+    <div>Android ${escapeHtml(device.android || "unknown")} · serial ${escapeHtml(device.serial_masked || "not exposed")}</div>
+    <div>Build identity: brand ${escapeHtml(device.brand || "unknown")} · device ${escapeHtml(device.device_code || "unknown")} · product ${escapeHtml(device.product || "unknown")}</div>
+    <div>Platform board ${escapeHtml(device.platform_board || "unknown")} · hardware ${escapeHtml(device.hardware || "unknown")} · build ${escapeHtml(device.build_id || "unknown")}</div>
     <div>Battery ${battery.level == null ? "unknown" : escapeHtml(battery.level) + "%"} ${escapeHtml(battery.status || "")} · external power ${battery.external_power ? "yes" : "no"}</div>
     <div>Stream ${escapeHtml(panel)} · rotation ${escapeHtml(device.rotation ?? "unknown")}</div>`;
 }
