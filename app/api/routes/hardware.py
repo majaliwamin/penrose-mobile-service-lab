@@ -105,6 +105,9 @@ class HardwareRoutes:
                 verification = self.server.pcb_verification.get(verification_id)
             except ValueError as exc:
                 raise APIError(404, "approved physical PCB verification record was not found") from exc
+            current_device_ref = self._query_value(query, "device_ref")
+            if not current_device_ref or verification.get("device_ref") != current_device_ref:
+                raise APIError(409, "The selected approved PCB evidence was not captured from this workstation device.")
             exact_match = (
                 verification.get("status") == "approved"
                 and verification.get("manufacturer", "").casefold() == board["manufacturer"].casefold()
