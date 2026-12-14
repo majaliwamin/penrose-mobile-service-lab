@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.media.projection.MediaProjectionManager;
 import android.os.Bundle;
 import android.widget.Toast;
+import android.net.Uri;
 
 /**
  * Minimal consent activity for the Penrose capture agent.
@@ -28,6 +29,12 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         Intent source = getIntent();
+        Uri enrollment = source.getData();
+        if (enrollment != null && "penrose".equals(enrollment.getScheme())
+                && "enroll".equals(enrollment.getHost())) {
+            redeemEnrollment(enrollment);
+            return;
+        }
         token = source.getStringExtra("penrose_session_token");
         sessionId = source.getStringExtra("penrose_session_id");
         socketName = source.getStringExtra("penrose_socket");
@@ -51,6 +58,25 @@ public final class MainActivity extends Activity {
         }
         startActivityForResult(manager.createScreenCaptureIntent(),
                 REQUEST_CAPTURE);
+    }
+
+    private void redeemEnrollment(Uri enrollment) {
+        String endpoint = enrollment.getQueryParameter("endpoint");
+        String attemptId = enrollment.getQueryParameter("attempt_id");
+        String qrSession = enrollment.getQueryParameter("session_id");
+        String qrToken = enrollment.getQueryParameter("token");
+        if (endpoint == null || attemptId == null || qrSession == null
+                || qrToken == null || qrToken.length() < 32) {
+            Toast.makeText(this, "Invalid Penrose enrollment QR.", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        Toast.makeText(this, "Contacting Penrose workstation…", Toast.LENGTH_SHORT).show();
+        EnrollmentClient.redeem(endpoint, attemptId, qrSession, qrToken,
+                (success, message) -> {
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                    finish();
+                });
     }
 
     @Override
