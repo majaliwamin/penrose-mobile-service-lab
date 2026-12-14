@@ -243,7 +243,7 @@ async function loadVerificationRecords(){
   result.records.forEach(record=>{
    const card=document.createElement("div");card.className="record";
    const title=document.createElement("strong");title.textContent="#"+record.id+" · "+record.manufacturer+" "+record.model+" · "+record.variant+" · PCB "+record.board_revision+" · "+record.status.toUpperCase();card.append(title);
-   const detail=document.createElement("p");detail.textContent="Marking: "+record.pcb_marking+" | Technician: "+record.technician+" | SHA-256: "+record.image_sha256;card.append(detail);
+   const detail=document.createElement("p");detail.textContent="Marking: "+record.pcb_marking+" | Identity source: "+(record.identity_source||"legacy record")+" | QR session: "+(record.remote_session_id||"not QR-linked")+" | Technician: "+record.technician+" | SHA-256: "+record.image_sha256;card.append(detail);
    const source=document.createElement("a");source.href=record.source_url;source.target="_blank";source.rel="noopener noreferrer";source.textContent=record.source_title;card.append(source);
    const imageButton=document.createElement("button");imageButton.className="secondary";imageButton.textContent="View evidence photo";imageButton.addEventListener("click",async()=>{try{const evidence=await api("/api/hardware/verification/"+record.id+"/image");let image=card.querySelector("img");if(!image){image=document.createElement("img");image.alt="Technician-submitted physical PCB evidence";card.append(image);}image.src="data:"+evidence.mime_type+";base64,"+evidence.image_base64;}catch(error){detail.textContent=error.message;}});card.append(imageButton);
    if(record.status==="pending"){
