@@ -471,7 +471,7 @@ class RemoteWorkstationService:
             self._prune()
             active = [
                 item for item in self._sessions.values()
-                if item.state in {"connected", "awaiting_consent", "starting",
+                if item.state in {"connected", "awaiting_device", "awaiting_consent", "starting",
                                   "streaming", "interrupted"}
             ]
             if len(active) >= self.config.max_sessions:
@@ -1395,7 +1395,7 @@ class RemoteWorkstationService:
                     expired.append(session.session_id)
                     continue
                 if (
-                    session.state in {"streaming", "connected"}
+                    session.state in {"streaming", "connected", "awaiting_device"}
                     and now - session.last_used > self.config.idle_timeout
                 ):
                     expired.append(session.session_id)
