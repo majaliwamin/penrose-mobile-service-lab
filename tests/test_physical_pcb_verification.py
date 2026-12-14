@@ -1,7 +1,14 @@
 """Tests for auditable physical PCB revision evidence."""
 import base64
+import hashlib
 
 from app.services.diagnostics.physical_pcb_verification import PhysicalPCBVerificationService
+
+
+def test_device_reference_matches_remote_workstation_stable_id():
+    assert PhysicalPCBVerificationService.device_reference("usb:1234") == hashlib.sha256(
+        b"usb:1234"
+    ).hexdigest()[:16]
 
 
 def test_qr_session_evidence_keeps_identity_provenance_and_requires_independent_review(tmp_path):
