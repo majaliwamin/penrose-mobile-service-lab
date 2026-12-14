@@ -112,6 +112,10 @@ def validate_hardware_catalogue(payload: Any) -> dict[str, list[dict[str, Any]]]
                 raise ValueError(f"{prefix}.asset_sha256 is required when an asset_path is supplied.")
             if board.get("asset_side") not in {"front", "back"}:
                 raise ValueError(f"{prefix}.asset_side must be front or back when an asset_path is supplied.")
+            for dimension in ("asset_width", "asset_height"):
+                value = board.get(dimension)
+                if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 20000:
+                    raise ValueError(f"{prefix}.{dimension} must be an integer from 1 to 20000.")
         elif board.get("asset_side") is not None:
             raise ValueError(f"{prefix}.asset_side requires an asset_path.")
         if board.get("asset_sha256") is not None and not re.fullmatch(
