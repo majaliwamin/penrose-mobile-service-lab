@@ -9,7 +9,8 @@ from app.services.remote_workstation.enrollment import EnrollmentError, QREnroll
 def test_create_returns_scannable_png_and_never_exposes_digest():
     manager = QREnrollmentManager()
     result = manager.create(
-        session_id="session-123", actor="tech-1", endpoint="http://192.168.1.20:8765"
+        session_id="session-123", actor="tech-1", endpoint="http://192.168.1.20:8765",
+        session_token="session-secret-token", stream_host="192.168.1.20", stream_port=43210
     )
     assert result["state"] == "waiting"
     assert result["expires_in"] == 180
@@ -36,6 +37,9 @@ def test_valid_redeem_is_single_use_and_session_bound():
         attempt_id=payload["attempt_id"], token=payload["token"], session_id="s1"
     )
     assert redeemed["state"] == "redeemed"
+    assert redeemed["stream_host"] == "192.168.1.20"
+    assert redeemed["stream_port"] == 43210
+    assert redeemed["session_token"] == "session-secret-token"
     with pytest.raises(EnrollmentError):
         manager.redeem(
             attempt_id=payload["attempt_id"], token=payload["token"], session_id="s1"
@@ -44,7 +48,7 @@ def test_valid_redeem_is_single_use_and_session_bound():
 
 def test_invalid_token_cancel_and_regenerate_invalidate_old_attempt():
     manager = QREnrollmentManager()
-    first = manager.create(session_id="s1", actor="tech-1", endpoint="http://host:8765")
+    first = manager.create(session_id="s1", actor="tech-1", endpoint="http://host:8765", session_token="session-secret-token", stream_host="192.168.1.20", stream_port=43210)
     with pytest.raises(EnrollmentError):
         manager.redeem(
             attempt_id=first["attempt_id"], token="x" * 40, session_id="s1"
