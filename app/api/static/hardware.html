@@ -52,6 +52,7 @@ a{color:var(--accent)}@media(max-width:850px){.layout{grid-template-columns:1fr}
 <h2>Exact board reference</h2>
 <div class="controls">
 <select id="board"><option value="">Loading catalogue…</option></select>
+<select id="verificationRecord" aria-label="Approved physical PCB evidence"><option value="">Select approved physical PCB evidence…</option></select>
 <select id="side"><option value="front">Front layer</option><option value="back">Back layer</option></select>
 <input id="search" type="search" placeholder="Search components or circuit names">
 <button id="refresh" class="secondary">Refresh</button>
@@ -102,7 +103,9 @@ async function loadBoardImage(){
 const board=$("#board").value,side=$("#side").value;
 if(!board){showBoardPlaceholder("No exact-revision board reference is curated.");return;}
 try{
-const asset=await api("/api/hardware/board-image?board_id="+encodeURIComponent(board)+"&side="+encodeURIComponent(side));
+const verificationId=$("#verificationRecord").value;
+if(!verificationId){showBoardPlaceholder("Select an independently approved physical PCB record matching this exact board revision.");return;}
+const asset=await api("/api/hardware/board-image?board_id="+encodeURIComponent(board)+"&side="+encodeURIComponent(side)+"&verification_id="+encodeURIComponent(verificationId));
 const group=$("#viewport");group.replaceChildren();
 const image=document.createElementNS("http://www.w3.org/2000/svg","image");
 image.setAttribute("x","35");image.setAttribute("y","30");image.setAttribute("width","730");image.setAttribute("height","460");image.setAttribute("preserveAspectRatio","xMidYMid meet");image.setAttribute("href",asset.data_uri);group.append(image);
@@ -198,7 +201,14 @@ async function loadVerificationRecords(){
  const host=$("#pcbRecords");host.textContent="Loading evidence records…";
  try{
   const result=await api("/api/hardware/verification?limit=100");host.replaceChildren();
-  if(!(result.records||[]).length){host.textContent="No physical PCB evidence has been submitted.";return;}
+  const approvedSelect=$("#verificationRecord");approvedSelect.replaceChildren();
+  const choosePrompt=document.createElement("option");choosePrompt.value="";choosePrompt.textContent="Select approved physical PCB evidence…";approvedSelect.append(choosePrompt);
+  (result.records||[]).filter(record=>record.status==="approved").forEach(record=>{
+   const option=document.createElement("option");option.value=String(record.id);
+   option.textContent="#"+record.id+" · "+record.manufacturer+" "+record.model+" · "+record.variant+" · "+record.board_revision;
+   approvedSelect.append(option);
+  });
+  if(!(result.records||[]).length){host.textContent="No physical PCB evidence has been submitted.";await loadBoardImage();return;}
   result.records.forEach(record=>{
    const card=document.createElement("div");card.className="record";
    const title=document.createElement("strong");title.textContent="#"+record.id+" · "+record.manufacturer+" "+record.model+" · "+record.variant+" · PCB "+record.board_revision+" · "+record.status.toUpperCase();card.append(title);
@@ -211,6 +221,7 @@ async function loadVerificationRecords(){
    }else if(record.verifier){const review=document.createElement("p");review.textContent="Reviewed by "+record.verifier+" on "+record.reviewed_at+". "+(record.verification_notes||"");card.append(review);}
    host.append(card);
   });
+  await loadBoardImage();
  }catch(error){host.textContent="Unable to load evidence records: "+error.message;}
 }
 async function load(){const status=$("#status");status.textContent="Loading catalogue…";
@@ -221,7 +232,7 @@ renderComponents();$("#provenance").textContent=JSON.stringify({sources:catalogu
 await loadBoardImage();
 status.textContent=catalogue.boards.length?catalogue.boards.length+" verified board record(s) loaded.":"Catalogue is valid but empty. No motherboard image or component location will be fabricated.";
 }catch(e){status.textContent="Unable to load catalogue: "+e.message;}}
-$("#refresh").addEventListener("click",load);$("#board").addEventListener("change",()=>{renderComponents();loadBoardImage();});$("#side").addEventListener("change",()=>{renderComponents();loadBoardImage();});$("#search").addEventListener("input",renderComponents);
+$("#refresh").addEventListener("click",load);$("#board").addEventListener("change",()=>{renderComponents();loadBoardImage();});$("#verificationRecord").addEventListener("change",loadBoardImage);$("#side").addEventListener("change",()=>{renderComponents();loadBoardImage();});$("#search").addEventListener("input",renderComponents);
 $("#plus").addEventListener("click",()=>{scale=Math.min(4,scale*1.2);view();});$("#minus").addEventListener("click",()=>{scale=Math.max(.5,scale/1.2);view();});
 $("#reset").addEventListener("click",()=>{scale=1;offset={x:0,y:0};view();});
 $("#stage").addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,ox:offset.x,oy:offset.y};e.currentTarget.setPointerCapture(e.pointerId);});
