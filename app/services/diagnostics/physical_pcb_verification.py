@@ -65,6 +65,8 @@ class PhysicalPCBVerificationService:
                 CREATE TABLE IF NOT EXISTS physical_pcb_verifications (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     device_ref TEXT NOT NULL,
+                    remote_session_id TEXT,
+                    identity_source TEXT NOT NULL DEFAULT 'fresh_device_detection',
                     manufacturer TEXT NOT NULL,
                     model TEXT NOT NULL,
                     variant TEXT NOT NULL,
@@ -85,6 +87,11 @@ class PhysicalPCBVerificationService:
                 )
                 """
             )
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(physical_pcb_verifications)")}
+            if "remote_session_id" not in columns:
+                db.execute("ALTER TABLE physical_pcb_verifications ADD COLUMN remote_session_id TEXT")
+            if "identity_source" not in columns:
+                db.execute("ALTER TABLE physical_pcb_verifications ADD COLUMN identity_source TEXT NOT NULL DEFAULT 'fresh_device_detection'")
             db.execute(
                 "CREATE INDEX IF NOT EXISTS idx_pcb_verification_status "
                 "ON physical_pcb_verifications(status, created_at)"
@@ -100,8 +107,14 @@ class PhysicalPCBVerificationService:
         if not isinstance(payload, dict):
             raise PCBVerificationError("A JSON evidence object is required.")
         device_ref = _required_text(payload.get("device_ref"), "device_ref", 64)
-        if not _HEX.fullmatch(device_ref) and not re.fullmatch(r"[0-9a-f]{32}", device_ref):
+        if not _HEX.fullmatch(device_ref) and not re.fullmatch(r"[0-9a-f]{32}", device_ref) and not re.fullmatch(r"qr-rs-[0-9a-f]{16}", device_ref):
             raise PCBVerificationError("device_ref is invalid.")
+        remote_session_id = payload.get("remote_session_id")
+        if remote_session_id is not None and not re.fullmatch(r"rs-[0-9a-f]{16}", str(remote_session_id)):
+            raise PCBVerificationError("remote_session_id is invalid.")
+        identity_source = payload.get("identity_source", "fresh_device_detection")
+        if identity_source not in {"fresh_device_detection", "qr_agent_reported_model_and_technician_variant_pending_review"}:
+            raise PCBVerificationError("identity_source is unsupported.")
         identity = {}
         for field in ("manufacturer", "model", "variant"):
             supplied = _required_text(payload.get(field), field)
@@ -138,16 +151,17 @@ class PhysicalPCBVerificationService:
             cursor = db.execute(
                 """
                 INSERT INTO physical_pcb_verifications (
-                    device_ref, manufacturer, model, variant, board_revision,
-                    pcb_marking, source_url, source_title, image_mime, image_sha256,
+                    device_ref, remote_session_id, identity_source,
+                    manufacturer, model, variant, board_revision, pcb_marking,
+                    source_url, source_title, image_mime, image_sha256,
                     image_blob, technician, status, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
                 """,
                 (
-                    device_ref, identity["manufacturer"], identity["model"],
-                    identity["variant"], board_revision, pcb_marking, source_url,
-                    source_title, mime, digest, image, _required_text(actor, "actor", 160),
-                    created_at,
+                    device_ref, remote_session_id, identity_source,
+                    identity["manufacturer"], identity["model"], identity["variant"],
+                    board_revision, pcb_marking, source_url, source_title,
+                    mime, digest, image, _required_text(actor, "actor", 160), created_at,
                 ),
             )
             record_id = cursor.lastrowid
