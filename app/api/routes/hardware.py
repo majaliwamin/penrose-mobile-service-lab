@@ -86,13 +86,57 @@ class HardwareRoutes:
             }
         if path == "/api/hardware/board-image":
             self._identity(query=query, permission="diagnostics.view")
-            # Browser-selected catalogue entries are not proof of the connected phone.
-            # Until server-side detection exposes an exact physical PCB revision,
-            # never serve an image, even when a curated asset exists.
-            raise APIError(
-                409,
-                "Visual localisation unavailable - exact physical board revision has not been verified by device detection.",
+            board_id = self._query_value(query, "board_id")
+            side = self._query_value(query, "side") or "front"
+            if side not in {"front", "back"}:
+                raise APIError(400, "side must be front or back")
+            catalogue_path = Path(__file__).resolve().parents[2] / "resources" / "hardware_intelligence" / "catalogue.json"
+            try:
+                raw_catalogue = json.loads(catalogue_path.read_text(encoding="utf-8"))
+                catalogue = validate_hardware_catalogue(raw_catalogue)
+            except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+                _log.exception("hardware catalogue could not be loaded")
+                raise APIError(503, "hardware reference catalogue is unavailable or invalid") from exc
+            board = next((item for item in catalogue["boards"] if item["id"] == board_id), None)
+            if board is None:
+                raise APIError(404, "exact board reference was not found")
+            approved = self.server.pcb_verification.list_records(status="approved", limit=200)
+            exact_match = any(
+                record.get("manufacturer", "").casefold() == board["manufacturer"].casefold()
+                and record.get("model", "").casefold() == board["model"].casefold()
+                and record.get("variant", "").casefold() == board["variant"].casefold()
+                and record.get("board_revision", "").casefold() == board["board_revision"].casefold()
+                for record in approved
             )
+            if not exact_match:
+                raise APIError(409, "Exact physical PCB revision has no independently approved evidence.")
+            asset_path = board.get("asset_path")
+            asset_hash = board.get("asset_sha256")
+            if not asset_path or not asset_hash:
+                raise APIError(409, "No rights-cleared board image is curated for this exact revision.")
+            root = catalogue_path.parent.resolve()
+            asset = (root / asset_path).resolve()
+            if root not in asset.parents or not asset.is_file():
+                raise APIError(409, "The curated board image asset is missing or outside the catalogue asset directory.")
+            import base64
+            import hashlib
+            import mimetypes
+            image_bytes = asset.read_bytes()
+            digest = hashlib.sha256(image_bytes).hexdigest()
+            if digest.casefold() != asset_hash.casefold():
+                raise APIError(409, "The curated board image failed its SHA-256 integrity check.")
+            mime = mimetypes.guess_type(asset.name)[0]
+            if mime not in {"image/png", "image/jpeg", "image/webp"}:
+                raise APIError(409, "The curated board image must be PNG, JPEG or WebP.")
+            source = next((item for item in catalogue["sources"] if item["id"] == board["source_id"]), {})
+            return 200, {
+                "board_id": board_id, "side": side,
+                "data_uri": "data:" + mime + ";base64," + base64.b64encode(image_bytes).decode("ascii"),
+                "sha256": digest,
+                "source": {"title": source.get("title"), "publisher": source.get("publisher"),
+                           "url": source.get("url"), "rights_basis": source.get("rights_basis")},
+                "physical_revision_verified": True,
+            }
         return None
 
     def _post_hardware(self, path, body):
