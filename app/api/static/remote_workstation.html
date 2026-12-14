@@ -353,16 +353,20 @@ function updateButtons() {
   const session = state.session;
   const streaming = !!(session && session.stream && session.stream.streaming);
   const active = !!(session && ["awaiting_consent", "starting", "streaming", "interrupted"].includes(session.state));
+  const adbAvailable = !!session?.device?.serial_masked;
   $("connectBtn").disabled = !state.feature?.enabled || !state.selectedRef || !$("consent").checked || active;
   $("startBtn").disabled = !session || streaming || !state.feature?.enabled;
   $("stopBtn").disabled = !session;
-  $("screenshotBtn").disabled = !session || !["connected", "streaming", "interrupted"].includes(session.state);
-  $("recordBtn").disabled = !streaming || !!session.recording;
-  $("recordStopBtn").disabled = !session || !session.recording;
-  $("sendText").disabled = !streaming;
-  $("powerBtn").disabled = !streaming;
-  $("rotateBtn").disabled = !streaming;
-  document.querySelectorAll("[data-key],[data-scroll]").forEach((button) => { button.disabled = !streaming; });
+  $("screenshotBtn").disabled = !adbAvailable || !["connected", "streaming", "interrupted"].includes(session?.state);
+  $("recordBtn").disabled = !adbAvailable || !streaming || !!session.recording;
+  $("recordStopBtn").disabled = !adbAvailable || !session || !session.recording;
+  $("sendText").disabled = !adbAvailable || !streaming;
+  $("powerBtn").disabled = !adbAvailable || !streaming;
+  $("rotateBtn").disabled = !adbAvailable || !streaming;
+  document.querySelectorAll("[data-key],[data-scroll]").forEach((button) => { button.disabled = !adbAvailable || !streaming; });
+  if (session && !adbAvailable && streaming) {
+    setText("inputStatus", "QR LAN mirroring is active. ADB-based remote input and evidence capture are not yet available in QR-only mode.");
+  }
 }
 
 /* ----------------------------------------------------------------- session */
