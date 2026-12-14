@@ -24,6 +24,11 @@ a{color:var(--accent)}@media(max-width:850px){.layout{grid-template-columns:1fr}
 <main>
 <div class="warning">Reference-only workspace. Only exact-revision, rights-cleared material may be displayed. A mapped area is an inspection lead, not confirmation of a failed component. This workspace does not run device commands or repair actions.</div>
 <section class="panel"><h2>Connected device evidence</h2><p class="muted">Read-only identity evidence from the existing connectivity workspace. Boot revision hints are not treated as physical PCB revision.</p><div id="deviceEvidence" class="muted" role="status">Loading connected-device evidence…</div></section>
+<section class="panel" id="remoteSessionPanel" hidden>
+<h2>Remote workstation device evidence</h2>
+<p class="muted">Read-only details returned by the authenticated live workstation session. These fields are not treated as verified physical PCB identity.</p>
+<div id="remoteSessionEvidence" class="muted" role="status">Loading remote session evidence…</div>
+</section>
 <section class="panel">
 <h2>Physical PCB revision verification</h2>
 <p class="muted">Submit a clear photograph of the physical PCB marking. The connected device must be freshly detected. Submissions remain pending until a different administrator checks the photograph and an authoritative source.</p>
@@ -103,6 +108,37 @@ const image=document.createElementNS("http://www.w3.org/2000/svg","image");
 image.setAttribute("x","35");image.setAttribute("y","30");image.setAttribute("width","730");image.setAttribute("height","460");image.setAttribute("preserveAspectRatio","xMidYMid meet");image.setAttribute("href",asset.data_uri);group.append(image);
 $("#provenance").textContent=JSON.stringify({board_image:asset.source,side:asset.side,sha256:asset.sha256},null,2);
 }catch(error){showBoardPlaceholder(error.message);}
+}
+async function loadRemoteSessionEvidence(){
+ const sessionId=new URLSearchParams(location.search).get("remote_session_id");
+ if(!sessionId)return;
+ const panel=$("#remoteSessionPanel"),host=$("#remoteSessionEvidence");
+ panel.hidden=false;host.textContent="Loading authenticated workstation session…";
+ if(!/^[A-Za-z0-9_-]{8,100}$/.test(sessionId)){host.textContent="The supplied remote session reference is invalid.";return;}
+ try{
+  const session=await api("/api/remote/sessions/"+encodeURIComponent(sessionId));
+  const device=session.device||{};
+  const fields=[
+   ["Session",session.session_id||"Not reported"],
+   ["Session state",session.state||"Not reported"],
+   ["Transport",device.transport||"Not reported"],
+   ["Connection",device.connection||"Not reported"],
+   ["Manufacturer",device.manufacturer||"Not reported by handset"],
+   ["Model",device.model||"Not reported by handset"],
+   ["Android version",device.android||"Not reported"],
+   ["SDK",device.sdk??"Not reported"],
+   ["ABI",device.abi||"Not reported"],
+   ["Battery",device.battery?.level==null?"Not reported":String(device.battery.level)+"%"],
+   ["Display",device.panel?.width&&device.panel?.height?device.panel.width+" × "+device.panel.height:"Not reported"],
+   ["Physical PCB revision","Not established"],
+   ["Board number / marking","Not established"]
+  ];
+  const list=document.createElement("dl");list.className="identity-card";
+  fields.forEach(([name,value])=>{const term=document.createElement("dt");term.textContent=name;const detail=document.createElement("dd");detail.textContent=String(value);list.append(term,detail);});
+  host.replaceChildren(list);
+  const note=document.createElement("p");note.className="muted";note.textContent="Source: authenticated Penrose remote-workstation session handshake. Device-reported fields are preliminary identity evidence only; a physical PCB revision still requires a clear board marking and independent verification.";
+  host.append(note);
+ }catch(error){host.textContent="Could not load this remote session. It may have expired, or your current Penrose session may not have permission: "+error.message;}
 }
 async function loadDeviceEvidence(){
 const host=$("#deviceEvidence");
@@ -191,6 +227,7 @@ $("#reset").addEventListener("click",()=>{scale=1;offset={x:0,y:0};view();});
 $("#stage").addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,ox:offset.x,oy:offset.y};e.currentTarget.setPointerCapture(e.pointerId);});
 $("#stage").addEventListener("pointermove",e=>{if(!drag)return;offset={x:drag.ox+e.clientX-drag.x,y:drag.oy+e.clientY-drag.y};view();});
 $("#stage").addEventListener("pointerup",()=>drag=null);$("#stage").addEventListener("pointercancel",()=>drag=null);
-load();loadDeviceEvidence();loadVerificationTargets();loadVerificationRecords();$("#submitPcbEvidence").addEventListener("click",submitPcbEvidence);
+load();loadRemoteSessionEvidence();
+loadDeviceEvidence();loadVerificationTargets();loadVerificationRecords();$("#submitPcbEvidence").addEventListener("click",submitPcbEvidence);
 </script>
 </body></html>
