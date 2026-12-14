@@ -25,6 +25,12 @@ def _hello(token, session_id="rs-lan-123"):
         "model": "Test Android",
         "manufacturer": "Penrose Test",
         "android": "15",
+        "brand": "Example",
+        "device": "phone_x",
+        "product": "phone_x_global",
+        "board": "board_x",
+        "hardware": "soc_platform",
+        "build_id": "BUILD-123",
     }
 
 
@@ -38,6 +44,12 @@ def test_mirror_stream_adopts_lan_socket_and_verifies_session():
     try:
         hello = stream.open(timeout=1)
         assert hello["model"] == "Test Android"
+        assert hello["brand"] == "Example"
+        assert hello["device"] == "phone_x"
+        assert hello["product"] == "phone_x_global"
+        assert hello["board"] == "board_x"
+        assert hello["hardware"] == "soc_platform"
+        assert hello["build_id"] == "BUILD-123"
         assert stream.health()["connected"] is True
     finally:
         stream.close()
