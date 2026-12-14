@@ -365,6 +365,15 @@ def open_streaming_session(service, adb=None):
     return started
 
 
+# -------------------------------------------------------------- QR lifecycle
+def test_qr_session_waits_for_handset_handshake_and_counts_as_active(tmp_path):
+    service, _adb, _factory = make_service(tmp_path)
+    created = service.create_qr_session(IDENTITY, consent=True)
+    assert created["state"] == "awaiting_device"
+    assert created["device"]["model"] == "Waiting for Android device"
+    assert service.status(IDENTITY)["active_sessions"] == 1
+
+
 # ----------------------------------------------------------------- scenario 1
 def test_flag_off_blocks_every_action(tmp_path):
     service, _adb, _factory = make_service(tmp_path, enabled=False)
