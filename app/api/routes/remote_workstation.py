@@ -97,7 +97,7 @@ class RemoteWorkstationRoutes:
             raise APIError(404, f"unknown remote workstation endpoint: {path}")
         session_id = self._remote_part(path, 3)
         action = self._remote_part(path, 4)
-        if action == "qr":
+        if action == "qr" and not self._remote_part(path, 5):
             identity = self._identity(body=body, permission="diagnostics.run")
             session = service._session(session_id)
             service._owned(identity, session)
