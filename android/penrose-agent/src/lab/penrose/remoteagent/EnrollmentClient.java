@@ -5,7 +5,7 @@ import android.os.Looper;
 
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -14,7 +14,7 @@ import java.nio.charset.StandardCharsets;
 /** Redeems a short-lived workstation enrollment link without logging its token. */
 final class EnrollmentClient {
     interface Callback {
-        void complete(boolean success, String message);
+        void complete(boolean success, String message, JSONObject details);
     }
 
     private EnrollmentClient() {}
@@ -26,6 +26,7 @@ final class EnrollmentClient {
             HttpURLConnection connection = null;
             boolean success = false;
             String message = "Enrollment could not be completed.";
+            JSONObject details = null;
             try {
                 URL url = new URL(endpoint.replaceAll("/+$", "")
                         + "/api/remote/enrollment/redeem");
@@ -46,9 +47,21 @@ final class EnrollmentClient {
                 }
                 int status = connection.getResponseCode();
                 success = status >= 200 && status < 300;
-                message = success
-                        ? "Penrose enrollment token accepted. The workstation must still verify the live device connection."
-                        : "Enrollment rejected by workstation (HTTP " + status + ").";
+                if (success) {
+                    try (InputStream input = connection.getInputStream();
+                         ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                        byte[] buffer = new byte[4096];
+                        int count;
+                        while ((count = input.read(buffer)) != -1) {
+                            output.write(buffer, 0, count);
+                            if (output.size() > 65536) throw new IllegalStateException("response too large");
+                        }
+                        details = new JSONObject(new String(output.toByteArray(), StandardCharsets.UTF_8));
+                    }
+                    message = "Enrollment accepted. Approve Android screen capture to connect.";
+                } else {
+                    message = "Enrollment rejected by workstation (HTTP " + status + ").";
+                }
             } catch (Exception exception) {
                 message = "Could not reach workstation. Check that both devices are on the same network.";
             } finally {
@@ -56,7 +69,8 @@ final class EnrollmentClient {
             }
             final boolean result = success;
             final String detail = message;
-            main.post(() -> callback.complete(result, detail));
+            final JSONObject response = details;
+            main.post(() -> callback.complete(result, detail, response));
         }, "penrose-enrollment");
         worker.setDaemon(true);
         worker.start();
