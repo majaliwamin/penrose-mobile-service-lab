@@ -100,16 +100,20 @@ class HardwareRoutes:
             board = next((item for item in catalogue["boards"] if item["id"] == board_id), None)
             if board is None:
                 raise APIError(404, "exact board reference was not found")
-            approved = self.server.pcb_verification.list_records(status="approved", limit=200)
-            exact_match = any(
-                record.get("manufacturer", "").casefold() == board["manufacturer"].casefold()
-                and record.get("model", "").casefold() == board["model"].casefold()
-                and record.get("variant", "").casefold() == board["variant"].casefold()
-                and record.get("board_revision", "").casefold() == board["board_revision"].casefold()
-                for record in approved
+            verification_id = self._as_int(self._query_value(query, "verification_id") or "0", "verification_id")
+            try:
+                verification = self.server.pcb_verification.get(verification_id)
+            except ValueError as exc:
+                raise APIError(404, "approved physical PCB verification record was not found") from exc
+            exact_match = (
+                verification.get("status") == "approved"
+                and verification.get("manufacturer", "").casefold() == board["manufacturer"].casefold()
+                and verification.get("model", "").casefold() == board["model"].casefold()
+                and verification.get("variant", "").casefold() == board["variant"].casefold()
+                and verification.get("board_revision", "").casefold() == board["board_revision"].casefold()
             )
             if not exact_match:
-                raise APIError(409, "Exact physical PCB revision has no independently approved evidence.")
+                raise APIError(409, "Select an independently approved physical PCB record matching this exact board revision.")
             asset_path = board.get("asset_path")
             asset_hash = board.get("asset_sha256")
             if not asset_path or not asset_hash:
