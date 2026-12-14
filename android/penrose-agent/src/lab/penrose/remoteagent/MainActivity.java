@@ -24,6 +24,8 @@ public final class MainActivity extends Activity {
     private String socketName;
     private int bitrate;
     private int fps;
+    private String lanHost;
+    private int lanPort;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -73,10 +75,43 @@ public final class MainActivity extends Activity {
         }
         Toast.makeText(this, "Contacting Penrose workstation…", Toast.LENGTH_SHORT).show();
         EnrollmentClient.redeem(endpoint, attemptId, qrSession, qrToken,
-                (success, message) -> {
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-                    finish();
+                (success, message, details) -> {
+                    if (!success || details == null) {
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                        finish();
+                        return;
+                    }
+                    try {
+                        token = details.getString("session_token");
+                        sessionId = details.getString("session_id");
+                        lanHost = details.getString("stream_host");
+                        lanPort = details.getInt("stream_port");
+                        if (token.length() < 32 || sessionId.isEmpty()
+                                || lanHost.isEmpty() || lanPort < 1 || lanPort > 65535) {
+                            throw new IllegalArgumentException("Invalid workstation connection details");
+                        }
+                        bitrate = 4_000_000;
+                        fps = 30;
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                        requestCaptureConsent();
+                    } catch (Exception exception) {
+                        Toast.makeText(this, "Workstation returned invalid connection details.",
+                                Toast.LENGTH_LONG).show();
+                        finish();
+                    }
                 });
+    }
+
+    private void requestCaptureConsent() {
+        MediaProjectionManager manager = (MediaProjectionManager) getSystemService(
+                MEDIA_PROJECTION_SERVICE);
+        if (manager == null) {
+            Toast.makeText(this, "Screen capture is unavailable on this device.",
+                    Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE);
     }
 
     @Override
@@ -99,6 +134,10 @@ public final class MainActivity extends Activity {
         service.putExtra(CaptureService.EXTRA_TOKEN, token);
         service.putExtra(CaptureService.EXTRA_SESSION_ID, sessionId);
         service.putExtra(CaptureService.EXTRA_SOCKET, socketName);
+        if (lanHost != null) {
+            service.putExtra(CaptureService.EXTRA_LAN_HOST, lanHost);
+            service.putExtra(CaptureService.EXTRA_LAN_PORT, lanPort);
+        }
         service.putExtra(CaptureService.EXTRA_BITRATE, bitrate);
         service.putExtra(CaptureService.EXTRA_FPS, fps);
         startForegroundService(service);
