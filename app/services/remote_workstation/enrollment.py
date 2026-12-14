@@ -26,6 +26,9 @@ class EnrollmentAttempt:
     session_id: str
     actor: str
     token_digest: str
+    session_token: str
+    stream_host: str
+    stream_port: int
     created: float
     expires: float
     state: str = "waiting"
@@ -56,6 +59,9 @@ class QREnrollmentManager:
             session_id=str(session_id),
             actor=str(actor),
             token_digest=self._digest(token),
+            session_token=str(session_token),
+            stream_host=str(stream_host),
+            stream_port=int(stream_port),
             created=now,
             expires=now + self.ttl_seconds,
         )
@@ -71,6 +77,8 @@ class QREnrollmentManager:
             "session_id": str(session_id),
             "endpoint": endpoint.rstrip("/"),
             "token": token,
+            "stream_host": str(stream_host),
+            "stream_port": int(stream_port),
             "expires_in": self.ttl_seconds,
         }
         return {
