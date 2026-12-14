@@ -21,6 +21,8 @@ def test_create_returns_scannable_png_and_never_exposes_digest():
     assert png.startswith(b"\x89PNG\r\n\x1a\n")
     assert "token_digest" not in result
     assert len(result["payload"]["token"]) >= 32
+    assert "stream_host=192.168.1.20" in result["deep_link"]
+    assert "stream_port=43210" in result["deep_link"]
 
 
 def test_valid_redeem_is_single_use_and_session_bound():
@@ -41,6 +43,9 @@ def test_valid_redeem_is_single_use_and_session_bound():
     assert redeemed["stream_host"] == "192.168.1.20"
     assert redeemed["stream_port"] == 43210
     assert redeemed["session_token"] == "session-secret-token"
+    assert manager.status(payload["attempt_id"], session_id="s1")["state"] == "redeemed"
+    manager.mark_connected("s1")
+    assert manager.status(payload["attempt_id"], session_id="s1")["state"] == "connected"
     with pytest.raises(EnrollmentError):
         manager.redeem(
             attempt_id=payload["attempt_id"], token=payload["token"], session_id="s1"
@@ -62,7 +67,7 @@ def test_invalid_token_cancel_and_regenerate_invalidate_old_attempt():
 def test_attempt_expires():
     now = [100.0]
     manager = QREnrollmentManager(clock=lambda: now[0])
-    created = manager.create(session_id="s1", actor="tech-1", endpoint="http://host:8765")
+    created = manager.create(session_id="s1", actor="tech-1", endpoint="http://host:8765", session_token="session-secret-token", stream_host="192.168.1.20", stream_port=43210)
     now[0] += 181
     assert manager.status(created["attempt_id"], session_id="s1")["state"] == "expired"
     with pytest.raises(EnrollmentError):
