@@ -113,7 +113,7 @@ class PhysicalPCBVerificationService:
         if remote_session_id is not None and not re.fullmatch(r"rs-[0-9a-f]{16}", str(remote_session_id)):
             raise PCBVerificationError("remote_session_id is invalid.")
         identity_source = payload.get("identity_source", "fresh_device_detection")
-        if identity_source not in {"fresh_device_detection", "qr_agent_reported_model_and_technician_variant_pending_review"}:
+        if not isinstance(identity_source, str) or identity_source not in {"fresh_device_detection", "qr_agent_reported_model_and_technician_variant_pending_review"}:
             raise PCBVerificationError("identity_source is unsupported.")
         identity = {}
         for field in ("manufacturer", "model", "variant"):
