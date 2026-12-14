@@ -68,7 +68,7 @@ class PageRoutes:
 
     def _serve_remote_stream(self, method, path, query):
         """Dispatch streaming responses that write their own HTTP response."""
-        if method != "GET":
+        if method != "GET" or getattr(self, "_head_only", False):
             return False
         if path.startswith("/api/remote/sessions/") and path.endswith("/stream"):
             self._remote_websocket(path, query)

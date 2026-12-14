@@ -1,6 +1,7 @@
 """HTTP request handler composed from the bounded API route mixins."""
 
 import json
+import uuid
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
@@ -136,6 +137,17 @@ class FirmwareAPIHandler(
     def do_POST(self):
         self._handle("POST")
 
+    def do_HEAD(self):
+        # Serve the same status and headers as GET, but no body.
+        self._head_only = True
+        self._handle("GET")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Allow", "GET, HEAD, POST, OPTIONS")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _handle(self, method):
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
@@ -183,9 +195,13 @@ class FirmwareAPIHandler(
             status, payload = 503, {"error": str(exc)}
         except ValueError as exc:
             status, payload = 400, {"error": str(exc)}
-        except Exception as exc:  # noqa: BLE001 - API clients must always receive JSON
-            _log.exception("unhandled API failure")
-            status, payload = 500, {"error": f"{type(exc).__name__}: {exc}"}
+        except Exception:  # noqa: BLE001 - API clients must always receive JSON
+            request_id = uuid.uuid4().hex[:12]
+            _log.exception("unhandled API failure (request_id=%s)", request_id)
+            status, payload = 500, {
+                "error": "internal server error",
+                "request_id": request_id,
+            }
         self._send_json(status, payload)
 
     def _request_token(self, body=None, query=None):
@@ -443,6 +459,12 @@ class FirmwareAPIHandler(
             raise APIError(400, "request body must be a JSON object")
         return value
 
+    def _write_body(self, body):
+        # HEAD must advertise the same Content-Length as GET but send no body.
+        if getattr(self, "_head_only", False):
+            return
+        self.wfile.write(body)
+
     def _send_json(self, status, payload):
         body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
         self.send_response(status)
@@ -450,7 +472,7 @@ class FirmwareAPIHandler(
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(body)
+        self._write_body(body)
 
     def _send_bytes(self, status, content_type, body):
         self.send_response(status)
@@ -458,7 +480,7 @@ class FirmwareAPIHandler(
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(body)
+        self._write_body(body)
 
     def _wants_html(self):
         return "text/html" in self.headers.get("Accept", "").lower()
@@ -470,7 +492,7 @@ class FirmwareAPIHandler(
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(body)
+        self._write_body(body)
 
     @staticmethod
     def _query_value(query, name):
