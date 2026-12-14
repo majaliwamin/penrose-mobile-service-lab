@@ -1,7 +1,7 @@
 import { $, state, sessionToken, setSessionToken, pretty, api } from "./core.js";
 
 export function createSecurity(dependencies) {
-  const { fillTable, showError } = dependencies;
+  const { fillTable, showError, onSignedIn, onSignedOut } = dependencies;
 
   const fillTableWithIds = dependencies.fillTableWithIds || ((selector, rows, ids = []) => {
     const target = $(selector);
@@ -213,6 +213,7 @@ export function createSecurity(dependencies) {
       $("#sec-boot-user").value = "";
 
       await refreshAdmin();
+      await Promise.resolve(onSignedIn?.(result)).catch(() => {});
       secStatus("Local administrator created and signed in. Store the password securely.");
     } catch (error) {
       showError(error);
@@ -233,6 +234,7 @@ export function createSecurity(dependencies) {
       $("#sec-login-pass").value = "";
 
       await refreshAdmin();
+      await Promise.resolve(onSignedIn?.(result)).catch(() => {});
     } catch (error) {
       showError(error);
     }
@@ -286,6 +288,7 @@ export function createSecurity(dependencies) {
         "Email verified. Your account is ready and you are signed in.";
 
       await refreshAdmin();
+      await Promise.resolve(onSignedIn?.(result)).catch(() => {});
     } catch (error) {
       status.textContent = error.message;
     }
@@ -305,6 +308,7 @@ export function createSecurity(dependencies) {
     state.security.selectedBackup = null;
 
     await refreshAdmin().catch(() => {});
+    await Promise.resolve(onSignedOut?.()).catch(() => {});
   });
 
   $("#sec-pw-change").addEventListener("click", async () => {

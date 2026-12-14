@@ -11,10 +11,27 @@
     };
 
     const SESSION_KEY = "penrose_session_token";
-    function sessionToken() { return sessionStorage.getItem(SESSION_KEY) || ""; }
+    function readStoredToken() {
+      try {
+        return localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY) || "";
+      } catch (_error) {
+        return sessionStorage.getItem(SESSION_KEY) || "";
+      }
+    }
+    function sessionToken() { return readStoredToken(); }
     function setSessionToken(token) {
-      if (token) sessionStorage.setItem(SESSION_KEY, token);
-      else sessionStorage.removeItem(SESSION_KEY);
+      try {
+        if (token) {
+          localStorage.setItem(SESSION_KEY, token);
+          sessionStorage.removeItem(SESSION_KEY);
+        } else {
+          localStorage.removeItem(SESSION_KEY);
+          sessionStorage.removeItem(SESSION_KEY);
+        }
+      } catch (_error) {
+        if (token) sessionStorage.setItem(SESSION_KEY, token);
+        else sessionStorage.removeItem(SESSION_KEY);
+      }
     }
 
     function pretty(value) {

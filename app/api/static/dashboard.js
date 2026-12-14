@@ -444,12 +444,34 @@ export function createDashboard(dependencies) {
       dashRenderFirmware(await dashFetch(`/api/dashboard/firmware?${params.toString()}`));
     }
 
+    function dashRenderSignedOut(message) {
+      const note = message || "Sign in from Administration to load dashboard data.";
+      $("#dash-ready").className = "dash-ready warning";
+      $("#dash-ready").lastChild.textContent = "Sign in required";
+      dashSetText("dash-device-state", "Sign in required");
+      dashSetText("dash-phone-model", "Sign in required");
+      dashSetText("dash-phone-sub", "Dashboard data loads after sign-in");
+      dashSetText("dash-connectivity-state", "Sign in required");
+      dashSetText("dash-pending-count", "Sign in required");
+      dashSetText("dash-health-status", "Sign in required");
+      dashSetText("dash-health-label", "Sign in required");
+      dashSetText("dash-health-detail", note);
+      dashSetText("dash-health-score", "--");
+      $("#dash-health-ring").setAttribute("stroke-dasharray", "0 251.3");
+      $("#dash-health-ring").setAttribute("stroke", "#65739c");
+      dashPanelMessage("#dash-health-checks", note);
+      dashPanelMessage("#dash-activity-feed", note);
+      dashPanelMessage("#dash-summary-recommendations", note);
+      dashPanelMessage("#dash-pending-list", note);
+    }
+
     async function dashRefresh() {
       if (state.dashboard.loading) return;
       // No token means the session expired or the user signed out. Asking
       // again only adds another 403 on every auto-refresh tick.
       if (!sessionToken()) {
         dashSetText("dash-updated", "Sign in to load dashboard data.");
+        dashRenderSignedOut();
         return;
       }
       state.dashboard.loading = true;
@@ -488,12 +510,14 @@ export function createDashboard(dependencies) {
       } catch (error) {
         state.dashboard.updated = null;
         dashSetText("dash-updated", `Refresh failed: ${error.message}`);
-        $("#dash-ready").className = "dash-ready failed";
-        $("#dash-ready").lastChild.textContent = "Sign-in required";
-        if (/session (expired|no longer valid)|sign in again/i.test(error.message || "")) {
-          dashPanelMessage("#dash-pending-list", "Your session has expired. Sign in from Administration to reload dashboard data.", true);
+        const authProblem = /session (expired|no longer valid)|sign in again|authentication is required/i.test(error.message || "");
+        if (authProblem) {
+          dashRenderSignedOut("Your session has expired or is missing. Sign in from Administration to reload dashboard data.");
           const adminNav = document.querySelector('.dash-nav button[data-goto="admin"]');
           if (adminNav) adminNav.click();
+        } else {
+          $("#dash-ready").className = "dash-ready failed";
+          $("#dash-ready").lastChild.textContent = "Refresh failed";
         }
         console.error(error);
       } finally {

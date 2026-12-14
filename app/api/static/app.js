@@ -325,6 +325,18 @@ const {
   showError,
   showTab,
   connBadge,
+  onSignedIn: async () => {
+    refreshAll().catch(showError);
+    refreshDiagnostics().catch(showError);
+    refreshRepair().catch(showError);
+    refreshQuality().catch(showError);
+    dashRefresh().catch(() => {});
+    connRefresh().catch(() => {});
+  },
+  onSignedOut: async () => {
+    dashRefresh().catch(() => {});
+    connRefresh().catch(() => {});
+  },
 });
 
 const {
