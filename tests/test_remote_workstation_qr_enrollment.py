@@ -3,7 +3,10 @@ import base64
 
 import pytest
 
-from app.services.remote_workstation.enrollment import EnrollmentError, QREnrollmentManager
+from app.services.remote_workstation.enrollment import (
+    EnrollmentError,
+    QREnrollmentManager,
+)
 
 
 def test_create_returns_scannable_png_and_never_exposes_digest():
