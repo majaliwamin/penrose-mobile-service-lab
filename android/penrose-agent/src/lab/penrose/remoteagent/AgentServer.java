@@ -239,6 +239,12 @@ final class AgentServer implements EncoderPipeline.Sink {
                 ? "" : Build.MANUFACTURER);
         hello.put("android", Build.VERSION.RELEASE == null
                 ? "" : Build.VERSION.RELEASE);
+        hello.put("brand", Build.BRAND == null ? "" : Build.BRAND);
+        hello.put("device", Build.DEVICE == null ? "" : Build.DEVICE);
+        hello.put("product", Build.PRODUCT == null ? "" : Build.PRODUCT);
+        hello.put("board", Build.BOARD == null ? "" : Build.BOARD);
+        hello.put("hardware", Build.HARDWARE == null ? "" : Build.HARDWARE);
+        hello.put("build_id", Build.ID == null ? "" : Build.ID);
         write(Protocol.frame(Protocol.TYPE_HELLO, 0, 0,
                 Protocol.json(hello.toString())));
     }
