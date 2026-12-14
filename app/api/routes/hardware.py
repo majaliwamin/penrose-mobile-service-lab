@@ -151,35 +151,57 @@ class HardwareRoutes:
     def _post_hardware(self, path, body):
         if path == "/api/hardware/verification":
             identity = self._identity(body=body, permission="diagnostics.view")
-            targets = []
-            for device in self.connectivity.devices(identity, include_target=False):
-                device_id = device.get("device_id")
-                identification = device.get("identification")
-                if not isinstance(device_id, str) or not isinstance(identification, dict):
-                    continue
-                if str(device.get("freshness", "")).casefold() != "fresh":
-                    continue
-                detected = {}
-                for field in ("manufacturer", "model", "variant"):
-                    item = identification.get(field)
-                    if not isinstance(item, dict) or item.get("status") != "detected":
-                        break
-                    value = item.get("value")
-                    if not isinstance(value, str) or not value.strip():
-                        break
-                    detected[field] = value.strip()
-                if len(detected) == 3:
-                    targets.append((
-                        self.server.pcb_verification.device_reference(device_id),
-                        detected,
-                    ))
-            device_ref = body.get("device_ref")
-            match = next((item for item in targets if item[0] == device_ref), None)
-            if match is None:
-                raise APIError(409, "The selected device is no longer freshly connected with independently detected model, manufacturer and variant.")
+            submission = dict(body)
+            remote_session_id = body.get("remote_session_id")
+            if remote_session_id:
+                # QR sessions expose Android build identity, not a verified model variant.
+                # Keep the record pending and mark the variant as technician-supplied so
+                # an independent administrator must verify the full physical identity.
+                session = self.remote.refresh(identity, remote_session_id)
+                device = session.get("device") or {}
+                if session.get("state") != "streaming":
+                    raise APIError(409, "The QR handset must be actively connected before submitting PCB evidence.")
+                detected = {
+                    "manufacturer": device.get("manufacturer") or "",
+                    "model": device.get("model") or "",
+                    "variant": body.get("variant") or "",
+                }
+                if not detected["manufacturer"] or not detected["model"]:
+                    raise APIError(409, "The QR handset has not reported manufacturer and model build identity.")
+                submission["device_ref"] = device.get("device_ref")
+                submission["identity_source"] = "qr_agent_reported_model_and_technician_variant_pending_review"
+            else:
+                targets = []
+                for device in self.connectivity.devices(identity, include_target=False):
+                    device_id = device.get("device_id")
+                    identification = device.get("identification")
+                    if not isinstance(device_id, str) or not isinstance(identification, dict):
+                        continue
+                    if str(device.get("freshness", "")).casefold() != "fresh":
+                        continue
+                    detected = {}
+                    for field in ("manufacturer", "model", "variant"):
+                        item = identification.get(field)
+                        if not isinstance(item, dict) or item.get("status") != "detected":
+                            break
+                        value = item.get("value")
+                        if not isinstance(value, str) or not value.strip():
+                            break
+                        detected[field] = value.strip()
+                    if len(detected) == 3:
+                        targets.append((
+                            self.server.pcb_verification.device_reference(device_id),
+                            detected,
+                        ))
+                device_ref = body.get("device_ref")
+                match = next((item for item in targets if item[0] == device_ref), None)
+                if match is None:
+                    raise APIError(409, "The selected device is no longer freshly connected with independently detected model, manufacturer and variant.")
+                detected = match[1]
+                submission["identity_source"] = "fresh_device_detection"
             return 201, self.server.pcb_verification.submit(
-                body, actor=identity.get("actor", "local-user"),
-                detected_identity=match[1],
+                submission, actor=identity.get("actor", "local-user"),
+                detected_identity=detected,
             )
         if path.startswith("/api/hardware/verification/") and path.endswith("/approve"):
             identity = self._identity(body=body, permission="diagnostics.view")
