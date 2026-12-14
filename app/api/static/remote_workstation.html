@@ -347,7 +347,9 @@ function renderIdentity() {
 }
 
 function updateButtons() {
-  if ($("qrConnectBtn")) $("qrConnectBtn").disabled = !state.session;
+  if ($("qrConnectBtn")) $("qrConnectBtn").disabled =
+    !state.feature?.enabled || !$("consent").checked ||
+    !!(state.session && !["connected", "streaming"].includes(state.session.state));
   const session = state.session;
   const streaming = !!(session && session.stream && session.stream.streaming);
   const active = !!(session && ["awaiting_consent", "starting", "streaming", "interrupted"].includes(session.state));
@@ -388,14 +390,33 @@ async function openSession() {
 }
 
 async function createQrEnrollment() {
-  if (!state.session) return;
-  const id = state.session.session_id;
+  if (!$("consent").checked) {
+    notice("Explicit owner authorisation is required before QR enrollment.", "bad");
+    return;
+  }
   const panel = $("qrEnrollment");
   panel.hidden = false;
   $("qrStatus").textContent = "Generating a short-lived enrollment code…";
   $("qrImage").removeAttribute("src");
   try {
-    const result = await apiPost(`/api/remote/sessions/${id}/qr`, {});
+    let result;
+    if (state.session) {
+      result = await apiPost(`/api/remote/sessions/${state.session.session_id}/qr`, {});
+    } else {
+      const caseRef = $("caseRef").value.trim();
+      const diagnostic = $("diagnosticId").value.trim();
+      const created = await apiPost("/api/remote/qr-sessions", {
+        consent: true,
+        case_reference: caseRef || null,
+        diagnostic_session_id: diagnostic === "" ? null : diagnostic,
+      });
+      state.session = created.session;
+      state.sessionToken = created.session.session_token || "";
+      result = created.enrollment;
+      startPolling();
+      updateButtons();
+    }
+    const id = state.session.session_id;
     state.qrAttempt = result;
     $("qrImage").src = result.qr_data_url;
     $("qrStatus").textContent = "Waiting for the phone to redeem this code. QR redemption alone does not mean the device is connected.";
@@ -418,6 +439,10 @@ async function createQrEnrollment() {
         const status = await apiGet(`/api/remote/sessions/${id}/qr/${state.qrAttempt.attempt_id}/status`);
         if (status.state === "redeemed") {
           $("qrStatus").textContent = "Phone redeemed the code. Waiting for authenticated device transport and identity verification; not connected yet.";
+        } else if (status.state === "connected") {
+          $("qrStatus").textContent = "Android device connected. The workstation verified the session token and live mirror protocol.";
+          clearInterval(state.qrPoll); state.qrPoll = null;
+          await refreshSession();
         } else if (["expired", "cancelled", "superseded"].includes(status.state)) {
           $("qrStatus").textContent = `QR attempt ${status.state}. Generate a new code.`;
           $("qrImage").removeAttribute("src");
