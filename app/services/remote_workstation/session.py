@@ -30,6 +30,7 @@ from .mapping import (
 )
 from .stream import MirrorStream, StreamError
 from .enrollment import QREnrollmentManager
+from .lan import LanStreamListener
 
 VIEW_PERMISSION = "diagnostics.view"
 CONTROL_PERMISSION = "diagnostics.run"
@@ -111,6 +112,7 @@ class RemoteSession:
     consent: dict = field(default_factory=dict)
     forward_port: int | None = None
     stream: MirrorStream | None = None
+    lan_listener: LanStreamListener | None = None
     attach_lock: threading.Lock = field(default_factory=threading.Lock)
     stream_started_at: str | None = None
     last_error: str = ""
@@ -447,6 +449,72 @@ class RemoteWorkstationService:
             "start mirroring; the handset will ask for screen-capture consent"
         )
         return payload
+
+    def prepare_lan_enrollment(self, identity, session_id):
+        """Open a one-shot LAN socket and verify the agent's existing stream hello."""
+        self._enabled()
+        self._require(identity, CONTROL_PERMISSION)
+        session = self._session(session_id)
+        self._owned(identity, session)
+        if session.lan_listener is not None:
+            session.lan_listener.close()
+            session.lan_listener = None
+
+        def accept_device(sock):
+            try:
+                stream = self.stream_factory(
+                    None, session.token, session.session_id,
+                    queue_size=self.config.stream_queue,
+                    connected_socket=sock,
+                )
+                hello = stream.open(timeout=12.0)
+                with session.attach_lock:
+                    if session.state == "stopped":
+                        stream.close()
+                        return
+                    if session.stream is not None:
+                        session.stream.close()
+                    session.stream = stream
+                    session.state = "streaming"
+                    session.last_error = ""
+                    session.transport = "lan_qr"
+                    session.connection = "lan"
+                    session.serial = ""
+                    session.device.update({
+                        "model": hello.get("model") or "Android device",
+                        "manufacturer": hello.get("manufacturer") or "",
+                        "android": hello.get("android") or "",
+                        "panel": {
+                            "width": hello.get("panel_width"),
+                            "height": hello.get("panel_height"),
+                        },
+                        "rotation": hello.get("rotation"),
+                    })
+                    session.device_ref = "qr-" + session.session_id
+                    session.stream_started_at = _iso_now()
+                self._record(
+                    "lan_stream_started",
+                    {"actor": session.actor, "role": session.role},
+                    "completed", target_id=session.session_id,
+                    model=self._clean(hello.get("model")),
+                    manufacturer=self._clean(hello.get("manufacturer")),
+                )
+            except (StreamError, OSError) as exc:
+                session.last_error = str(exc)[:240]
+                session.state = "interrupted"
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+
+        try:
+            listener = LanStreamListener(accept_device)
+        except OSError as exc:
+            raise RemoteWorkstationError(
+                "could not open a LAN listener; check workstation firewall and port permissions"
+            ) from exc
+        session.lan_listener = listener
+        return {"host": listener.host, "port": listener.port, "state": "waiting"}
 
     def _device_for(self, device_ref):
         summaries = self.adb.devices()
