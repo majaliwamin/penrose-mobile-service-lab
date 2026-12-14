@@ -149,6 +149,7 @@ class HardwareRoutes:
             source = next((item for item in catalogue["sources"] if item["id"] == board["source_id"]), {})
             return 200, {
                 "board_id": board_id, "side": side,
+                "image_width": board["asset_width"], "image_height": board["asset_height"],
                 "data_uri": "data:" + mime + ";base64," + base64.b64encode(image_bytes).decode("ascii"),
                 "sha256": digest,
                 "source": {"title": source.get("title"), "publisher": source.get("publisher"),
