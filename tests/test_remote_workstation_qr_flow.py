@@ -1,0 +1,541 @@
+"""End-to-end QR enrollment flow between the workstation and a LAN agent.
+
+These tests use real loopback TCP sockets and the real ``MirrorStream``
+handshake. They model the Android agent by sending the protocol hello frame;
+they do not model H.264 pixels or MediaProjection consent.
+"""
+from __future__ import annotations
+
+import ipaddress
+import json
+import socket
+import threading
+import time
+import urllib.error
+import urllib.request
+
+import pytest
+
+from app.api.server import build_server
+from app.services.remote_workstation.config import RemoteWorkstationConfig
+from app.services.remote_workstation.enrollment import EnrollmentError
+from app.services.remote_workstation.evidence import EvidenceStore
+from app.services.remote_workstation.lan import LanStreamListener, lan_addresses
+from app.services.remote_workstation.protocol import (
+    PROTOCOL,
+    TYPE_HELLO,
+    encode_json,
+    parse_hello,
+    token_digest,
+)
+from app.services.remote_workstation.session import (
+    RemoteWorkstationService,
+    SessionNotFound,
+)
+
+IDENTITY = {"actor": "tech-1", "role": "technician"}
+
+
+class StubADB:
+    """ADB is not used by the QR LAN path; fail loudly if the host calls it."""
+
+    def resolve(self):
+        return "adb"
+
+    def __getattr__(self, name):
+        raise AssertionError(f"QR LAN flow must not call ADB.{name}")
+
+
+def make_service(tmp_path, **overrides):
+    values = {
+        "enabled": True,
+        "evidence_root": tmp_path / "evidence",
+        "max_sessions": 2,
+        "input_per_second": 5,
+    }
+    values.update(overrides)
+    config = RemoteWorkstationConfig(**values)
+    return RemoteWorkstationService(
+        tmp_path / "qr.sqlite3",
+        config=config,
+        adb=StubADB(),
+        evidence=EvidenceStore(config.evidence_dir),
+    )
+
+
+def hello_message(token, session_id, **extra):
+    message = {
+        "protocol": PROTOCOL,
+        "codec": "h264",
+        "width": 540,
+        "height": 1200,
+        "panel_width": 1080,
+        "panel_height": 2408,
+        "rotation": 0,
+        "density": 450,
+        "agent_version": "penrose-agent/1.0",
+        "token_digest": token_digest(token),
+        "session_id": session_id,
+        "model": "SM-M135FU",
+        "manufacturer": "samsung",
+        "android": "14",
+        "brand": "samsung",
+        "device": "m13",
+        "product": "m13nsds",
+        "board": "exynos850",
+        "hardware": "exynos850",
+        "build_id": "UP1A.231005.007",
+        "fingerprint": "samsung/m13nsds/m13:14/UP1A.231005.007:user/release-keys",
+        "abis": ["armeabi-v7a", "armeabi"],
+        "sdk": 34,
+        "soc_manufacturer": "samsung",
+        "soc_model": "Exynos 850",
+        "battery": {
+            "level": 67,
+            "status": "charging",
+            "plugged": "usb",
+            "charging": True,
+            "external_power": True,
+            "temperature_c": 29.5,
+            "voltage_mv": 4100,
+            "health": "good",
+        },
+        "storage": {
+            "total_bytes": 64_000_000_000,
+            "available_bytes": 20_000_000_000,
+        },
+        "memory": {
+            "total_bytes": 4_000_000_000,
+            "available_bytes": 1_500_000_000,
+            "low_memory": False,
+        },
+        "thermal": {"status": "light"},
+        "network": {"transport": "wifi", "connected": True},
+        "cameras": {"count": 4},
+        "sensors": {"count": 23},
+    }
+    message.update(extra)
+    return message
+
+
+def connect_agent(port, hello, *, timeout=4.0):
+    sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+    sock.sendall(encode_json(TYPE_HELLO, hello))
+    return sock
+
+
+def wait_for(predicate, timeout=4.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.02)
+    return predicate()
+
+
+def enroll(service, session_id, token, *, endpoint="http://192.168.1.50:8765"):
+    rendezvous = service.prepare_lan_enrollment(
+        IDENTITY, session_id, advertised_host="192.168.1.50"
+    )
+    enrollment = service.enrollment.create(
+        session_id=session_id,
+        actor=IDENTITY["actor"],
+        endpoint=endpoint,
+        session_token=token,
+        stream_host="192.168.1.50",
+        stream_port=rendezvous["port"],
+    )
+    redeemed = service.enrollment.redeem(
+        attempt_id=enrollment["payload"]["attempt_id"],
+        token=enrollment["payload"]["token"],
+        session_id=session_id,
+    )
+    return rendezvous, enrollment, redeemed
+
+
+def test_qr_connection_is_confirmed_only_after_authenticated_handshake(tmp_path):
+    service = make_service(tmp_path)
+    created = service.create_qr_session(IDENTITY, consent=True)
+    session_id = created["session_id"]
+    token = created["session_token"]
+    assert created["state"] == "awaiting_device"
+
+    rendezvous, enrollment, redeemed = enroll(service, session_id, token)
+    attempt_id = enrollment["payload"]["attempt_id"]
+    assert redeemed["session_token"] == token
+    assert service.enrollment.status(attempt_id, session_id=session_id)["state"] == "redeemed"
+    # Redemption alone must not mark the device connected.
+    assert service.refresh(IDENTITY, session_id)["state"] == "awaiting_device"
+
+    # A stray client with the wrong token is rejected; the listener stays open.
+    stray = connect_agent(
+        rendezvous["port"], hello_message("not-the-session-token", session_id)
+    )
+    stray.settimeout(3)
+    assert stray.recv(16) == b""
+    stray.close()
+    stored = service._sessions[session_id]
+    assert stored.lan_listener.alive is True
+    assert service.refresh(IDENTITY, session_id)["state"] == "awaiting_device"
+
+    # The real agent completes the handshake with the session token digest.
+    agent = connect_agent(rendezvous["port"], hello_message(token, session_id))
+    try:
+        assert wait_for(
+            lambda: service.refresh(IDENTITY, session_id)["state"] == "streaming"
+        )
+        session = service.refresh(IDENTITY, session_id)
+        assert session["state"] == "streaming"
+        assert service.enrollment.status(attempt_id, session_id=session_id)["state"] == "connected"
+        device = session["device"]
+        assert device["manufacturer"] == "samsung"
+        assert device["model"] == "SM-M135FU"
+        assert device["product"] == "m13nsds"
+        assert device["platform_board"] == "exynos850"
+        assert device["build_id"] == "UP1A.231005.007"
+        assert device["transport"] == "lan_qr"
+        assert device["device_ref"] == "qr-" + session_id
+        assert device["soc_model"] == "Exynos 850"
+        assert device["abis"] == ["armeabi-v7a", "armeabi"]
+        assert device["sdk"] == 34
+        assert device["battery"]["level"] == 67
+        assert device["battery"]["charging"] is True
+        assert device["battery"]["temperature_c"] == 29.5
+        assert device["battery"]["voltage_mv"] == 4100
+        profile = device["profile"]
+        assert profile["storage"]["available_bytes"] == 20_000_000_000
+        assert profile["memory"]["total_bytes"] == 4_000_000_000
+        assert profile["thermal"]["status"] == "light"
+        assert profile["network"]["transport"] == "wifi"
+        assert profile["cameras"]["count"] == 4
+        assert profile["sensors"]["count"] == 23
+        assert wait_for(lambda: not stored.lan_listener.alive)
+    finally:
+        agent.close()
+
+    # Stopping the session invalidates any unused QR attempt and closes the stream.
+    stopped = service.stop(IDENTITY, session_id)
+    assert stopped["state"] == "stopped"
+
+
+def test_qr_session_reconnects_with_a_new_qr_after_stream_drop(tmp_path):
+    service = make_service(tmp_path)
+    created = service.create_qr_session(IDENTITY, consent=True)
+    session_id = created["session_id"]
+    token = created["session_token"]
+    rendezvous, _enrollment, _redeemed = enroll(service, session_id, token)
+    agent = connect_agent(rendezvous["port"], hello_message(token, session_id))
+    assert wait_for(
+        lambda: service.refresh(IDENTITY, session_id)["state"] == "streaming"
+    )
+
+    agent.close()
+    assert wait_for(
+        lambda: service.refresh(IDENTITY, session_id)["state"] == "interrupted"
+    )
+    interrupted = service.refresh(IDENTITY, session_id)
+    assert interrupted["state"] == "interrupted"
+    assert interrupted["reconnects"] == 0
+
+    # A dropped QR session must not try ADB attach; a fresh QR re-enrolls it.
+    second, _enrollment2, _redeemed2 = enroll(service, session_id, token)
+    session = service._sessions[session_id]
+    assert session.state == "awaiting_device"
+    assert session.lan_listener is not None and session.lan_listener.alive
+
+    agent2 = connect_agent(second["port"], hello_message(token, session_id))
+    try:
+        assert wait_for(
+            lambda: service.refresh(IDENTITY, session_id)["state"] == "streaming"
+        )
+        reconnected = service.refresh(IDENTITY, session_id)
+        assert reconnected["state"] == "streaming"
+        assert reconnected["reconnects"] == 1
+        assert reconnected["device"]["model"] == "SM-M135FU"
+    finally:
+        agent2.close()
+    service.stop(IDENTITY, session_id)
+
+
+def test_cancel_and_stop_close_the_lan_listener_and_invalidate_tokens(tmp_path):
+    service = make_service(tmp_path)
+    created = service.create_qr_session(IDENTITY, consent=True)
+    session_id = created["session_id"]
+    token = created["session_token"]
+    rendezvous = service.prepare_lan_enrollment(
+        IDENTITY, session_id, advertised_host="192.168.1.50"
+    )
+    enrollment = service.enrollment.create(
+        session_id=session_id,
+        actor=IDENTITY["actor"],
+        endpoint="http://192.168.1.50:8765",
+        session_token=token,
+        stream_host="192.168.1.50",
+        stream_port=rendezvous["port"],
+    )
+    attempt_id = enrollment["payload"]["attempt_id"]
+    session = service._sessions[session_id]
+    cancelled = service.cancel_qr_enrollment(IDENTITY, session_id, attempt_id)
+    assert cancelled["state"] == "cancelled"
+    assert session.state == "interrupted"
+    assert wait_for(lambda: not session.lan_listener.alive if session.lan_listener else True)
+    assert service.enrollment.status(attempt_id, session_id=session_id)["state"] == "cancelled"
+    with pytest.raises(EnrollmentError):
+        service.enrollment.redeem(
+            attempt_id=attempt_id,
+            token=enrollment["payload"]["token"],
+            session_id=session_id,
+        )
+
+    # A second attempt can be generated; stopping the session cancels it.
+    _rendezvous2, enrollment2, _redeemed = enroll(service, session_id, token)
+    service.stop(IDENTITY, session_id)
+    assert service.enrollment.status(
+        enrollment2["payload"]["attempt_id"], session_id=session_id
+    )["state"] == "cancelled"
+    with pytest.raises(EnrollmentError):
+        service.enrollment.redeem(
+            attempt_id=enrollment2["payload"]["attempt_id"],
+            token=enrollment2["payload"]["token"],
+            session_id=session_id,
+        )
+    with pytest.raises(SessionNotFound):
+        service.prepare_lan_enrollment(IDENTITY, session_id)
+
+
+def test_lan_listener_expires_without_a_valid_handshake():
+    seen = []
+    listener = LanStreamListener(
+        lambda sock: seen.append(sock) or False,
+        host="127.0.0.1",
+        port=0,
+        deadline=0.3,
+    )
+    try:
+        assert wait_for(lambda: not listener.alive, timeout=3.0)
+        with pytest.raises(OSError):
+            socket.create_connection(("127.0.0.1", listener.port), timeout=0.5).close()
+    finally:
+        listener.close()
+        for item in seen:
+            item.close()
+
+
+def test_lan_addresses_never_include_loopback():
+    addresses = lan_addresses()
+    assert isinstance(addresses, list)
+    for address in addresses:
+        parsed = ipaddress.ip_address(address)
+        assert not parsed.is_loopback
+        assert not parsed.is_link_local
+
+
+def test_hello_profile_is_optional_bounded_and_never_invented():
+    minimal = parse_hello(json.dumps({
+        "protocol": PROTOCOL,
+        "codec": "h264",
+        "width": 540,
+        "height": 1200,
+        "token_digest": "abc",
+        "session_id": "rs-x",
+    }).encode())
+    assert minimal["profile"]["battery"]["level"] is None
+    assert minimal["profile"]["storage"]["total_bytes"] is None
+    assert minimal["profile"]["sdk"] is None
+    assert minimal["profile"]["abis"] == []
+
+    full = parse_hello(json.dumps(hello_message("secret", "rs-x")).encode())
+    assert full["profile"]["sdk"] == 34
+    assert full["profile"]["soc_model"] == "Exynos 850"
+    assert full["profile"]["storage"]["available_bytes"] == 20_000_000_000
+    assert full["profile"]["battery"]["temperature_c"] == 29.5
+
+    bad = parse_hello(json.dumps(hello_message(
+        "secret",
+        "rs-x",
+        sdk="not-a-number",
+        abis="armeabi-v7a",
+        battery={"level": 250, "temperature_c": 999, "charging": "yes", "voltage_mv": -4},
+        storage={"total_bytes": -5, "available_bytes": "lots"},
+        memory={"total_bytes": 10**20},
+        cameras={"count": 999},
+        sensors={"count": "many"},
+        thermal={"status": ["hot"]},
+        network={"transport": {"x": 1}, "connected": "yes"},
+    )).encode())
+    profile = bad["profile"]
+    assert profile["sdk"] is None
+    assert profile["abis"] == []
+    assert profile["battery"]["level"] is None
+    assert profile["battery"]["temperature_c"] is None
+    assert profile["battery"]["charging"] is None
+    assert profile["battery"]["voltage_mv"] is None
+    assert profile["storage"]["total_bytes"] is None
+    assert profile["storage"]["available_bytes"] is None
+    assert profile["memory"]["total_bytes"] is None
+    assert profile["cameras"]["count"] is None
+    assert profile["sensors"]["count"] is None
+    assert profile["thermal"]["status"] == ""
+    assert profile["network"]["transport"] == ""
+    assert profile["network"]["connected"] is None
+
+
+def test_workstation_ui_offers_qr_enrollment_and_hides_adb_only_controls():
+    from pathlib import Path
+
+    html = (
+        Path(__file__).parents[1] / "app" / "api" / "static" / "remote_workstation.html"
+    ).read_text(encoding="utf-8")
+    assert "Connect with QR" in html
+    assert "qrEnrollment" in html and "qrImage" in html
+    assert "qrRegenerateBtn" in html and "qrCancelBtn" in html
+    assert "qrLanHint" in html
+    assert "hardwareIntelLink" in html and "remote_session_id=" in html
+    assert 'id="qrConnectBtn"' in html
+    assert '"interrupted"' in html
+    assert "ADB-based remote input and evidence capture are not yet available in QR-only mode." in html
+    assert "QR redemption alone does not mean the device is connected." in html
+    assert "unauthenticated" not in html.lower()
+
+
+def test_android_agent_deep_link_permissions_and_profile_collection():
+    from pathlib import Path
+
+    root = Path(__file__).parents[1] / "android" / "penrose-agent"
+    manifest = (root / "AndroidManifest.xml").read_text(encoding="utf-8")
+    assert 'android:scheme="penrose"' in manifest
+    assert 'android:host="enroll"' in manifest
+    for permission in (
+        "INTERNET",
+        "ACCESS_NETWORK_STATE",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_MEDIA_PROJECTION",
+    ):
+        assert f"android.permission.{permission}" in manifest
+    for forbidden in (
+        "READ_PHONE_STATE",
+        "ACCESS_FINE_LOCATION",
+        "READ_SMS",
+        "BIND_ACCESSIBILITY_SERVICE",
+    ):
+        assert forbidden not in manifest
+    profile = (
+        root / "src" / "lab" / "penrose" / "remoteagent" / "DeviceProfile.java"
+    ).read_text(encoding="utf-8")
+    assert "registerReceiver" in profile
+    assert "BATTERY_PROPERTY_CAPACITY" in profile
+    assert "getCameraIdList" in profile
+    assert "getSensorList" in profile
+    assert "getCurrentThermalStatus" in profile
+    server = (
+        root / "src" / "lab" / "penrose" / "remoteagent" / "AgentServer.java"
+    ).read_text(encoding="utf-8")
+    assert "DeviceProfile.addTo(hello, context);" in server
+
+
+class _ApiServer:
+    def __init__(self, tmp_path, service):
+        self.server = build_server(
+            "127.0.0.1", 0, tmp_path / "qr-api.sqlite3", remote=service
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def request(self, method, path, body=None):
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(
+            self.base + path,
+            data=data,
+            method=method,
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read())
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+
+def test_http_qr_routes_complete_the_full_enrollment_and_handshake(tmp_path, monkeypatch):
+    service = make_service(tmp_path)
+    monkeypatch.setenv("PENROSE_WORKSTATION_URL", "http://192.168.1.50:8765")
+    api = _ApiServer(tmp_path, service)
+    try:
+        status, payload = api.request("GET", "/api/remote/status")
+        assert status == 200
+        assert isinstance(payload["lan_addresses"], list)
+
+        status, created = api.request(
+            "POST", "/api/remote/qr-sessions", {"consent": True}
+        )
+        assert status == 201
+        session = created["session"]
+        enrollment = created["enrollment"]
+        assert session["state"] == "awaiting_device"
+        assert enrollment["state"] == "waiting"
+        assert enrollment["payload"]["endpoint"] == "http://192.168.1.50:8765"
+        assert enrollment["qr_data_url"].startswith("data:image/png;base64,")
+        assert enrollment["deep_link"].startswith("penrose://enroll?")
+        session_id = session["session_id"]
+        attempt_id = enrollment["attempt_id"]
+
+        status, redeemed = api.request(
+            "POST",
+            "/api/remote/enrollment/redeem",
+            {
+                "attempt_id": attempt_id,
+                "session_id": session_id,
+                "token": enrollment["payload"]["token"],
+            },
+        )
+        assert status == 200 and redeemed["state"] == "redeemed"
+        assert redeemed["session_token"] == session["session_token"]
+
+        status, state = api.request(
+            "GET", f"/api/remote/sessions/{session_id}/qr/{attempt_id}/status"
+        )
+        assert status == 200 and state["state"] == "redeemed"
+
+        # The redeem endpoint is single use.
+        second_redeem = api.request(
+            "POST",
+            "/api/remote/enrollment/redeem",
+            {
+                "attempt_id": attempt_id,
+                "session_id": session_id,
+                "token": enrollment["payload"]["token"],
+            },
+        )
+        assert second_redeem[0] == 400
+
+        rendezvous = service._sessions[session_id].lan_listener
+        port = rendezvous.port
+        agent = connect_agent(port, hello_message(session["session_token"], session_id))
+        try:
+            assert wait_for(
+                lambda: api.request("GET", f"/api/remote/sessions/{session_id}")[1]["state"]
+                == "streaming"
+            )
+            status, live = api.request("GET", f"/api/remote/sessions/{session_id}")
+            assert live["state"] == "streaming"
+            assert live["device"]["model"] == "SM-M135FU"
+            assert live["device"]["battery"]["level"] == 67
+            status, state = api.request(
+                "GET", f"/api/remote/sessions/{session_id}/qr/{attempt_id}/status"
+            )
+            assert status == 200 and state["state"] == "connected"
+        finally:
+            agent.close()
+
+        status, stopped = api.request(
+            "POST", f"/api/remote/sessions/{session_id}/stop", {"reason": "technician_stop"}
+        )
+        assert status == 200 and stopped["state"] == "stopped"
+    finally:
+        api.close()

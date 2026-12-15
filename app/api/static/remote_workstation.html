@@ -109,6 +109,7 @@ pre{white-space:pre-wrap;overflow:auto;max-height:180px;background:#060d17;borde
         <button id="qrRegenerateBtn" class="ghost small" type="button">Regenerate QR</button>
         <button id="qrCancelBtn" class="danger small" type="button">Cancel QR attempt</button>
         <p class="small muted">The QR code contains a short-lived single-use token. Do not share or photograph it.</p>
+        <div id="qrLanHint" class="small muted"></div>
       </section>
     </div>
 
@@ -263,7 +264,15 @@ function badge(id, text, kind) {
   node.innerHTML = `<span class="dot"></span>${text}`;
 }
 function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[ch]));
+}
+function formatBytes(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) return "not reported";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let size = number, index = 0;
+  while (size >= 1024 && index < units.length - 1) { size /= 1024; index += 1; }
+  return `${size.toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
 }
 function notice(text, kind) {
   const node = $("featureNotice");
@@ -289,6 +298,13 @@ async function refreshFeature() {
     } else {
       badge("featureBadge", "enabled", "ok");
       notice(`Feature enabled. Agent APK: ${status.agent_apk_name}. Input is rate limited to ${status.limits.input_per_second}/s.`, "info");
+    }
+    if ($("qrLanHint")) {
+      const port = location.port ? ":" + location.port : "";
+      const addresses = Array.isArray(status.lan_addresses) ? status.lan_addresses : [];
+      $("qrLanHint").textContent = addresses.length
+        ? `Phones on the workshop network reach this PC at http://${addresses[0]}${port}. If the phone cannot connect, allow inbound TCP ${location.port || "80"} for Python in the firewall and keep both devices on the same network.`
+        : "No LAN address was found. Connect this computer to the workshop network or set PENROSE_WORKSTATION_URL.";
     }
     await loadDevices();
   } catch (error) {
@@ -359,6 +375,18 @@ function renderIdentity() {
   const stream = session && session.stream ? session.stream : null;
   const battery = device.battery || {};
   const panel = (stream && stream.width ? `${stream.width}×${stream.height}` : (device.panel ? `${device.panel.width}×${device.panel.height}` : "unknown"));
+  const profile = device.profile || {};
+  const storage = profile.storage || {};
+  const memory = profile.memory || {};
+  const thermal = profile.thermal || {};
+  const network = profile.network || {};
+  const cameras = profile.cameras || {};
+  const sensors = profile.sensors || {};
+  const soc = [device.soc_manufacturer, device.soc_model].filter(Boolean).join(" ");
+  const abis = (device.abis && device.abis.length ? device.abis : (device.abi ? [device.abi] : [])).join(", ");
+  const storageText = storage.total_bytes ? `${formatBytes(storage.available_bytes)} free of ${formatBytes(storage.total_bytes)}` : "not reported";
+  const memoryText = memory.total_bytes ? `${formatBytes(memory.available_bytes)} available of ${formatBytes(memory.total_bytes)}` : "not reported";
+  const batteryExtra = [battery.health ? `health ${battery.health}` : "", battery.temperature_c != null ? `${battery.temperature_c} °C` : "", battery.voltage_mv != null ? `${battery.voltage_mv} mV` : ""].filter(Boolean).join(" · ");
   $("identity").innerHTML = `
     <div><strong>${escapeHtml(device.manufacturer || "")} ${escapeHtml(device.model || "")}</strong></div>
     <div>ADB state: <span class="mono">${escapeHtml(device.state)}</span> · transport <span class="mono">${escapeHtml(device.transport)}</span></div>
@@ -366,14 +394,19 @@ function renderIdentity() {
     <div>Android ${escapeHtml(device.android || "unknown")} · serial ${escapeHtml(device.serial_masked || "not exposed")}</div>
     <div>Build identity: brand ${escapeHtml(device.brand || "unknown")} · device ${escapeHtml(device.device_code || "unknown")} · product ${escapeHtml(device.product || "unknown")}</div>
     <div>Platform board ${escapeHtml(device.platform_board || "unknown")} · hardware ${escapeHtml(device.hardware || "unknown")} · build ${escapeHtml(device.build_id || "unknown")}</div>
-    <div>Battery ${battery.level == null ? "unknown" : escapeHtml(battery.level) + "%"} ${escapeHtml(battery.status || "")} · external power ${battery.external_power ? "yes" : "no"}</div>
+    <div>SoC ${escapeHtml(soc || "not reported")} · SDK ${escapeHtml(device.sdk ?? "unknown")} · ABI ${escapeHtml(abis || "unknown")}</div>
+    <div>Fingerprint <span class="mono">${escapeHtml(device.fingerprint || "not reported")}</span></div>
+    <div>Battery ${battery.level == null ? "unknown" : escapeHtml(battery.level) + "%"} ${escapeHtml(battery.status || "")} · external power ${battery.external_power ? "yes" : "no"}${batteryExtra ? " · " + escapeHtml(batteryExtra) : ""}</div>
+    <div>Storage ${escapeHtml(storageText)} · memory ${escapeHtml(memoryText)}${memory.low_memory === true ? " (low memory flag)" : ""}</div>
+    <div>Thermal ${escapeHtml(thermal.status || "not reported")} · network ${escapeHtml(network.transport || "not reported")}${network.connected === false ? " (disconnected)" : ""}</div>
+    <div>Cameras ${cameras.count == null ? "not reported" : escapeHtml(cameras.count)} · sensors ${sensors.count == null ? "not reported" : escapeHtml(sensors.count)}</div>
     <div>Stream ${escapeHtml(panel)} · rotation ${escapeHtml(device.rotation ?? "unknown")}</div>`;
 }
 
 function updateButtons() {
   if ($("qrConnectBtn")) $("qrConnectBtn").disabled =
     !state.feature?.enabled || !$("consent").checked ||
-    !!(state.session && !["connected", "awaiting_device"].includes(state.session.state));
+    !!(state.session && !["connected", "awaiting_device", "interrupted"].includes(state.session.state));
   const session = state.session;
   const streaming = !!(session && session.stream && session.stream.streaming);
   const active = !!(session && ["awaiting_device", "awaiting_consent", "starting", "streaming", "interrupted"].includes(session.state));
@@ -449,7 +482,9 @@ async function createQrEnrollment() {
     const id = state.session.session_id;
     state.qrAttempt = result;
     $("qrImage").src = result.qr_data_url;
-    $("qrStatus").textContent = "Waiting for the phone to redeem this code. QR redemption alone does not mean the device is connected.";
+    $("qrStatus").textContent = state.session.stream_started_at
+      ? "Scan this new code to reconnect the same session. Reconnection is confirmed only after the authenticated handshake."
+      : "Waiting for the phone to redeem this code. QR redemption alone does not mean the device is connected.";
     let remaining = result.expires_in;
     if (state.qrTimer) clearInterval(state.qrTimer);
     $("qrCountdown").textContent = `Expires in ${remaining}s`;

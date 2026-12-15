@@ -13,6 +13,7 @@ import struct
 from urllib.parse import urlsplit
 
 from app.api.errors import APIError
+from app.services.remote_workstation.lan import lan_addresses
 from app.services.remote_workstation.stream import StreamError
 
 
@@ -28,6 +29,19 @@ class RemoteWorkstationRoutes:
     def _remote_part(path, index):
         parts = path.strip("/").split("/")
         return parts[index] if len(parts) > index else ""
+
+    @staticmethod
+    def _lan_url_hint(host):
+        """Suggest the workstation's LAN URL when the request used loopback."""
+        addresses = lan_addresses()
+        if not addresses:
+            return ""
+        port = ""
+        if host and ":" in host:
+            candidate = host.rsplit(":", 1)[1]
+            if candidate.isdigit():
+                port = ":" + candidate
+        return f"; use http://{addresses[0]}{port} or set PENROSE_WORKSTATION_URL"
 
     def _remote_get(self, path, query):
         service = self.remote
@@ -93,7 +107,11 @@ class RemoteWorkstationRoutes:
                     raise APIError(400, "invalid workstation Host header")
                 hostname = host.rsplit(":", 1)[0].strip("[]").lower()
                 if hostname in {"localhost", "127.0.0.1", "::1"}:
-                    raise APIError(409, "QR connection requires a LAN-reachable workstation URL")
+                    raise APIError(
+                        409,
+                        "QR connection requires a LAN-reachable workstation URL"
+                        + self._lan_url_hint(host),
+                    )
                 endpoint = "http://" + host
             parsed = urlsplit(endpoint)
             if parsed.scheme not in {"http", "https"} or not parsed.hostname:
@@ -147,7 +165,7 @@ class RemoteWorkstationRoutes:
             identity = self._identity(body=body, permission="diagnostics.run")
             session = service._session(session_id)
             service._owned(identity, session)
-            if session.state not in {"connected", "streaming"}:
+            if session.state not in {"connected", "streaming", "interrupted"}:
                 raise APIError(409, "workstation session must be active before QR enrollment")
             endpoint = os.environ.get("PENROSE_WORKSTATION_URL", "").strip().rstrip("/")
             if not endpoint:
@@ -158,7 +176,8 @@ class RemoteWorkstationRoutes:
                 if hostname in {"localhost", "127.0.0.1", "::1"}:
                     raise APIError(
                         409,
-                        "QR connection needs a LAN-reachable workstation URL; open Penrose using its LAN IP or set PENROSE_WORKSTATION_URL",
+                        "QR connection needs a LAN-reachable workstation URL; open Penrose using its LAN IP or set PENROSE_WORKSTATION_URL"
+                        + self._lan_url_hint(host),
                     )
                 try:
                     if ipaddress.ip_address(hostname).is_loopback:
@@ -192,10 +211,9 @@ class RemoteWorkstationRoutes:
                 raise APIError(503, str(exc)) from exc
         if action == "qr" and self._remote_part(path, 6) == "cancel":
             identity = self._identity(body=body, permission="diagnostics.run")
-            service._owned(identity, service._session(session_id))
             try:
-                return 200, service.enrollment.cancel(
-                    self._remote_part(path, 5), session_id=session_id
+                return 200, service.cancel_qr_enrollment(
+                    identity, session_id, self._remote_part(path, 5)
                 )
             except ValueError as exc:
                 raise APIError(404, str(exc)) from exc

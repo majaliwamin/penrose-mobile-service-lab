@@ -147,6 +147,13 @@ class QREnrollmentManager:
                 if attempt.session_id == str(session_id) and attempt.state == "redeemed":
                     attempt.state = "connected"
 
+    def invalidate_session(self, session_id: str) -> None:
+        """Cancel every unused attempt when the workstation session ends."""
+        with self._lock:
+            for attempt in self._attempts.values():
+                if attempt.session_id == str(session_id) and attempt.state in {"waiting", "redeemed"}:
+                    attempt.state = "cancelled"
+
     def cancel(self, attempt_id: str, *, session_id: str) -> dict:
         with self._lock:
             attempt = self._attempts.get(str(attempt_id))
