@@ -6,6 +6,7 @@ import sys
 
 from app import __version__
 from app.api.application import FirmwareAPIServer, build_server
+from app.core.config import DEV_NO_AUTH_ENV, dev_no_auth_enabled
 from app.core.logging import get_logger
 from app.services.security import SecurityWorkspaceService
 
@@ -20,6 +21,15 @@ def main(argv=None):
     parser.add_argument("--port", type=int, default=int(os.environ.get("PENROSE_API_PORT", "8765")))
     parser.add_argument("--db-path", default=None, help="Optional SQLite database path")
     args = parser.parse_args(argv)
+
+    if dev_no_auth_enabled():
+        print(
+            "WARNING: development no-login mode is enabled "
+            f"({DEV_NO_AUTH_ENV}=1). All unauthenticated local requests are "
+            "treated as administrators. Do not expose this server beyond a "
+            "trusted development machine/LAN.",
+            file=sys.stderr,
+        )
 
     # Phase 11 startup preflight: fail closed on blocking checks (for example a
     # read-only data directory) and surface actionable detail before binding.

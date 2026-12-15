@@ -77,13 +77,21 @@ Without those drivers, instrument discovery reports explicit `unavailable`
 states; installed drivers still report `protocol_status: unsupported` and
 `physical_validation: not_run`. No simulated readings are produced.
 
-Local browser workspace + JSON API (loopback only):
+Local browser workspace + JSON API:
 
 ```powershell
 python -m app.api.server --host 127.0.0.1 --port 8765
-# or, from PowerShell:
+# or, from PowerShell (development launcher, no sign-in required):
 .\scripts\launch_api.ps1
 ```
+
+The development launchers (`scripts/launch_api.ps1` and `start_penrose.cmd`)
+set `PENROSE_DEV_NO_AUTH=1` and `PENROSE_PHASE24_REMOTE_WORKSTATION=1`, bind to
+all interfaces, and skip email/local sign-in so the UI and QR flow are ready
+immediately. Use `.\scripts\launch_api.ps1 -RequireLogin` when authentication
+is re-enabled. Do not expose this development mode outside a trusted machine
+or LAN. Running `python -m app.api.server` directly keeps normal authentication
+unless those environment variables are set explicitly.
 
 Then open `http://127.0.0.1:8765/` (or `/ui`) in a browser. The workspace opens
 on the integrated **Dashboard** tab and also includes Firmware, Hardware

@@ -22,6 +22,7 @@ from app.api.routes import (
     RemoteWorkstationRoutes,
     RepairRoutes,
 )
+from app.core.config import dev_no_auth_enabled
 from app.core.logging import get_logger
 from app.services.connectivity.device_diagnostics import DeviceDiagnosticsError
 from app.services.connectivity.mirror import MirrorUnavailable
@@ -30,8 +31,10 @@ from app.services.connectivity.service import ConnectivityBlocked
 from app.services.connectivity.validation import ConnectivityValidationError
 from app.services.diagnostics.physical_pcb_verification import PCBVerificationError
 from app.services.remote_workstation.config import RemoteFeatureDisabled
+from app.services.remote_workstation.qr import QRAttemptError, QRAttemptNotFound, QRAttemptRejected
 from app.services.remote_workstation.session import SessionNotFound, SessionStateError
 from app.services.security.email_accounts import EmailDeliveryError
+from app.services.security.rbac_service import normalise_role
 
 MAX_BODY_BYTES = 1024 * 1024
 _log = get_logger("api")
@@ -81,6 +84,11 @@ class FirmwareAPIHandler(
         return getattr(self.server, "identity_client", None)
 
     @property
+    def dev_no_auth(self):
+        """Explicit local-development bypass; never applies with an identity service."""
+        return dev_no_auth_enabled() and self.identity_client is None
+
+    @property
     def dashboard(self):
         return self.server.dashboard
 
@@ -125,11 +133,20 @@ class FirmwareAPIHandler(
         return self.server.remote
 
     @property
+    def remote_qr(self):
+        return self.server.remote_qr
+
+    @property
     def registration(self):
         return self.server.registration
 
     def log_message(self, fmt, *args):
-        _log.info("http %s - %s", self.address_string(), fmt % args)
+        message = fmt % args
+        # Redact one-time QR/connect tokens from request logs.
+        if "t=" in message:
+            import re as _re
+            message = _re.sub(r"([?&]t=)[^&\s]+", r"\1[redacted]", message)
+        _log.info("http %s - %s", self.address_string(), message)
 
     def do_GET(self):
         self._handle("GET")
@@ -173,6 +190,12 @@ class FirmwareAPIHandler(
             status, payload = exc.status, {"error": exc.message}
         except RemoteFeatureDisabled as exc:
             status, payload = 409, {"error": str(exc)}
+        except QRAttemptNotFound as exc:
+            status, payload = 404, {"error": str(exc)}
+        except QRAttemptRejected as exc:
+            status, payload = 409, {"error": str(exc)}
+        except QRAttemptError as exc:
+            status, payload = 400, {"error": str(exc)}
         except SessionNotFound as exc:
             status, payload = 404, {"error": str(exc)}
         except SessionStateError as exc:
@@ -219,14 +242,35 @@ class FirmwareAPIHandler(
     def _identity(self, *, body=None, query=None, permission=None,
                   legacy_enforce=False):
         """Resolve the caller; authenticated roles override request-body roles."""
-        resolver = self.identity_client or self.security
-        identity = resolver.resolve(
-            token=self._request_token(body, query),
-            role=(body or {}).get("role") or self._query_value(query or {}, "role"),
-            actor=(body or {}).get("actor") or self._query_value(query or {}, "actor"),
-            allow_legacy=self.identity_client is None,
-        )
-        if identity.get("auth_mode") == "legacy_local":
+        token = self._request_token(body, query)
+        requested_role = ((body or {}).get("role") or self._query_value(query or {}, "role"))
+        requested_actor = ((body or {}).get("actor") or self._query_value(query or {}, "actor"))
+        if self.dev_no_auth and not token:
+            # Explicit open-source development mode. Never enabled by default;
+            # an invalid token is still rejected rather than silently ignored.
+            role = normalise_role(requested_role or "administrator")
+            identity = {
+                "session_id": None,
+                "user_id": None,
+                "username": "dev-local",
+                "role": role,
+                "actor": str(requested_actor or "dev-local")[:120],
+                "auth_mode": "dev_no_auth",
+                "token": None,
+                "permissions": self.security.rbac.permissions_for(role),
+            }
+        else:
+            resolver = self.identity_client or self.security
+            identity = resolver.resolve(
+                token=token,
+                role=requested_role,
+                actor=requested_actor,
+                allow_legacy=self.identity_client is None,
+            )
+        if identity.get("auth_mode") == "dev_no_auth":
+            if permission:
+                self.security.rbac.require(identity["role"], permission)
+        elif identity.get("auth_mode") == "legacy_local":
             if legacy_enforce and identity["role"] != "administrator":
                 raise PermissionError(
                     "administrator role is required before local user bootstrap"

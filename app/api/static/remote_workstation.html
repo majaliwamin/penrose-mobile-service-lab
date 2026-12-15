@@ -102,6 +102,22 @@ pre{white-space:pre-wrap;overflow:auto;max-height:180px;background:#060d17;borde
       <div id="sessionState" class="small muted">No remote session.</div>
     </div>
 
+    <h3>Connect with QR</h3>
+    <div class="stack">
+      <div class="small muted">Generate a short-lived QR code. Scanning it confirms the request on the phone; the workstation then connects the <strong>already-authorized</strong> ADB device using the existing session path. This does not bypass Android USB debugging, pairing, screen-capture consent, lock screen, or OEM security.</div>
+      <div class="row">
+        <button id="qrGenerateBtn" class="ghost small" type="button">Connect with QR</button>
+        <button id="qrRegenerateBtn" class="ghost small" type="button" disabled>Regenerate QR</button>
+        <button id="qrCancelBtn" class="danger small" type="button" disabled>Cancel</button>
+      </div>
+      <div id="qrStatus" class="small muted">No QR request.</div>
+      <div id="qrWrap" style="display:none;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;color:#111;max-width:260px">
+        <div id="qrSvg" aria-label="QR code"></div>
+      </div>
+      <div id="qrMeta" class="small muted"></div>
+      <div id="qrFallback" class="small mono muted" style="word-break:break-all"></div>
+    </div>
+
     <h3>Technician input</h3>
     <div class="stack" id="inputTools">
       <div class="keypad">
@@ -205,7 +221,10 @@ pre{white-space:pre-wrap;overflow:auto;max-height:180px;background:#060d17;borde
 <script>
 "use strict";
 const TOKEN_KEY = "penrose_session_token";
-const authToken = () => sessionStorage.getItem(TOKEN_KEY) || "";
+const authToken = () => {
+  try { return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || ""; }
+  catch (_) { return sessionStorage.getItem(TOKEN_KEY) || ""; }
+};
 const $ = (id) => document.getElementById(id);
 
 const state = {
@@ -217,6 +236,7 @@ const state = {
   zoom: 1, panX: 0, panY: 0, dragging: null,
   recordStartedAt: null, evidence: [], seenEvidence: new Set(),
   streamNote: "", lastPointer: null,
+  qr: null, qrTimer: null, qrBusy: false,
 };
 
 async function apiGet(path) {
@@ -247,6 +267,146 @@ function notice(text, kind) {
   node.className = "notice" + (kind ? " " + kind : "");
   node.textContent = text;
   node.hidden = false;
+}
+
+/* --------------------------------------------------------------- QR connect */
+function qrSetStatus(text, kind) {
+  const node = $("qrStatus");
+  node.className = "small " + (kind === "bad" ? "notice bad" : kind === "warn" ? "notice warn" : kind === "ok" ? "notice info" : "muted");
+  node.style.display = "block";
+  node.textContent = text;
+}
+function qrClear() {
+  if (state.qrTimer) { clearInterval(state.qrTimer); state.qrTimer = null; }
+  state.qr = null;
+  $("qrWrap").style.display = "none";
+  $("qrSvg").innerHTML = "";
+  $("qrMeta").textContent = "";
+  $("qrFallback").textContent = "";
+  $("qrRegenerateBtn").disabled = true;
+  $("qrCancelBtn").disabled = true;
+  qrSetStatus("No QR request.", "");
+}
+function qrRender(attempt) {
+  state.qr = attempt;
+  if (attempt.qr_svg) {
+    $("qrSvg").innerHTML = attempt.qr_svg;
+    $("qrWrap").style.display = "block";
+  }
+  $("qrMeta").textContent = `Attempt ${attempt.attempt_id} · expires ${new Date(attempt.expires_at).toLocaleTimeString()} (${attempt.expires_in_seconds}s left)`;
+  $("qrFallback").textContent = attempt.qr_text || "";
+  $("qrRegenerateBtn").disabled = false;
+  $("qrCancelBtn").disabled = false;
+}
+function qrLabel(attempt) {
+  const map = {
+    pending: "Waiting for scan...",
+    waiting_for_device: "QR scanned. Waiting for the authorized device to be detected...",
+    connecting: "Connecting to the authorized device...",
+    connected: "Connected.",
+    expired: "QR code expired.",
+    cancelled: "QR code cancelled.",
+    failed: "QR connection failed.",
+  };
+  return map[attempt.state] || attempt.state;
+}
+async function qrPoll() {
+  const attempt = state.qr;
+  if (!attempt) return;
+  try {
+    const data = await apiGet(`/api/remote/qr/${encodeURIComponent(attempt.attempt_id)}/status`);
+    // preserve rendered QR svg/payload
+    const merged = Object.assign({}, attempt, data);
+    state.qr = merged;
+    $("qrMeta").textContent = `Attempt ${merged.attempt_id} · expires ${new Date(merged.expires_at).toLocaleTimeString()} (${merged.expires_in_seconds}s left)`;
+    const kind = merged.state === "connected" ? "ok" : (merged.state === "failed" || merged.state === "expired" || merged.state === "cancelled") ? "bad" : "warn";
+    let msg = qrLabel(merged);
+    if (merged.state === "failed" && merged.failure_reason) msg += ` (${merged.failure_reason})`;
+    qrSetStatus(msg, kind);
+    if (merged.state === "waiting_for_device") {
+      // Workstation completes the actual connection when a real authorized device is present.
+      await qrComplete();
+      return;
+    }
+    if (merged.state === "connected") {
+      clearInterval(state.qrTimer); state.qrTimer = null;
+      $("qrCancelBtn").disabled = true;
+      $("qrRegenerateBtn").disabled = false;
+      if (merged.remote_session_id) {
+        try { const s = await apiGet(`/api/remote/sessions/${encodeURIComponent(merged.remote_session_id)}`); applySession(s); } catch (_) {}
+      }
+      await loadDevices();
+      notice(`Connected via QR: ${merged.device_model || "device"} ${merged.device_serial_masked || ""}. Session ${merged.remote_session_id || "opened"}.`, "info");
+      return;
+    }
+    if (["expired", "cancelled", "failed"].includes(merged.state)) {
+      clearInterval(state.qrTimer); state.qrTimer = null;
+      $("qrCancelBtn").disabled = true;
+    }
+  } catch (error) {
+    qrSetStatus(`QR status check failed: ${error.message}`, "bad");
+  }
+}
+async function qrGenerate(regenerate=false) {
+  try {
+    if (state.qrTimer) { clearInterval(state.qrTimer); state.qrTimer = null; }
+    const caseRef = $("caseRef").value.trim();
+    const diagnostic = $("diagnosticId").value.trim();
+    const body = {
+      session_id: (state.session && state.session.session_id) || null,
+      case_reference: caseRef || null,
+      diagnostic_session_id: diagnostic === "" ? null : diagnostic,
+    };
+    qrSetStatus(regenerate ? "Regenerating QR code..." : "Generating QR code...", "warn");
+    const url = regenerate && state.qr ? `/api/remote/qr/${encodeURIComponent(state.qr.attempt_id)}/regenerate` : "/api/remote/qr";
+    const attempt = await apiPost(url, body);
+    qrRender(attempt);
+    qrSetStatus("Waiting for scan...", "warn");
+    state.qrTimer = setInterval(qrPoll, 2000);
+  } catch (error) {
+    qrSetStatus(`Could not generate QR code: ${error.message}`, "bad");
+  }
+}
+async function qrCancel() {
+  if (!state.qr) return;
+  try {
+    await apiPost(`/api/remote/qr/${encodeURIComponent(state.qr.attempt_id)}/cancel`, {reason: "cancelled"});
+    qrSetStatus("QR code cancelled.", "bad");
+    if (state.qrTimer) { clearInterval(state.qrTimer); state.qrTimer = null; }
+    $("qrCancelBtn").disabled = true;
+  } catch (error) {
+    qrSetStatus(`Could not cancel QR code: ${error.message}`, "bad");
+  }
+}
+async function qrComplete() {
+  if (!state.qr || state.qrBusy) return;
+  if (!['waiting_for_device','connecting'].includes(state.qr.state)) return;
+  state.qrBusy = true;
+  try {
+    qrSetStatus("QR scanned. Connecting to the authorized device...", "warn");
+    const result = await apiPost(`/api/remote/qr/${encodeURIComponent(state.qr.attempt_id)}/complete`, {
+      device_ref: state.selectedRef || null,
+    });
+    state.qr = Object.assign({}, state.qr, result);
+    qrSetStatus("Connected.", "ok");
+    if (state.qrTimer) { clearInterval(state.qrTimer); state.qrTimer = null; }
+    if (result.remote_session_id) {
+      try { const s = await apiGet(`/api/remote/sessions/${encodeURIComponent(result.remote_session_id)}`); applySession(s); startPolling(); } catch (_) {}
+    }
+    await loadDevices();
+    notice(`Connected via QR: ${result.device_model || "device"} ${result.device_serial_masked || ""}.`, "info");
+  } catch (error) {
+    // keep polling if device not ready yet; show message
+    const msg = String(error.message || error);
+    if (/No authorized ADB device|not been scanned|expired|cancelled/i.test(msg)) {
+      qrSetStatus(msg, "bad");
+      if (state.qrTimer) { clearInterval(state.qrTimer); state.qrTimer = null; }
+    } else {
+      qrSetStatus(`Waiting for device connection: ${msg}`, "warn");
+    }
+  } finally {
+    state.qrBusy = false;
+  }
 }
 
 /* ------------------------------------------------------------------ status */
@@ -812,6 +972,10 @@ async function loadEvidence() {
 
 /* ------------------------------------------------------------------ wiring */
 $("refreshDevices").addEventListener("click", loadDevices);
+
+$("qrGenerateBtn").addEventListener("click", () => qrGenerate(false));
+$("qrRegenerateBtn").addEventListener("click", () => qrGenerate(true));
+$("qrCancelBtn").addEventListener("click", qrCancel);
 $("consent").addEventListener("change", updateButtons);
 $("connectBtn").addEventListener("click", openSession);
 $("startBtn").addEventListener("click", startMirroring);

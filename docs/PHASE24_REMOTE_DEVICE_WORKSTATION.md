@@ -434,6 +434,49 @@ preview that is **not** saved as evidence and is rate-limited.
 
 ---
 
+
+## 8.1 QR connection attempt (workstation-to-phone connect)
+
+The workstation can generate a short-lived QR code that confirms a connection
+request from a phone browser on the same reachable network.
+
+- **What it does.** The workstation (authenticated, `diagnostics.run`) creates a
+  QR attempt (`POST /api/remote/qr`). The server returns a real scannable QR
+  (SVG, rendered server-side with `segno`) containing only an opaque attempt id
+  and a one-time random token bound to the operator + attempt + expiry (3 min).
+  The phone opens `/remote/connect/<attempt_id>?t=<token>` and confirms; the
+  workstation polls status and, after confirmation, completes the connection by
+  locating an **already-authorized** ADB device and opening a real remote
+  workstation session through the existing session path.
+- **What it does NOT do.** It does **not** bypass Android USB debugging
+  authorization, Wireless debugging pairing, the device's screen-capture
+  consent, the lock screen, OEM security, or ADB itself. It does not auto-accept
+  any on-device prompt. "Connected" is shown only after a real device is
+  identified and a real workstation session is opened.
+- **Security state.** One-time token, short expiry (3 min), invalidated on
+  success/expiry/cancel/regenerate; token is never logged and not returned by
+  status endpoints (only at creation). Audit records action/actor/attempt id/
+  outcome without secrets.
+- **Dependency.** `segno>=1.6` (pure-Python QR generator, BSD-licensed,
+  https://github.com/heuer/segno) added to `pyproject.toml` for server-side SVG
+  rendering.
+
+Physical-device QR scan/connect verification: **not performed** (no physical
+Android handset was connected during this change; `adb devices -l` was empty).
+
+### Open-source development access (no email login yet)
+
+For a fresh local checkout, set `PENROSE_DEV_NO_AUTH=1` before starting the
+server. In this explicit development mode, requests without a session token are
+treated as a local `administrator` identity, so `/ui` and
+`/remote-workstation` work without creating an email/local user. An invalid
+token is still rejected. This bypass is ignored when an external identity
+service is configured.
+
+**Do not enable this on a shared or production installation.** Remove the
+variable (or set it to `0`) when authentication is re-enabled. The server prints
+a warning at startup when the bypass is active.
+
 ## 9. Testing evidence
 
 Evidence is split into three tiers. This section never upgrades a weaker tier

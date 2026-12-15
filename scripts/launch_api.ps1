@@ -1,8 +1,9 @@
 param(
-    [string]$HostAddress = "127.0.0.1",
+    [string]$HostAddress = "0.0.0.0",
     [int]$Port = 8765,
     [string]$DbPath = "",
-    [string]$DataDir = ""
+    [string]$DataDir = "",
+    [switch]$RequireLogin
 )
 
 $ErrorActionPreference = "Stop"
@@ -18,14 +19,42 @@ if ($DataDir -ne "") {
     Write-Host "Data directory: $resolved"
 }
 
+# Open-source development default: ready to use without email/local sign-in,
+# with the Phase 24 remote-workstation QR flow available. Pass -RequireLogin
+# when authentication is re-enabled.
+if ($RequireLogin) {
+    $env:PENROSE_DEV_NO_AUTH = "0"
+    Write-Host "Authentication mode: sign-in required"
+} else {
+    $env:PENROSE_DEV_NO_AUTH = "1"
+    Write-Host "Authentication mode: DEVELOPMENT NO-LOGIN (administrator for unauthenticated local requests)"
+}
+$env:PENROSE_PHASE24_REMOTE_WORKSTATION = "1"
+
 $python = Get-Command python -ErrorAction Stop
-Write-Host "Penrose Mobile Service Lab API (loopback only)"
+Write-Host "Penrose Mobile Service Lab API"
 Write-Host "Project: $projectRoot"
 Write-Host "Python: $($python.Source)"
 
 $arguments = @("-m", "app.api.server", "--host", $HostAddress, "--port", "$Port")
 if ($DbPath -ne "") {
     $arguments += @("--db-path", $DbPath)
+}
+
+$lanIp = ""
+try {
+    $lanIp = (Get-NetIPAddress -AddressFamily IPv4 |
+        Where-Object { $_.IPAddress -ne "127.0.0.1" -and $_.PrefixOrigin -ne "WellKnown" } |
+        Select-Object -First 1).IPAddress
+} catch {
+    $lanIp = ""
+}
+
+Write-Host "Local: http://127.0.0.1:$Port/ui"
+if ($lanIp) {
+    Write-Host "LAN:   http://$lanIp`:$Port/remote-workstation"
+} else {
+    Write-Host "LAN:   use this machine's IP with port $Port for /remote-workstation"
 }
 
 & $python.Source @arguments

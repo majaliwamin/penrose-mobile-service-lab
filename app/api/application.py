@@ -28,6 +28,7 @@ from app.services.pilot import (
 from app.services.quality import QualityWorkspaceService
 from app.services.registration import RegistrationService
 from app.services.remote_workstation.config import RemoteWorkstationConfig
+from app.services.remote_workstation.qr import QRConnectService
 from app.services.remote_workstation.session import RemoteWorkstationService
 from app.services.repair import RepairWorkspaceService
 from app.services.security import SecurityWorkspaceService
@@ -98,6 +99,10 @@ class FirmwareAPIServer(ThreadingHTTPServer):
             rbac=security.rbac,
             diagnostics=self.diagnostics,
         )
+        self.remote_qr = QRConnectService(
+            remote_service=self.remote,
+            connectivity_service=self.connectivity,
+        )
         super().__init__(address, FirmwareAPIHandler)
 
     def close(self):
@@ -114,7 +119,7 @@ class FirmwareAPIServer(ThreadingHTTPServer):
 def build_server(host="127.0.0.1", port=8765, db_path=None, diagnostics=None,
                  repair=None, quality=None, security=None, dashboard=None,
                  connectivity=None, pilot=None, feedback=None, release=None,
-                 packages=None, maintenance=None, remote=None, registration=None, identity_client=None):
+                 packages=None, maintenance=None, remote=None, registration=None, identity_client=None, remote_qr=None):
     workspace = FirmwareWorkspaceService(db_path)
     diagnostics = diagnostics or DiagnosticsWorkspaceService(db_path)
     repair = repair or RepairWorkspaceService(
@@ -136,10 +141,13 @@ def build_server(host="127.0.0.1", port=8765, db_path=None, diagnostics=None,
         db_path=db_path, diagnostics=diagnostics, security=security,
         connectivity=connectivity,
     )
-    return FirmwareAPIServer(
+    server = FirmwareAPIServer(
         (host, port), workspace, diagnostics, repair, quality, security, dashboard,
         connectivity, pilot, feedback, release, packages, maintenance, remote,
         registration, identity_client,
     )
+    if remote_qr is not None:
+        server.remote_qr = remote_qr
+    return server
 
 

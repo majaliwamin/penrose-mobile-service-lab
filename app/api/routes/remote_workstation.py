@@ -7,6 +7,7 @@ remote sessions. Capture, protocol and evidence handling stay in
 
 import base64
 import hashlib
+import re
 import struct
 
 from app.api.errors import APIError
@@ -21,6 +22,30 @@ class RemoteWorkstationRoutes:
             return None
         return 200, self._remote_get(path, query)
 
+    @property
+    def remote_qr(self):
+        return getattr(self.server, "remote_qr", None)
+
+    def _require_qr(self):
+        service = self.remote_qr
+        if service is None:
+            raise APIError(409, "QR connection is not available on this server")
+        if not getattr(getattr(self.remote, "config", None), "enabled", False):
+            raise APIError(409, "Remote workstation feature is disabled")
+        return service
+
+    def _qr_base_url(self):
+        host = self.headers.get("Host", "").strip()
+        # Accept only a plain host[:port] (or [IPv6]:port). The Host header is
+        # client-controlled, so reject anything that could turn the QR into a
+        # link to another origin and leak the one-time token.
+        if not re.fullmatch(r"[A-Za-z0-9._-]+(?::\d{1,5})?", host) and not re.fullmatch(
+            r"\[[0-9A-Fa-f:.]+\](?::\d{1,5})?", host
+        ):
+            host = f"{self.server.server_address[0]}:{self.server.server_address[1]}"
+        # local-only server; prefer http
+        return f"http://{host}"
+
     @staticmethod
     def _remote_part(path, index):
         parts = path.strip("/").split("/")
@@ -32,6 +57,19 @@ class RemoteWorkstationRoutes:
             return service.status(self._identity(query=query))
         if path == "/api/remote/devices":
             return service.devices(self._identity(query=query))
+        if path.startswith("/api/remote/qr/"):
+            attempt_id = self._remote_part(path, 3)
+            action = self._remote_part(path, 4)
+            if action == "status":
+                identity = self._identity(query=query, permission="diagnostics.view")
+                return self._require_qr().status(identity, attempt_id)
+            if action == "public-status":
+                # Phone page polls with the one-time token (possession proof); no session auth.
+                token = self._query_value(query, "t") or ""
+                return self._require_qr().status_for_token(attempt_id, token)
+            if action == "page":
+                # Handled as HTML by _serve_page/_remote_qr_page; keep for completeness.
+                raise APIError(404, "use /remote/connect/{attempt_id}?t=...")
         if path == "/api/remote/evidence":
             identity = self._identity(query=query, permission="diagnostics.view")
             limit = self._as_int(
@@ -77,6 +115,34 @@ class RemoteWorkstationRoutes:
                 case_reference=body.get("case_reference"),
                 diagnostic_session_id=body.get("diagnostic_session_id"),
             )
+        if path == "/api/remote/qr":
+            identity = self._identity(body=body, permission="diagnostics.run")
+            return 201, self._require_qr().create(
+                identity,
+                session_id=body.get("session_id"),
+                case_reference=body.get("case_reference"),
+                diagnostic_session_id=body.get("diagnostic_session_id"),
+                base_url=self._qr_base_url(),
+            )
+        if path.startswith("/api/remote/qr/"):
+            attempt_id = self._remote_part(path, 3)
+            action = self._remote_part(path, 4)
+            if action == "cancel":
+                identity = self._identity(body=body, permission="diagnostics.run")
+                return 200, self._require_qr().cancel(identity, attempt_id, reason=str(body.get("reason") or "cancelled"))
+            if action == "regenerate":
+                identity = self._identity(body=body, permission="diagnostics.run")
+                return 200, self._require_qr().regenerate(identity, attempt_id, base_url=self._qr_base_url())
+            if action == "redeem":
+                # Phone-side confirmation. Token proves possession (single-use, short-lived).
+                token = str(body.get("token") or "")
+                source_ip = str(self.client_address[0]) if getattr(self, "client_address", None) else ""
+                return 200, self._require_qr().redeem(attempt_id, token, source_ip=source_ip)
+            if action == "complete":
+                # Workstation-side completion: requires authenticated operator and a real ADB device.
+                identity = self._identity(body=body, permission="diagnostics.run")
+                return 200, self._require_qr().complete_with_device(identity, attempt_id, device_ref=body.get("device_ref"))
+            raise APIError(404, f"unknown remote QR endpoint: {path}")
         if not path.startswith("/api/remote/sessions/"):
             raise APIError(404, f"unknown remote workstation endpoint: {path}")
         session_id = self._remote_part(path, 3)

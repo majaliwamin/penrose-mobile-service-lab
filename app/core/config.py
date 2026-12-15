@@ -6,6 +6,20 @@ from pathlib import Path
 APP_NAME = "Penrose Mobile Service Lab"
 APP_DATA_DIR_ENV = "PENROSE_DATA_DIR"
 DATABASE_URL_ENV = "PENROSE_DATABASE_URL"
+DEV_NO_AUTH_ENV = "PENROSE_DEV_NO_AUTH"
+
+def dev_no_auth_enabled(environ=None) -> bool:
+    """Whether the explicit open-source development no-login bypass is on.
+
+    This is intended only for local development of a fresh checkout. It must
+    never be enabled on a shared or production installation; when enabled every
+    unauthenticated local request is treated as an administrator.
+    """
+    environ = os.environ if environ is None else environ
+    return str(environ.get(DEV_NO_AUTH_ENV, "")).strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+
 
 HASH_CHUNK_SIZE = 1024 * 1024
 MAX_ARCHIVE_ENTRIES = 50_000
