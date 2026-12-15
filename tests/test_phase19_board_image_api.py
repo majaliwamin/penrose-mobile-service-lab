@@ -1,4 +1,4 @@
-""""Phase 19 HTTP route and workspace integration tests."""
+"""Phase 19 HTTP route and workspace integration tests."""
 import json
 import threading
 import urllib.error
@@ -42,4 +42,3 @@ def test_hardware_workspace_includes_verified_image_delivery_controls():
     assert "loadBoardImage" in html
     assert "encodeURIComponent(board)" in html
     assert "encodeURIComponent(side)" in html
-"
