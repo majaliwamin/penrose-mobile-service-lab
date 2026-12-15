@@ -7,21 +7,42 @@ tools.
 
 ## What it does
 
-1. `MainActivity` requests the platform MediaProjection consent dialog.
-2. `CaptureService` runs a visible foreground service of type
-   `mediaProjection` and opens the local abstract socket
-   `penrose24_capture`.
-3. `AgentServer` accepts one connection from the workstation through
-   `adb forward`, sends the `penrose-mirror/1` hello frame (bound to the
-   session token digest) and streams H.264 access units.
-4. `EncoderPipeline` uses MediaCodec/MediaProjection to produce Annex B
-   H.264, restarts on rotation or display changes and honours bitrate,
-   frame-rate and keyframe requests.
+1. **ADB launch:** `MainActivity` requests the platform MediaProjection consent
+   dialog, then `CaptureService` runs a visible foreground service of type
+   `mediaProjection` and opens the local abstract socket `penrose24_capture`.
+   `AgentServer` accepts one connection through `adb forward`, sends the
+   `penrose-mirror/1` hello (bound to the session token digest) and streams
+   H.264 access units from `EncoderPipeline` (MediaCodec/MediaProjection).
+2. **QR launch:** a phone camera or QR scanner opens the
+   `penrose://enroll?...` deep link. `EnrollmentClient` redeems the single-use
+   token at the workstation over HTTP, receives the session id, session token
+   and LAN host/port, then the same consent and capture flow connects to that
+   LAN listener instead of the abstract socket. MediaProjection consent is still
+   shown on the phone for every launch.
+3. **Identity profile:** `DeviceProfile` adds bounded values from public Android
+   APIs to the hello frame: Build fingerprint, ABI list, SDK level, SoC
+   manufacturer/model (API 31+), battery level/status/plugged/charging/health/
+   temperature/voltage where readable, data-partition storage, memory, thermal
+   status, active network transport, camera count and sensor count. Values the
+   platform does not expose stay empty; the agent never guesses. No serial,
+   IMEI, MAC address, SSID or account data is collected.
 
 The agent never injects input events. Input is sent by the Penrose host as
 typed `adb shell input` argument vectors, which keeps the agent free of
 accessibility or root privileges. The agent never hides the foreground
-notification and never bypasses secure windows.
+notification and never bypasses secure windows. QR-only sessions do not offer
+host input or ADB-based screenshot/recording evidence.
+
+## Permissions
+
+`INTERNET`, `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`,
+`FOREGROUND_SERVICE_MEDIA_PROJECTION`, `POST_NOTIFICATIONS`. All are normal
+install-time permissions. There is no location, phone-state, SMS, storage,
+camera or accessibility permission.
+
+Supported range: Android 10 (API 29) and newer, target API 34. Newer Android
+versions may restrict the sticky battery broadcast; the remaining battery
+values still come from `BatteryManager`.
 
 ## Build
 
@@ -33,11 +54,24 @@ Output: `android/penrose-agent/build/penrose-agent.apk` (signed with a local
 debug keystore created on first build). The host picks this file up
 automatically or from `PENROSE_REMOTE_AGENT_APK`.
 
+Toolchain used for the recorded build: JDK 21, Android SDK build-tools 36.0.0,
+platform `android-36`. Recorded build (2026-12-15): 29,073 bytes, sha256
+`c41589d89d4b9608e81fb7bdf5dd342be6c623f8095a4ec3fe5478c92bc4d099`.
+
 ## Install
 
-The workstation installs the agent automatically when mirroring starts. For a
-manual check:
+The workstation installs the agent automatically when ADB mirroring starts. For
+a manual install or QR testing:
 
 ```powershell
 adb install -r android/penrose-agent/build/penrose-agent.apk
 ```
+
+Then open the workstation at `http://<workstation-lan-ip>:8765/remote-workstation`,
+choose **Connect with QR**, and scan the code with the phone camera (or any QR
+scanner). Android opens Penrose Remote Agent, which redeems the code, asks for
+screen-capture consent and connects. Both devices must be on the same LAN, and
+the workstation firewall must allow inbound TCP for Python on the private
+network.
+
+The debug signing key is for laboratory sideloading only.

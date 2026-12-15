@@ -245,6 +245,7 @@ final class AgentServer implements EncoderPipeline.Sink {
         hello.put("board", Build.BOARD == null ? "" : Build.BOARD);
         hello.put("hardware", Build.HARDWARE == null ? "" : Build.HARDWARE);
         hello.put("build_id", Build.ID == null ? "" : Build.ID);
+        DeviceProfile.addTo(hello, context);
         write(Protocol.frame(Protocol.TYPE_HELLO, 0, 0,
                 Protocol.json(hello.toString())));
     }

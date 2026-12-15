@@ -216,9 +216,41 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_package.ps1
 python -m app.main --check
 ```
 
+## Remote device workstation (QR and ADB)
+
+Phase 24 adds a Penrose-owned Android agent that mirrors a handset into the
+browser workstation. It is off by default: set
+`PENROSE_PHASE24_REMOTE_WORKSTATION=1` before starting the API.
+
+1. Build the agent APK: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_android_agent.ps1`.
+2. Open the workstation from a LAN address, for example
+   `http://<this-pc-lan-ip>:8765/remote-workstation` (or set
+   `PENROSE_WORKSTATION_URL=http://<lan-ip>:8765`). `localhost` is refused for QR
+   because the phone cannot reach it.
+3. Tick the authorisation box and press **Connect with QR**. A single-use code
+   valid for 180 seconds appears.
+4. Scan the code with the phone camera (Android 10 or newer). The Penrose Remote
+   Agent app opens, redeems the code, asks for screen-capture consent and
+   connects back over the LAN.
+5. The session shows `streaming` only after the agent's authenticated handshake.
+   The right panel shows the device identity, and **Open Motherboard & PCB
+   Diagnostics** carries the session into Hardware Intelligence.
+
+Windows firewall and LAN: keep both devices on the same trusted network and
+allow inbound TCP for Python on the private network profile. The LAN listener
+port is random per enrollment. QR-only sessions do not offer ADB-only input,
+screenshots or screenrecord evidence; use a USB or wireless ADB session for
+those. The QR transport is plain HTTP/TCP on the LAN, with no TLS and no cloud
+relay.
+
+See [Phase 24 remote device workstation](docs/PHASE24_REMOTE_DEVICE_WORKSTATION.md)
+and the [agent README](android/penrose-agent/README.md) for permissions,
+limitations, troubleshooting and the recorded APK build.
+
 ## Documentation
 
 - [Architecture and module boundaries](docs/ARCHITECTURE.md)
+- [Phase 24 remote device workstation](docs/PHASE24_REMOTE_DEVICE_WORKSTATION.md)
 - [Phase 6 diagnostics](README_PHASE6.md)
 - [Phase 7 firmware subsystem](docs/PHASE7_IMPLEMENTATION.md)
 - [Phase 8 hardware diagnostics](docs/PHASE8_IMPLEMENTATION.md)
