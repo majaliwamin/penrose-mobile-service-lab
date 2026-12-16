@@ -8,6 +8,7 @@ never writes frames to disk by itself.
 
 from __future__ import annotations
 
+import select
 import socket
 import threading
 import time
@@ -134,12 +135,12 @@ class MirrorStream:
             "codec": hello["codec"],
         }
         self._connected = True
+        self._sync_clock()
         self._thread = threading.Thread(
             target=self._read_loop, name=f"penrose-stream-{self.session_id}",
             daemon=True,
         )
         self._thread.start()
-        self._sync_clock()
         return dict(hello)
 
     def get(self, timeout=1.0):
@@ -243,6 +244,22 @@ class MirrorStream:
         self._streaming = False
 
     # ------------------------------------------------------------- internals
+    @staticmethod
+    def _readable(sock, timeout=0.2):
+        """Wait for socket data without holding the shared TLS I/O lock."""
+        pending = getattr(sock, "pending", None)
+        if pending is not None:
+            try:
+                if pending():
+                    return True
+            except OSError:
+                return True
+        try:
+            ready, _, _ = select.select([sock], [], [], timeout)
+        except (OSError, ValueError):
+            return True
+        return bool(ready)
+
     def _recv(self, sock, size):
         with self._io_lock:
             return sock.recv(size)
@@ -271,11 +288,13 @@ class MirrorStream:
         if sock is None:
             return
         while not self._stop.is_set():
+            if not self._readable(sock):
+                continue
             try:
                 chunk = self._recv(sock, 65536)
             except TimeoutError:
                 continue
-            except OSError as exc:
+            except (OSError, ValueError) as exc:
                 if self._stop.is_set():
                     return
                 raise StreamError(

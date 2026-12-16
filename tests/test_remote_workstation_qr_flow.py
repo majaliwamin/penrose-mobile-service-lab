@@ -163,6 +163,20 @@ def wait_for(predicate, timeout=4.0):
     return predicate()
 
 
+def wait_for_streaming(service, session_id, timeout=6.0):
+    deadline = time.monotonic() + timeout
+    last = {}
+    while time.monotonic() < deadline:
+        last = service.refresh(IDENTITY, session_id)
+        if last.get("state") == "streaming":
+            return last
+        time.sleep(0.02)
+    raise AssertionError(
+        "session did not reach streaming: state="
+        f"{last.get('state')!r} reason={last.get('state_reason')!r}"
+    )
+
+
 def enroll(service, session_id, token, *, endpoint="http://192.168.1.50:8765"):
     rendezvous = service.prepare_lan_enrollment(
         IDENTITY, session_id, advertised_host="192.168.1.50"
@@ -215,10 +229,7 @@ def test_qr_connection_is_confirmed_only_after_authenticated_handshake(tmp_path)
         pin=rendezvous["tls_fingerprint"],
     )
     try:
-        assert wait_for(
-            lambda: service.refresh(IDENTITY, session_id)["state"] == "streaming"
-        )
-        session = service.refresh(IDENTITY, session_id)
+        session = wait_for_streaming(service, session_id)
         assert session["state"] == "streaming"
         assert service.enrollment.status(attempt_id, session_id=session_id)["state"] == "connected"
         device = session["device"]
@@ -295,9 +306,7 @@ def test_qr_lan_stream_uses_tls_pin_and_keeps_token_checks(tmp_path):
 
     agent = connect_agent(rendezvous["port"], hello_message(token, session_id), pin=pin)
     try:
-        assert wait_for(
-            lambda: service.refresh(IDENTITY, session_id)["state"] == "streaming"
-        )
+        wait_for_streaming(service, session_id)
     finally:
         agent.close()
     service.stop(IDENTITY, session_id)
@@ -313,9 +322,7 @@ def test_qr_session_reconnects_with_a_new_qr_after_stream_drop(tmp_path):
         rendezvous["port"], hello_message(token, session_id),
         pin=rendezvous["tls_fingerprint"],
     )
-    assert wait_for(
-        lambda: service.refresh(IDENTITY, session_id)["state"] == "streaming"
-    )
+    wait_for_streaming(service, session_id)
 
     agent.close()
     assert wait_for(
@@ -336,9 +343,7 @@ def test_qr_session_reconnects_with_a_new_qr_after_stream_drop(tmp_path):
         pin=second["tls_fingerprint"],
     )
     try:
-        assert wait_for(
-            lambda: service.refresh(IDENTITY, session_id)["state"] == "streaming"
-        )
+        wait_for_streaming(service, session_id)
         reconnected = service.refresh(IDENTITY, session_id)
         assert reconnected["state"] == "streaming"
         assert reconnected["reconnects"] == 1
@@ -632,9 +637,15 @@ def test_http_qr_routes_complete_the_full_enrollment_and_handshake(tmp_path, mon
             pin=enrollment["payload"]["tls_fingerprint"],
         )
         try:
-            assert wait_for(
-                lambda: api.request("GET", f"/api/remote/sessions/{session_id}")[1]["state"]
-                == "streaming"
+            deadline = time.monotonic() + 6.0
+            live = {}
+            while time.monotonic() < deadline:
+                status, live = api.request("GET", f"/api/remote/sessions/{session_id}")
+                if live.get("state") == "streaming":
+                    break
+                time.sleep(0.02)
+            assert live.get("state") == "streaming", (
+                f"state={live.get('state')!r} reason={live.get('state_reason')!r}"
             )
             status, live = api.request("GET", f"/api/remote/sessions/{session_id}")
             assert live["state"] == "streaming"
