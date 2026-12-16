@@ -20,6 +20,22 @@ class EnrollmentError(ValueError):
     pass
 
 
+_FINGERPRINT_CHARS = set("0123456789abcdef")
+_LINK_KEYS = (
+    "attempt_id", "session_id", "endpoint", "token", "stream_host",
+    "stream_port", "tls_fingerprint",
+)
+
+
+def _normalise_fingerprint(value) -> str:
+    text = str(value or "").strip().lower()
+    if len(text) != 64 or any(ch not in _FINGERPRINT_CHARS for ch in text):
+        raise EnrollmentError(
+            "a SHA-256 TLS certificate fingerprint is required for LAN enrollment"
+        )
+    return text
+
+
 @dataclass
 class EnrollmentAttempt:
     attempt_id: str
@@ -29,6 +45,7 @@ class EnrollmentAttempt:
     session_token: str
     stream_host: str
     stream_port: int
+    tls_fingerprint: str
     created: float
     expires: float
     state: str = "waiting"
@@ -49,9 +66,11 @@ class QREnrollmentManager:
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
     def create(self, *, session_id: str, actor: str, endpoint: str,
-               session_token: str, stream_host: str, stream_port: int) -> dict:
+               session_token: str, stream_host: str, stream_port: int,
+               tls_fingerprint: str) -> dict:
         if not session_id or not actor or not endpoint.startswith(("http://", "https://")):
             raise EnrollmentError("session, actor and an HTTP(S) endpoint are required")
+        fingerprint = _normalise_fingerprint(tls_fingerprint)
         now = self._clock()
         token = secrets.token_urlsafe(32)
         attempt_id = str(uuid.uuid4())
@@ -63,6 +82,7 @@ class QREnrollmentManager:
             session_token=str(session_token),
             stream_host=str(stream_host),
             stream_port=int(stream_port),
+            tls_fingerprint=fingerprint,
             created=now,
             expires=now + self.ttl_seconds,
         )
@@ -80,6 +100,7 @@ class QREnrollmentManager:
             "token": token,
             "stream_host": str(stream_host),
             "stream_port": int(stream_port),
+            "tls_fingerprint": fingerprint,
             "expires_in": self.ttl_seconds,
         }
         return {
@@ -88,7 +109,7 @@ class QREnrollmentManager:
             "state": "waiting",
             "expires_in": self.ttl_seconds,
             "payload": payload,
-            "deep_link": "penrose://enroll?" + urlencode({key: payload[key] for key in ("attempt_id", "session_id", "endpoint", "token", "stream_host", "stream_port")}),
+            "deep_link": "penrose://enroll?" + urlencode({key: payload[key] for key in _LINK_KEYS}),
             "qr_data_url": self._qr_data_url(payload),
         }
 
@@ -98,7 +119,7 @@ class QREnrollmentManager:
             import qrcode
         except ImportError as exc:
             raise EnrollmentError("QR support is unavailable; install the project dependencies") from exc
-        link = "penrose://enroll?" + urlencode({key: payload[key] for key in ("attempt_id", "session_id", "endpoint", "token", "stream_host", "stream_port")})
+        link = "penrose://enroll?" + urlencode({key: payload[key] for key in _LINK_KEYS})
         image = qrcode.make(link)
         buffer = io.BytesIO()
         image.save(buffer, format="PNG")
@@ -137,6 +158,7 @@ class QREnrollmentManager:
                 "state": "redeemed",
                 "stream_host": attempt.stream_host,
                 "stream_port": attempt.stream_port,
+                "tls_fingerprint": attempt.tls_fingerprint,
                 "session_token": attempt.session_token,
             }
 

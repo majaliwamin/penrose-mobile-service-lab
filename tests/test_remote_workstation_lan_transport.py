@@ -1,5 +1,7 @@
 """LAN socket adoption and authenticated hello checks for QR transport."""
+import hashlib
 import socket
+import ssl
 import threading
 
 import pytest
@@ -87,6 +89,60 @@ def test_lan_listener_accepts_one_socket_and_closes_cleanly():
         assert len(sockets) == 1
     finally:
         client.close()
+        listener.close()
+        for connection in sockets:
+            connection.close()
+
+
+def test_tls_listener_accepts_pinned_client_and_rejects_plaintext():
+    from app.services.remote_workstation.lan import (
+        LanStreamListener,
+        create_lan_certificate,
+    )
+
+    certificate = create_lan_certificate()
+    assert len(certificate.fingerprint) == 64
+    accepted = threading.Event()
+    sockets = []
+
+    def receive(connection):
+        sockets.append(connection)
+        accepted.set()
+        return True
+
+    listener = LanStreamListener(
+        receive, host="127.0.0.1", port=0,
+        ssl_context=certificate.server_context(), handshake_timeout=2.0,
+    )
+    try:
+        plain = socket.create_connection(("127.0.0.1", listener.port), timeout=2)
+        plain.sendall(b"not a tls client")
+        plain.settimeout(2)
+        try:
+            assert plain.recv(16) == b""
+        except OSError:
+            pass
+        finally:
+            plain.close()
+        assert accepted.is_set() is False
+        assert listener.alive is True
+
+        client_context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        client_context.check_hostname = False
+        client_context.verify_mode = ssl.CERT_NONE
+        raw = socket.create_connection(("127.0.0.1", listener.port), timeout=2)
+        client = client_context.wrap_socket(
+            raw, server_hostname="penrose-workstation"
+        )
+        try:
+            der = client.getpeercert(binary_form=True)
+            assert hashlib.sha256(der).hexdigest() == certificate.fingerprint
+            assert accepted.wait(2)
+            assert len(sockets) == 1
+            assert isinstance(sockets[0], ssl.SSLSocket)
+        finally:
+            client.close()
+    finally:
         listener.close()
         for connection in sockets:
             connection.close()

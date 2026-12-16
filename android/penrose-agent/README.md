@@ -15,10 +15,13 @@ tools.
    H.264 access units from `EncoderPipeline` (MediaCodec/MediaProjection).
 2. **QR launch:** a phone camera or QR scanner opens the
    `penrose://enroll?...` deep link. `EnrollmentClient` redeems the single-use
-   token at the workstation over HTTP, receives the session id, session token
-   and LAN host/port, then the same consent and capture flow connects to that
-   LAN listener instead of the abstract socket. MediaProjection consent is still
-   shown on the phone for every launch.
+   token at the workstation over HTTP, receives the session id, session token,
+   LAN host/port and TLS fingerprint, then the same consent and capture flow
+   connects to that LAN listener instead of the abstract socket.
+   `TlsPin` opens a TLS 1.2+ connection and accepts only the certificate whose
+   SHA-256 fingerprint matches the `tls_fingerprint` value in the QR code and
+   the redeem response. MediaProjection consent is still shown on the phone for
+   every launch.
 3. **Identity profile:** `DeviceProfile` adds bounded values from public Android
    APIs to the hello frame: Build fingerprint, ABI list, SDK level, SoC
    manufacturer/model (API 31+), battery level/status/plugged/charging/health/
@@ -55,7 +58,9 @@ debug keystore created on first build). The host picks this file up
 automatically or from `PENROSE_REMOTE_AGENT_APK`.
 
 Toolchain used for the recorded build: JDK 21, Android SDK build-tools 36.0.0,
-platform `android-36`. Recorded build (2026-12-15): 29,073 bytes, sha256
+platform `android-36`. Recorded build (2026-12-16, TLS): 33,169 bytes, sha256
+`58c5f97c35618e7f469e48ccd52c63c7ee0878390ff731a9fc3ca4a0b72a1657`.
+Earlier build (2026-12-15, before TLS): 29,073 bytes, sha256
 `c41589d89d4b9608e81fb7bdf5dd342be6c623f8095a4ec3fe5478c92bc4d099`.
 
 ## Install
@@ -72,6 +77,7 @@ choose **Connect with QR**, and scan the code with the phone camera (or any QR
 scanner). Android opens Penrose Remote Agent, which redeems the code, asks for
 screen-capture consent and connects. Both devices must be on the same LAN, and
 the workstation firewall must allow inbound TCP for Python on the private
-network.
+network. The QR redemption request uses the workstation HTTP(S) URL; the screen
+stream that follows uses TLS with the certificate pinned in the QR code.
 
 The debug signing key is for laboratory sideloading only.

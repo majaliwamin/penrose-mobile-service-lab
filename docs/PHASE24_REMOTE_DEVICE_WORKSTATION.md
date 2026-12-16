@@ -82,7 +82,8 @@ android/penrose-agent/                     Penrose-owned capture agent (Java)
     EncoderPipeline.java MediaProjection + MediaCodec H.264 Annex-B
     AgentServer.java     LocalServerSocket + handshake + video pump
     CaptureService.java  foreground service (type mediaProjection)
-    MainActivity.java    MediaProjection consent + service start
+    MainActivity.java    MediaProjection consent + service start / QR redeem
+    TlsPin.java          pinned TLS client for the QR LAN stream
   build/penrose-agent.apk                  built, signed artefact
 scripts/build_android_agent.ps1            reproducible SDK-only build
 app/services/remote_workstation/
@@ -168,7 +169,9 @@ vectors from the host.
 | `protocol.py` | `PNR1` frame encode/decode, hello validation, control messages, token digests |
 | `mapping.py` | Pure coordinate math: contain/cover, zoom, pan, rotation, stale-generation rejection |
 | `adb.py` | Typed ADB client: discovery, pairing, identity, battery, rotation, forward, install/start/stop, tap/swipe/key/text/rotate, screenshot, recording, pull |
-| `stream.py` | `MirrorStream`: TCP to forwarded port, hello/token check, bounded frame queue, stats, clock sync, keyframe control |
+| `stream.py` | `MirrorStream`: TCP or TLS socket, hello/token check, bounded frame queue, stats, clock sync, keyframe control |
+| `lan.py` | QR LAN listener: TLS 1.2+ with a short-lived self-signed certificate per enrollment and SHA-256 fingerprint |
+| `enrollment.py` | Short-lived single-use QR attempts; binds the stream token and TLS certificate fingerprint to the session |
 | `evidence.py` | Evidence store: file + JSON sidecar, SHA-256, media type, case reference, contract, limitations |
 | `session.py` | `RemoteWorkstationService`: consent, RBAC/ownership, audit, input validation/rate/replay, screenshots/recording, stream tickets, snapshot fallback, teardown |
 
@@ -181,6 +184,8 @@ vectors from the host.
 | `AgentServer.java` | Accepts one host connection, sends hello, pumps video/stats, honours control |
 | `EncoderPipeline.java` | MediaProjection → MediaCodec H.264 Annex-B; restarts on rotation/display change; bitrate/fps/keyframe |
 | `Protocol.java` | Mirrors `PNR1` framing and hello fields |
+| `DeviceProfile.java` | Bounded hardware identity fields from public Android APIs, added to hello |
+| `TlsPin.java` | TLS client with SHA-256 certificate pinning for the QR LAN stream |
 
 ### 2.3 Session lifecycle
 
@@ -262,11 +267,14 @@ Steps:
    limited. The attempt moves to `redeemed` and the session stays
    `awaiting_device` - it is **not** connected yet.
 5. The agent asks for MediaProjection consent on the handset, then connects to
-   the listener and sends the `penrose-mirror/1` hello with the SHA-256 digest
+   the listener over TLS. The QR code carries `tls_fingerprint`, the SHA-256
+   fingerprint of the short-lived self-signed certificate for this enrollment;
+   the agent refuses any certificate that does not match that pin. After the
+   TLS handshake it sends the `penrose-mirror/1` hello with the SHA-256 digest
    of the session token, the session id and its device identity.
-6. Only after the digest and session id match does the session become
-   `streaming`, the attempt become `connected` and the device identity appear in
-   the workstation and Hardware Intelligence panel.
+6. Only after the TLS pin, token digest and session id match does the session
+   become `streaming`, the attempt become `connected` and the device identity
+   appear in the workstation and Hardware Intelligence panel.
 
 Security and robustness:
 
@@ -282,8 +290,15 @@ Security and robustness:
 * After a stream drop the session goes `interrupted`. **Connect with QR** issues
   a new single-use code for the same session and `reconnects` increases when the
   new handshake succeeds. A QR session never falls back to ADB.
-* Transport is plain HTTP and TCP on the trusted LAN. There is no TLS and no
-  cloud relay. Use it only on a network you trust.
+* The screen stream and control frames use TLS 1.2 or newer. Each enrollment
+  creates a new self-signed ECDSA P-256 certificate, valid for one day, and
+  puts its SHA-256 fingerprint in the QR code. The agent pins that fingerprint
+  and rejects a different certificate, so screen data is not sent in clear
+  text. Tokens in the hello frame are still checked; TLS does not replace them.
+* The enrollment redemption call (`POST /api/remote/enrollment/redeem`) uses
+  the configured workstation endpoint. That web app is HTTP by default, so use
+  `PENROSE_WORKSTATION_URL=https://...` or a trusted LAN if the enrollment
+  token must also be encrypted in transit. There is no cloud relay.
 * QR-only sessions do not offer ADB-only input, screenshots or screenrecord
   evidence. The workstation UI disables those controls and says why.
 
@@ -423,6 +438,7 @@ relay. Wireless ADB is expected to be used on a trusted local network.
 | Session ownership | only the technician who created a session may drive it, stop it, or mint tickets (`SessionOwnershipError` otherwise) |
 | Stream authentication | single-use, 60-second stream ticket (POST `…/stream-ticket`), redeemed on the WebSocket `?ticket=`; the durable session token is never placed in a URL |
 | Token binding | agent hello carries the SHA-256 token digest, compared with `secrets.compare_digest` |
+| QR LAN encryption | TLS 1.2+ with a fresh self-signed certificate per enrollment; the agent pins the SHA-256 fingerprint from the QR code, so the hello token checks run inside the encrypted channel |
 | Replay protection | monotonic per-session `seq`; reusing or regressing a sequence is rejected |
 | Rate limiting | per-session input budget (`PENROSE_REMOTE_INPUT_PER_SECOND`); snapshot fallback is separately throttled |
 | No shell interpolation | input uses typed argument arrays; text is ASCII base64 + `base64 -d`; non-ASCII is rejected |
@@ -545,17 +561,21 @@ into a stronger one.
 
 QR flow coverage (PR #59 follow-up):
 
-* `tests/test_remote_workstation_qr_enrollment.py` - 4 tests (token, single use,
-  expiry, cancel, supersede).
-* `tests/test_remote_workstation_lan_transport.py` - 3 tests (socket adoption,
-  session mismatch, listener accept/close).
-* `tests/test_remote_workstation_qr_flow.py` - 9 tests. Real loopback TCP
-  sockets and the real `MirrorStream` handshake: pending-until-handshake, wrong
-  token rejected then listener retried, identity profile stored from hello,
-  reconnect with a new QR after a stream drop, cancel/stop close the listener
-  and invalidate tokens, listener deadline, LAN address filtering, hello profile
-  bounds, HTTP QR routes end to end (create, redeem, status, single-use redeem,
-  handshake, stop), workstation UI and Android static checks.
+* `tests/test_remote_workstation_qr_enrollment.py` - 5 tests (token, single use,
+  expiry, cancel, supersede, required SHA-256 TLS fingerprint).
+* `tests/test_remote_workstation_lan_transport.py` - 4 tests (socket adoption,
+  session mismatch, listener accept/close, TLS listener with pinned client and
+  plaintext rejection).
+* `tests/test_remote_workstation_qr_flow.py` - 10 tests. Real loopback TCP
+  sockets, real TLS handshakes and the real `MirrorStream` handshake:
+  pending-until-handshake, wrong token rejected then listener retried, TLS
+  certificate fingerprint in the QR payload and deep link, plaintext and wrong
+  pin rejection while token checks stay active, identity profile stored from
+  hello, reconnect with a new QR after a stream drop, cancel/stop close the
+  listener and invalidate tokens, listener deadline, LAN address filtering,
+  hello profile bounds, HTTP QR routes end to end (create, redeem, status,
+  single-use redeem, TLS handshake, stop), workstation UI and Android static
+  checks.
 
 Original Phase 24 full-suite baseline: **379 passed, 1 skipped, 1 pre-existing
 environmental failure**
@@ -580,6 +600,14 @@ See [§9.4](#94-physical-run-log). Until a run appears there, this phase makes
 
 > Status: **blocked / pending on-handset approval of the MediaProjection consent
 > dialog.**
+
+**Build 2026-12-16 (TLS).** The agent was rebuilt with
+`scripts/build_android_agent.ps1` after adding `TlsPin.java`. Output
+`android/penrose-agent/build/penrose-agent.apk` (33,169 bytes, sha256
+`58c5f97c35618e7f469e48ccd52c63c7ee0878390ff731a9fc3ca4a0b72a1657`), signed
+with the same local lab key. TLS stream tests passed on loopback sockets; no
+handset was available, so phone-side TLS acceptance is still unverified on
+hardware.
 
 **Attempt 2026-12-15.** The agent was rebuilt with `scripts/build_android_agent.ps1`
 against build-tools 36.0.0 / platform android-36. Output
@@ -655,6 +683,7 @@ The live mirror + input + screenshot/recording run requires an operator to press
 | QR session `interrupted` | phone closed the stream or the agent went to the background | press **Connect with QR** for a new code; the session keeps its case reference |
 | QR-only input, screenshot or recording is disabled | those paths use ADB | expected; use a USB or wireless ADB session for input and evidence |
 | Phone says "Could not reach workstation" | phone used a stale or wrong LAN address | check the phone is on the same Wi-Fi and the URL shown in the QR panel opens from the phone browser |
+| QR phone stops after consent, no stream | TLS pin mismatch or expired old QR | scan a fresh QR from the same workstation session; each QR carries its own certificate fingerprint |
 
 ---
 
@@ -705,8 +734,10 @@ No external mirroring application is copied, renamed, wrapped or required.
   evidence.
 - Wireless ADB is trusted-LAN only; latency depends on Wi-Fi.
 - The debug signing key is for lab sideloading; production must supply its own.
-- QR transport is plain HTTP/TCP on the trusted LAN only; there is no TLS and no
-  cloud relay.
+- The QR screen stream and control frames use pinned TLS on the LAN. The
+  enrollment redemption request uses the configured workstation URL, which is
+  HTTP by default; there is no cloud relay. Certificate pinning is delivered by
+  the QR code, so a QR code is a secret to protect.
 - QR-only mode has no remote input, screenshot or screenrecord evidence because
   those paths use ADB. Live mirroring and identity reporting are available.
 - The agent reports only public Android APIs. Protected values (serial, IMEI,
@@ -749,5 +780,7 @@ No external mirroring application is copied, renamed, wrapped or required.
 - [x] Agent hardware identity profile from public Android APIs, bounded on the
       host, shown in the workstation and Hardware Intelligence panel.
 - [x] Agent APK rebuilt and signed with the local lab key (2026-12-15).
+- [x] QR LAN stream encrypted with TLS 1.2+ and a per-enrollment pin in the QR
+      code; hello token digest and session checks kept; APK rebuilt (2026-12-16).
 - [ ] Physical QR scan, consent and first live frame on a handset — **pending**
       (recorded in §9.4 when performed).

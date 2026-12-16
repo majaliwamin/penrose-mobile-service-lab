@@ -14,9 +14,11 @@ import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLSocket;
 
 /**
  * Capture-side server for the Penrose mirror protocol.
@@ -28,7 +30,9 @@ import java.nio.charset.StandardCharsets;
  * frame rate, request keyframes, measure clock offset and stop the session.
  * The socket is unauthenticated at the transport level on purpose: ADB already
  * provides the authenticated, per-device channel, and the hello digest proves
- * which Penrose session the stream belongs to.</p>
+ * which Penrose session the stream belongs to. The QR LAN path is a TLS
+ * client with a pinned workstation certificate instead of an ADB socket; the
+ * hello token checks are the same on both paths.</p>
  */
 final class AgentServer implements EncoderPipeline.Sink {
     private final Context context;
@@ -36,6 +40,7 @@ final class AgentServer implements EncoderPipeline.Sink {
     private final String socketName;
     private final String lanHost;
     private final int lanPort;
+    private final String tlsFingerprint;
     private final String token;
     private final String sessionId;
     private final int bitrate;
@@ -53,18 +58,19 @@ final class AgentServer implements EncoderPipeline.Sink {
     AgentServer(Context context, MediaProjection projection, String socketName,
                 String token, String sessionId, int bitrate, int fps,
                 Runnable onFinished) {
-        this(context, projection, socketName, null, 0, token, sessionId,
+        this(context, projection, socketName, null, 0, null, token, sessionId,
                 bitrate, fps, onFinished);
     }
 
     AgentServer(Context context, MediaProjection projection, String socketName,
-                String lanHost, int lanPort, String token, String sessionId,
-                int bitrate, int fps, Runnable onFinished) {
+                String lanHost, int lanPort, String tlsFingerprint, String token,
+                String sessionId, int bitrate, int fps, Runnable onFinished) {
         this.context = context;
         this.projection = projection;
         this.socketName = socketName;
         this.lanHost = lanHost;
         this.lanPort = lanPort;
+        this.tlsFingerprint = tlsFingerprint;
         this.token = token;
         this.sessionId = sessionId;
         this.bitrate = bitrate;
@@ -102,11 +108,15 @@ final class AgentServer implements EncoderPipeline.Sink {
 
     private void connectLanLoop() {
         while (running) {
-            Socket socket = new Socket();
+            SSLSocket socket = null;
             try {
-                socket.connect(new InetSocketAddress(lanHost, lanPort), 10000);
+                socket = TlsPin.connect(lanHost, lanPort, tlsFingerprint, 10000);
                 socket.setTcpNoDelay(true);
                 stream(socket);
+                break;
+            } catch (SSLException exc) {
+                closeQuietly(socket);
+                running = false;
                 break;
             } catch (IOException exc) {
                 closeQuietly(socket);

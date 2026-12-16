@@ -23,7 +23,12 @@ from .adb import ADBClient, ADBCommandError, ADBError, ADBUnavailable, is_mp4
 from .config import RemoteWorkstationConfig
 from .enrollment import QREnrollmentManager
 from .evidence import EvidenceError, EvidenceStore, validate_case_reference
-from .lan import LanStreamListener, lan_addresses
+from .lan import (
+    LanListenerError,
+    LanStreamListener,
+    create_lan_certificate,
+    lan_addresses,
+)
 from .mapping import (
     FrameGeometry,
     MappingError,
@@ -583,10 +588,12 @@ class RemoteWorkstationService:
     def prepare_lan_enrollment(self, identity, session_id, *, advertised_host=None):
         """Open a LAN listener that waits for the agent's authenticated hello.
 
-        The listener keeps accepting while the QR code is valid. A failed or
-        stray handshake closes only that socket; the session stays pending until
-        a verified hello arrives or the listener deadline expires. The session
-        only becomes ``streaming`` after the token digest and session id match.
+        The listener keeps accepting while the QR code is valid and terminates
+        TLS with a fresh self-signed certificate; the QR code carries its SHA-256
+        fingerprint so the agent can pin it. A failed or stray handshake closes
+        only that socket; the session stays pending until a verified hello arrives
+        or the listener deadline expires. The session only becomes ``streaming``
+        after the token digest and session id match.
         """
         self._enabled()
         self._require(identity, CONTROL_PERMISSION)
@@ -639,6 +646,7 @@ class RemoteWorkstationService:
                     model=self._clean(hello.get("model")),
                     manufacturer=self._clean(hello.get("manufacturer")),
                     reconnects=session.reconnects,
+                    tls="pinned_sha256",
                 )
                 return True
             except (StreamError, OSError) as exc:
@@ -658,19 +666,24 @@ class RemoteWorkstationService:
                 return False
 
         try:
+            certificate = create_lan_certificate()
             listener = LanStreamListener(
-                accept_device, deadline=self.enrollment.ttl_seconds
+                accept_device,
+                deadline=self.enrollment.ttl_seconds,
+                ssl_context=certificate.server_context(),
             )
-        except OSError as exc:
+        except (OSError, LanListenerError) as exc:
             raise RemoteWorkstationError(
-                "could not open a LAN listener; check workstation firewall and "
-                "port permissions (allow inbound TCP for Python on the private network)"
+                "could not open a TLS LAN listener; check workstation firewall, "
+                "the cryptography package and port permissions (allow inbound TCP "
+                "for Python on the private network)"
             ) from exc
         session.lan_listener = listener
         return {
             "host": str(advertised_host or listener.host),
             "port": listener.port,
             "state": "waiting",
+            "tls_fingerprint": certificate.fingerprint,
         }
 
     def cancel_qr_enrollment(self, identity, session_id, attempt_id):

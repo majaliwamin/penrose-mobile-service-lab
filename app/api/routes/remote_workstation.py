@@ -134,6 +134,7 @@ class RemoteWorkstationRoutes:
                     session_token=session["session_token"],
                     stream_host=rendezvous["host"],
                     stream_port=rendezvous["port"],
+                    tls_fingerprint=rendezvous["tls_fingerprint"],
                 )
                 return 201, {"session": session, "enrollment": enrollment}
             except ValueError as exc:
@@ -206,6 +207,7 @@ class RemoteWorkstationRoutes:
                     session_token=session.token,
                     stream_host=rendezvous["host"],
                     stream_port=rendezvous["port"],
+                    tls_fingerprint=rendezvous["tls_fingerprint"],
                 )
             except ValueError as exc:
                 raise APIError(503, str(exc)) from exc

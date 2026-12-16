@@ -240,7 +240,9 @@ Windows firewall and LAN: keep both devices on the same trusted network and
 allow inbound TCP for Python on the private network profile. The LAN listener
 port is random per enrollment. QR-only sessions do not offer ADB-only input,
 screenshots or screenrecord evidence; use a USB or wireless ADB session for
-those. The QR transport is plain HTTP/TCP on the LAN, with no TLS and no cloud
+those. The QR screen stream uses TLS on the LAN and the agent pins the
+certificate fingerprint in the QR code. The enrollment redemption request uses
+the configured workstation URL, which is HTTP by default. There is no cloud
 relay.
 
 See [Phase 24 remote device workstation](docs/PHASE24_REMOTE_DEVICE_WORKSTATION.md)

@@ -49,6 +49,8 @@ class MirrorStream:
         self._thread = None
         self._stop = threading.Event()
         self._lock = threading.Lock()
+        # TLS sockets cannot do a concurrent read and write on one SSL object.
+        self._io_lock = threading.Lock()
         self._write_lock = threading.Lock()
         self._queue: deque[bytes] = deque()
         self._queue_cv = threading.Condition()
@@ -98,7 +100,7 @@ class MirrorStream:
         hello = None
         while time.monotonic() < deadline:
             try:
-                chunk = sock.recv(65536)
+                chunk = self._recv(sock, 65536)
             except TimeoutError:
                 continue
             except OSError as exc:
@@ -203,7 +205,7 @@ class MirrorStream:
         payload = control_message(op, **fields)
         with self._write_lock:
             try:
-                sock.sendall(payload)
+                self._sendall(sock, payload)
             except OSError as exc:
                 raise StreamError(
                     f"control channel is unavailable: {type(exc).__name__}"
@@ -225,14 +227,15 @@ class MirrorStream:
             self._queue_cv.notify_all()
         sock, self._socket = self._socket, None
         if sock is not None:
-            try:
-                sock.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-            try:
-                sock.close()
-            except OSError:
-                pass
+            with self._io_lock:
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                try:
+                    sock.close()
+                except OSError:
+                    pass
         thread, self._thread = self._thread, None
         if thread and thread is not threading.current_thread():
             thread.join(timeout=2)
@@ -240,6 +243,14 @@ class MirrorStream:
         self._streaming = False
 
     # ------------------------------------------------------------- internals
+    def _recv(self, sock, size):
+        with self._io_lock:
+            return sock.recv(size)
+
+    def _sendall(self, sock, data):
+        with self._io_lock:
+            sock.sendall(data)
+
     def _read_loop(self):
         try:
             self._pump()
@@ -261,7 +272,7 @@ class MirrorStream:
             return
         while not self._stop.is_set():
             try:
-                chunk = sock.recv(65536)
+                chunk = self._recv(sock, 65536)
             except TimeoutError:
                 continue
             except OSError as exc:

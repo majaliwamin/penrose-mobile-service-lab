@@ -6,9 +6,11 @@ they do not model H.264 pixels or MediaProjection consent.
 """
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import json
 import socket
+import ssl
 import threading
 import time
 import urllib.error
@@ -118,10 +120,38 @@ def hello_message(token, session_id, **extra):
     return message
 
 
-def connect_agent(port, hello, *, timeout=4.0):
-    sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+def tls_client_socket(port, *, pin=None, timeout=4.0):
+    """Connect like the Android agent: TLS plus a SHA-256 certificate pin."""
+    raw = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    try:
+        sock = context.wrap_socket(raw, server_hostname="penrose-workstation")
+    except (ssl.SSLError, OSError):
+        raw.close()
+        raise
+    if pin is not None:
+        der = sock.getpeercert(binary_form=True)
+        actual = hashlib.sha256(der).hexdigest() if der else ""
+        if actual != pin:
+            sock.close()
+            raise AssertionError("LAN certificate does not match the QR pin")
+    return sock
+
+
+def connect_agent(port, hello, *, pin, timeout=4.0):
+    sock = tls_client_socket(port, pin=pin, timeout=timeout)
     sock.sendall(encode_json(TYPE_HELLO, hello))
     return sock
+
+
+def assert_closed(sock):
+    sock.settimeout(3)
+    try:
+        assert sock.recv(16) == b""
+    except (ssl.SSLError, OSError):
+        pass
 
 
 def wait_for(predicate, timeout=4.0):
@@ -144,6 +174,7 @@ def enroll(service, session_id, token, *, endpoint="http://192.168.1.50:8765"):
         session_token=token,
         stream_host="192.168.1.50",
         stream_port=rendezvous["port"],
+        tls_fingerprint=rendezvous["tls_fingerprint"],
     )
     redeemed = service.enrollment.redeem(
         attempt_id=enrollment["payload"]["attempt_id"],
@@ -169,17 +200,20 @@ def test_qr_connection_is_confirmed_only_after_authenticated_handshake(tmp_path)
 
     # A stray client with the wrong token is rejected; the listener stays open.
     stray = connect_agent(
-        rendezvous["port"], hello_message("not-the-session-token", session_id)
+        rendezvous["port"], hello_message("not-the-session-token", session_id),
+        pin=rendezvous["tls_fingerprint"],
     )
-    stray.settimeout(3)
-    assert stray.recv(16) == b""
+    assert_closed(stray)
     stray.close()
     stored = service._sessions[session_id]
     assert stored.lan_listener.alive is True
     assert service.refresh(IDENTITY, session_id)["state"] == "awaiting_device"
 
     # The real agent completes the handshake with the session token digest.
-    agent = connect_agent(rendezvous["port"], hello_message(token, session_id))
+    agent = connect_agent(
+        rendezvous["port"], hello_message(token, session_id),
+        pin=rendezvous["tls_fingerprint"],
+    )
     try:
         assert wait_for(
             lambda: service.refresh(IDENTITY, session_id)["state"] == "streaming"
@@ -218,13 +252,67 @@ def test_qr_connection_is_confirmed_only_after_authenticated_handshake(tmp_path)
     assert stopped["state"] == "stopped"
 
 
+def test_qr_lan_stream_uses_tls_pin_and_keeps_token_checks(tmp_path):
+    service = make_service(tmp_path)
+    created = service.create_qr_session(IDENTITY, consent=True)
+    session_id = created["session_id"]
+    token = created["session_token"]
+    rendezvous, enrollment, redeemed = enroll(service, session_id, token)
+    pin = rendezvous["tls_fingerprint"]
+    assert len(pin) == 64 and all(ch in "0123456789abcdef" for ch in pin)
+    assert enrollment["payload"]["tls_fingerprint"] == pin
+    assert "tls_fingerprint=" + pin in enrollment["deep_link"]
+    assert redeemed["tls_fingerprint"] == pin
+    stored = service._sessions[session_id]
+
+    # A cleartext client cannot talk to the TLS listener; the listener keeps waiting.
+    plain = socket.create_connection(("127.0.0.1", rendezvous["port"]), timeout=3)
+    plain.sendall(encode_json(TYPE_HELLO, hello_message(token, session_id)))
+    assert_closed(plain)
+    plain.close()
+    assert service.refresh(IDENTITY, session_id)["state"] == "awaiting_device"
+    assert stored.lan_listener.alive is True
+
+    # The listener presents the certificate whose fingerprint is in the QR code.
+    probe = tls_client_socket(rendezvous["port"], pin=pin)
+    der = probe.getpeercert(binary_form=True)
+    assert hashlib.sha256(der).hexdigest() == pin
+    probe.close()
+    assert wait_for(lambda: stored.lan_listener.alive is True)
+
+    # A client that pins a different certificate refuses the connection.
+    with pytest.raises(AssertionError):
+        tls_client_socket(rendezvous["port"], pin="00" * 32)
+
+    # Inside TLS the hello token digest and session id are still checked.
+    stray = connect_agent(
+        rendezvous["port"], hello_message("wrong-token", session_id), pin=pin
+    )
+    assert_closed(stray)
+    stray.close()
+    assert service.refresh(IDENTITY, session_id)["state"] == "awaiting_device"
+    assert stored.lan_listener.alive is True
+
+    agent = connect_agent(rendezvous["port"], hello_message(token, session_id), pin=pin)
+    try:
+        assert wait_for(
+            lambda: service.refresh(IDENTITY, session_id)["state"] == "streaming"
+        )
+    finally:
+        agent.close()
+    service.stop(IDENTITY, session_id)
+
+
 def test_qr_session_reconnects_with_a_new_qr_after_stream_drop(tmp_path):
     service = make_service(tmp_path)
     created = service.create_qr_session(IDENTITY, consent=True)
     session_id = created["session_id"]
     token = created["session_token"]
     rendezvous, _enrollment, _redeemed = enroll(service, session_id, token)
-    agent = connect_agent(rendezvous["port"], hello_message(token, session_id))
+    agent = connect_agent(
+        rendezvous["port"], hello_message(token, session_id),
+        pin=rendezvous["tls_fingerprint"],
+    )
     assert wait_for(
         lambda: service.refresh(IDENTITY, session_id)["state"] == "streaming"
     )
@@ -243,7 +331,10 @@ def test_qr_session_reconnects_with_a_new_qr_after_stream_drop(tmp_path):
     assert session.state == "awaiting_device"
     assert session.lan_listener is not None and session.lan_listener.alive
 
-    agent2 = connect_agent(second["port"], hello_message(token, session_id))
+    agent2 = connect_agent(
+        second["port"], hello_message(token, session_id),
+        pin=second["tls_fingerprint"],
+    )
     try:
         assert wait_for(
             lambda: service.refresh(IDENTITY, session_id)["state"] == "streaming"
@@ -272,6 +363,7 @@ def test_cancel_and_stop_close_the_lan_listener_and_invalidate_tokens(tmp_path):
         session_token=token,
         stream_host="192.168.1.50",
         stream_port=rendezvous["port"],
+        tls_fingerprint=rendezvous["tls_fingerprint"],
     )
     attempt_id = enrollment["payload"]["attempt_id"]
     session = service._sessions[session_id]
@@ -395,6 +487,7 @@ def test_workstation_ui_offers_qr_enrollment_and_hides_adb_only_controls():
     assert '"interrupted"' in html
     assert "ADB-based remote input and evidence capture are not yet available in QR-only mode." in html
     assert "QR redemption alone does not mean the device is connected." in html
+    assert "The phone stream uses TLS with a certificate pinned in this QR code." in html
     assert "unauthenticated" not in html.lower()
 
 
@@ -431,6 +524,23 @@ def test_android_agent_deep_link_permissions_and_profile_collection():
         root / "src" / "lab" / "penrose" / "remoteagent" / "AgentServer.java"
     ).read_text(encoding="utf-8")
     assert "DeviceProfile.addTo(hello, context);" in server
+    assert "TlsPin.connect(lanHost, lanPort, tlsFingerprint, 10000);" in server
+    tls = (
+        root / "src" / "lab" / "penrose" / "remoteagent" / "TlsPin.java"
+    ).read_text(encoding="utf-8")
+    assert "X509TrustManager" in tls
+    assert "MessageDigest.getInstance(\"SHA-256\")" in tls
+    assert "startHandshake" in tls
+    assert "does not match the QR code" in tls
+    activity = (
+        root / "src" / "lab" / "penrose" / "remoteagent" / "MainActivity.java"
+    ).read_text(encoding="utf-8")
+    assert 'getQueryParameter("tls_fingerprint")' in activity
+    assert "TlsPin.normaliseFingerprint(serverTls)" in activity
+    capture = (
+        root / "src" / "lab" / "penrose" / "remoteagent" / "CaptureService.java"
+    ).read_text(encoding="utf-8")
+    assert "EXTRA_LAN_TLS_FINGERPRINT" in capture
 
 
 class _ApiServer:
@@ -480,6 +590,7 @@ def test_http_qr_routes_complete_the_full_enrollment_and_handshake(tmp_path, mon
         assert session["state"] == "awaiting_device"
         assert enrollment["state"] == "waiting"
         assert enrollment["payload"]["endpoint"] == "http://192.168.1.50:8765"
+        assert len(enrollment["payload"]["tls_fingerprint"]) == 64
         assert enrollment["qr_data_url"].startswith("data:image/png;base64,")
         assert enrollment["deep_link"].startswith("penrose://enroll?")
         session_id = session["session_id"]
@@ -516,7 +627,10 @@ def test_http_qr_routes_complete_the_full_enrollment_and_handshake(tmp_path, mon
 
         rendezvous = service._sessions[session_id].lan_listener
         port = rendezvous.port
-        agent = connect_agent(port, hello_message(session["session_token"], session_id))
+        agent = connect_agent(
+            port, hello_message(session["session_token"], session_id),
+            pin=enrollment["payload"]["tls_fingerprint"],
+        )
         try:
             assert wait_for(
                 lambda: api.request("GET", f"/api/remote/sessions/{session_id}")[1]["state"]

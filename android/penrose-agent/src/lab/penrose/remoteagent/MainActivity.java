@@ -26,6 +26,7 @@ public final class MainActivity extends Activity {
     private int fps;
     private String lanHost;
     private int lanPort;
+    private String lanTlsFingerprint;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -67,8 +68,10 @@ public final class MainActivity extends Activity {
         String attemptId = enrollment.getQueryParameter("attempt_id");
         String qrSession = enrollment.getQueryParameter("session_id");
         String qrToken = enrollment.getQueryParameter("token");
+        String qrTls = enrollment.getQueryParameter("tls_fingerprint");
         if (endpoint == null || attemptId == null || qrSession == null
-                || qrToken == null || qrToken.length() < 32) {
+                || qrToken == null || qrToken.length() < 32
+                || !TlsPin.isValidFingerprint(qrTls)) {
             Toast.makeText(this, "Invalid Penrose enrollment QR.", Toast.LENGTH_LONG).show();
             finish();
             return;
@@ -86,10 +89,15 @@ public final class MainActivity extends Activity {
                         sessionId = details.getString("session_id");
                         lanHost = details.getString("stream_host");
                         lanPort = details.getInt("stream_port");
+                        String serverTls = details.optString("tls_fingerprint", "");
                         if (token.length() < 32 || sessionId.isEmpty()
-                                || lanHost.isEmpty() || lanPort < 1 || lanPort > 65535) {
+                                || lanHost.isEmpty() || lanPort < 1 || lanPort > 65535
+                                || !TlsPin.isValidFingerprint(serverTls)
+                                || !TlsPin.normaliseFingerprint(serverTls).equals(
+                                        TlsPin.normaliseFingerprint(qrTls))) {
                             throw new IllegalArgumentException("Invalid workstation connection details");
                         }
+                        lanTlsFingerprint = TlsPin.normaliseFingerprint(qrTls);
                         bitrate = 4_000_000;
                         fps = 30;
                         Toast.makeText(this, message, Toast.LENGTH_LONG).show();
@@ -137,6 +145,8 @@ public final class MainActivity extends Activity {
         if (lanHost != null) {
             service.putExtra(CaptureService.EXTRA_LAN_HOST, lanHost);
             service.putExtra(CaptureService.EXTRA_LAN_PORT, lanPort);
+            service.putExtra(CaptureService.EXTRA_LAN_TLS_FINGERPRINT,
+                    lanTlsFingerprint);
         }
         service.putExtra(CaptureService.EXTRA_BITRATE, bitrate);
         service.putExtra(CaptureService.EXTRA_FPS, fps);

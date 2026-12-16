@@ -35,6 +35,7 @@ public final class CaptureService extends Service {
     static final String EXTRA_SOCKET = "penrose_socket";
     static final String EXTRA_LAN_HOST = "penrose_lan_host";
     static final String EXTRA_LAN_PORT = "penrose_lan_port";
+    static final String EXTRA_LAN_TLS_FINGERPRINT = "penrose_lan_tls_fingerprint";
     static final String EXTRA_BITRATE = "penrose_bitrate";
     static final String EXTRA_FPS = "penrose_fps";
 
@@ -77,6 +78,7 @@ public final class CaptureService extends Service {
         String socket = intent.getStringExtra(EXTRA_SOCKET);
         String lanHost = intent.getStringExtra(EXTRA_LAN_HOST);
         int lanPort = intent.getIntExtra(EXTRA_LAN_PORT, 0);
+        String lanTlsFingerprint = intent.getStringExtra(EXTRA_LAN_TLS_FINGERPRINT);
         int bitrate = intent.getIntExtra(EXTRA_BITRATE, 4_000_000);
         int fps = intent.getIntExtra(EXTRA_FPS, 30);
         if (projection == null) {
@@ -98,7 +100,8 @@ public final class CaptureService extends Service {
                 }
             }, handler);
             server = new AgentServer(this, projection, socket, lanHost, lanPort,
-                    token, sessionId, bitrate, fps, this::shutdown);
+                    lanTlsFingerprint, token, sessionId, bitrate, fps,
+                    this::shutdown);
             server.start();
         }
         return START_NOT_STICKY;
