@@ -52,8 +52,8 @@ def test_gateway_rejects_oversized_or_non_json_browser_posts():
             assert exc.code == 415
         request = Request(
             url,
-            data=b"{}",
-            headers={"Content-Type": "application/json", "Content-Length": str(20 * 1024)},
+            data=b"x" * (20 * 1024),
+            headers={"Content-Type": "application/json"},
         )
         try:
             urlopen(request, timeout=2)
