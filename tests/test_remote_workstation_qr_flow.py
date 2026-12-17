@@ -484,7 +484,9 @@ def test_workstation_ui_offers_qr_enrollment_and_hides_adb_only_controls():
     html = (
         Path(__file__).parents[1] / "app" / "api" / "static" / "remote_workstation.html"
     ).read_text(encoding="utf-8")
-    assert "Connect with QR" in html
+    assert "Connect with Agent QR" in html
+    assert "Browser QR (no app)" in html
+    assert "Browser Connect — no app installation" in html
     assert "qrEnrollment" in html and "qrImage" in html
     assert "qrRegenerateBtn" in html and "qrCancelBtn" in html
     assert "qrLanHint" in html
@@ -798,3 +800,16 @@ def test_browser_only_qr_session_pairs_without_android_agent(tmp_path, monkeypat
         assert state["profile"]["screen_width"] == 412
     finally:
         api.close()
+
+
+
+def test_mobile_connect_page_is_allowlisted_and_explains_browser_limits():
+    from pathlib import Path
+    root = Path(__file__).parents[1] / "app" / "api" / "static"
+    page = (root / "mobile_connect.html").read_text(encoding="utf-8")
+    routes = (root.parent / "routes" / "pages.py").read_text(encoding="utf-8")
+    assert '"/mobile-connect": ("mobile_connect.html"' in routes
+    assert 'location.hash.slice(1)' in page
+    assert 'navigator.userAgent' in page
+    assert "no app installation" in page.lower()
+    assert "IMEI" in page and "unrestricted screen capture" in page
