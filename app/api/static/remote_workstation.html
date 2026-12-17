@@ -415,6 +415,9 @@ function renderIdentity() {
 }
 
 function updateButtons() {
+  if ($("browserConnectBtn")) $("browserConnectBtn").disabled =
+    !state.feature?.enabled || !$("consent").checked ||
+    !!(state.session && !["connected", "awaiting_device", "interrupted"].includes(state.session.state));
   if ($("qrConnectBtn")) $("qrConnectBtn").disabled =
     !state.feature?.enabled || !$("consent").checked ||
     !!(state.session && !["connected", "awaiting_device", "interrupted"].includes(state.session.state));
