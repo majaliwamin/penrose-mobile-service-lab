@@ -15,6 +15,7 @@ from app.api.routes import (
     HardwareRoutes,
     IntelligenceRoutes,
     MaintenanceRoutes,
+    MobileDeviceRoutes,
     PageRoutes,
     PilotRoutes,
     QualityRoutes,
@@ -49,6 +50,7 @@ class FirmwareAPIHandler(
     ConnectivityRoutes,
     PilotRoutes,
     MaintenanceRoutes,
+    MobileDeviceRoutes,
     RepairRoutes,
     QualityRoutes,
     BaseHTTPRequestHandler,
@@ -396,6 +398,7 @@ class FirmwareAPIHandler(
             self._get_connectivity,
             self._get_pilot,
             self._get_maintenance,
+            self._get_mobile_devices,
             self._get_repair,
             self._get_quality,
         ):
@@ -407,6 +410,10 @@ class FirmwareAPIHandler(
     def _post(self, path, body):
         if path == "/api/registrations" or path.startswith("/api/registrations/"):
             return self._post_registrations(path, body)
+        if path.startswith("/api/mobile-devices"):
+            result = self._post_mobile_devices(path, body)
+            if result is not None:
+                return result
         if path.startswith("/api/remote"):
             return self._remote_post(path, body)
         if path.startswith("/api/hardware"):

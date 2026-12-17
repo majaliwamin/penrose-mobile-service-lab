@@ -19,6 +19,7 @@ from app.services.diagnostics.physical_pcb_verification import (
 from app.services.firmware.workspace import FirmwareWorkspaceService
 from app.services.intelligence import PenroseIntelligence
 from app.services.maintenance import MaintenanceService
+from app.services.mobile_devices import MobileDeviceService
 from app.services.pilot import (
     DeploymentPackageService,
     FeedbackIncorporationService,
@@ -46,6 +47,7 @@ class FirmwareAPIServer(ThreadingHTTPServer):
         self.repair = repair
         self.quality = quality
         self.security = security
+        self.mobile_devices = MobileDeviceService(getattr(workspace, "db_path", None))
         self.identity_client = identity_client
         self.registration = registration or RegistrationService(
             getattr(workspace, "db_path", None), audit=security.audit

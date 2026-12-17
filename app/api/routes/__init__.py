@@ -11,6 +11,7 @@ from app.api.routes.diagnostics import DiagnosticsRoutes
 from app.api.routes.hardware import HardwareRoutes
 from app.api.routes.intelligence import IntelligenceRoutes
 from app.api.routes.maintenance import MaintenanceRoutes
+from app.api.routes.mobile_devices import MobileDeviceRoutes
 from app.api.routes.pages import PageRoutes
 from app.api.routes.pilot import PilotRoutes
 from app.api.routes.quality import QualityRoutes
@@ -26,6 +27,7 @@ __all__ = [
     "HardwareRoutes",
     "IntelligenceRoutes",
     "MaintenanceRoutes",
+    "MobileDeviceRoutes",
     "PageRoutes",
     "PilotRoutes",
     "QualityRoutes",

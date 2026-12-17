@@ -112,6 +112,7 @@ def init_db(path=None):
     from app.models import firmware as _firmware  # noqa: F401
     from app.models import identity_email as _identity_email  # noqa: F401
     from app.models import maintenance as _maintenance  # noqa: F401
+    from app.models import mobile_device as _mobile_device  # noqa: F401
     from app.models import pilot as _pilot  # noqa: F401
     from app.models import quality as _quality  # noqa: F401
     from app.models import registration as _registration  # noqa: F401
