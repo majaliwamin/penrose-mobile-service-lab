@@ -64,10 +64,11 @@ try {
     $env:PENROSE_WORKSTATION_URL = $publicUrl
     $env:PENROSE_PHASE24_REMOTE_WORKSTATION = "1"
     Write-Host ""
-    Write-Host "Browser-only QR tunnel ready: $publicUrl"
-    Write-Host "Only /mobile-connect and the two browser pairing POST routes are exposed."
+    Write-Host "Restricted HTTPS QR and Find My Phone tunnel ready: $publicUrl"
+    Write-Host "Only browser pairing, one-time Agent QR redemption and Find My Phone agent routes are exposed."
     Write-Host "The Penrose API will start locally on 127.0.0.1:$ApiPort."
     Write-Host "Open http://127.0.0.1:$ApiPort/remote-workstation on this PC."
+    Write-Host "For Find My Phone, use the same HTTPS URL in the installed Penrose Android agent."
     Write-Host "Keep this window open while pairing. Press Ctrl+C to stop the API and tunnel."
     Write-Host ""
 
