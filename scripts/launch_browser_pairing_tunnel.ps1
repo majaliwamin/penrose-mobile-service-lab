@@ -27,6 +27,7 @@ $oldFeatureFlag = $env:PENROSE_PHASE24_REMOTE_WORKSTATION
 
 try {
     $env:PENROSE_BROWSER_GATEWAY_PORT = "$GatewayPort"
+    $env:PENROSE_BROWSER_GATEWAY_UPSTREAM_PORT = "$ApiPort"
     $gatewayProcess = Start-Process -FilePath $python.Source -ArgumentList @("-m", "scripts.browser_pairing_gateway") -WorkingDirectory $projectRoot -PassThru -WindowStyle Hidden -RedirectStandardOutput $gatewayOut -RedirectStandardError $gatewayErr
 
     $gatewayReady = $false
@@ -78,5 +79,6 @@ finally {
     if ($null -eq $oldWorkstationUrl) { Remove-Item Env:PENROSE_WORKSTATION_URL -ErrorAction SilentlyContinue } else { $env:PENROSE_WORKSTATION_URL = $oldWorkstationUrl }
     if ($null -eq $oldFeatureFlag) { Remove-Item Env:PENROSE_PHASE24_REMOTE_WORKSTATION -ErrorAction SilentlyContinue } else { $env:PENROSE_PHASE24_REMOTE_WORKSTATION = $oldFeatureFlag }
     Remove-Item Env:PENROSE_BROWSER_GATEWAY_PORT -ErrorAction SilentlyContinue
+    Remove-Item Env:PENROSE_BROWSER_GATEWAY_UPSTREAM_PORT -ErrorAction SilentlyContinue
     Remove-Item $logRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
