@@ -228,7 +228,9 @@ browser workstation. It is off by default: set
    `PENROSE_WORKSTATION_URL=http://<lan-ip>:8765`). `localhost` is refused for QR
    because the phone cannot reach it.
 3. Tick the authorisation box and press **Connect with QR**. A single-use code
-   valid for 180 seconds appears.
+   valid for 180 seconds appears. The workstation page links to
+   `/remote-workstation/penrose-agent.apk` so the phone can download and install
+   the agent from the same Wi-Fi network.
 4. Scan the code with the phone camera (Android 10 or newer). The Penrose Remote
    Agent app opens, redeems the code, asks for screen-capture consent and
    connects back over the LAN.
