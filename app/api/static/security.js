@@ -220,10 +220,9 @@ export function createSecurity(dependencies) {
     if (loginBtn) loginBtn.style.display = signedIn ? "none" : "";
     const logoutBtn = $("#sec-logout");
     if (logoutBtn) logoutBtn.style.display = signedIn ? "" : "none";
-    const fb = $("#adm-login-feedback");
-    if (fb) fb.textContent = signedIn
+    secStatus(signedIn
       ? "You are signed in. Sign out to end this local session."
-      : "Accounts lock for " + Math.round((data.lockout_seconds||900)/60) + " minutes after " + (data.max_failed_attempts||5) + " failed attempts.";
+      : "Accounts lock for " + Math.round((data.lockout_seconds||900)/60) + " minutes after " + (data.max_failed_attempts||5) + " failed attempts.");
     syncOverview();
     return data;
   }
@@ -295,9 +294,10 @@ export function createSecurity(dependencies) {
       renderKvTable("sec-roles-table", [], "Sign in to load roles.", 3);
       renderKvTable("adm-settings-table", [], "Sign in to load settings.", 2);
       renderKvTable("adm-secrets-table", [], "Sign in to load secret status.", 2);
-      renderKvTable("adm-health-table", [], "Sign in to load readiness checks.", 3);
-      $("#adm-audit-table").innerHTML = '<tr><td colspan="6">Sign in to load audit events.</td></tr>';
-      setText("adm-health-summary", "Sign in to run readiness checks.");
+      // The current workspace presents readiness and audit details in the
+      // existing <pre> panels; avoid selectors from the retired table layout.
+      $("#sec-health").textContent = "Sign in to run readiness checks.";
+      $("#sec-audit").textContent = "Sign in to load audit events.";
       setText("adm-backup-last", "Not loaded"); setText("adm-backup-last-status", "—"); setText("adm-backup-count", "—");
       lastHealth = null; lastAudit = []; lastBackups = [];
       syncOverview();
@@ -338,17 +338,7 @@ export function createSecurity(dependencies) {
       renderKvTable("adm-settings-table", settingsEntries, "No settings.", 2);
       const secretRows = Array.isArray(secrets) ? secrets.map((s) => [s.name || s.key || "", (s.status || (s.configured === false ? "not configured" : "configured"))]) : Object.entries(secrets || {}).map(([k,v]) => [k, typeof v === "string" ? v : JSON.stringify(v)]);
       renderKvTable("adm-secrets-table", secretRows, "No secret references.", 2);
-      const checks = (health.checks) || [];
-      const hBody = $("#adm-health-table");
-      if (hBody) {
-        hBody.innerHTML = checks.length ? checks.map((c) => '<tr><td>' + esc(c.name) + '</td><td>' + pill(c.status) + '</td><td>' + esc(c.detail || "") + '</td></tr>').join("") : '<tr><td colspan="3">No checks returned.</td></tr>';
-      }
-      const hsum = $("#adm-health-summary");
-      if (hsum) {
-        const blocked = (health.blocking_checks || []).length;
-        hsum.className = "admin-health-summary " + (health.status === "ready" ? "good" : (blocked ? "bad" : ""));
-        hsum.textContent = "Overall: " + (health.status || "unknown") + (blocked ? (" — " + blocked + " blocking check(s): " + health.blocking_checks.join(", ")) : " — no blocking checks.");
-      }
+      // Readiness details are rendered in the existing sec-health panel.
 
       await refreshUsers();
       await refreshBackups();
@@ -397,9 +387,8 @@ export function createSecurity(dependencies) {
   });
 
   $("#sec-login").addEventListener("click", async () => {
-    const fb = $("#adm-login-feedback");
     try {
-      if (fb) fb.textContent = "Signing in?";
+      secStatus("Signing in…");
       const result = await api("/api/auth/login", {
         method: "POST",
         body: JSON.stringify({
@@ -704,7 +693,6 @@ export function createSecurity(dependencies) {
     $("#sec-backups").querySelectorAll("tr").forEach((row) => row.classList.remove("selected"));
     tr.classList.add("selected");
     state.security.selectedBackup = Number(tr.dataset.id);
-    const sel = $("#adm-backup-selected"); if (sel) sel.value = String(state.security.selectedBackup);
     secBackupStatus(`Selected backup #${state.security.selectedBackup}.`);
   });
 
@@ -769,21 +757,11 @@ export function createSecurity(dependencies) {
   $("#sec-audit-load").addEventListener("click", async () => {
     try {
       const params = new URLSearchParams();
-      const action = $("#adm-audit-action")?.value.trim();
-      const actor = $("#adm-audit-actor")?.value.trim();
-      const outcome = $("#adm-audit-outcome")?.value;
-      const limit = $("#adm-audit-limit")?.value || "200";
-      if (action) params.set("action", action);
-      if (actor) params.set("actor", actor);
-      if (outcome) params.set("outcome", outcome);
-      params.set("limit", limit);
+      params.set("limit", "200");
       const rows = await api("/api/admin/audit?" + params.toString());
       lastAudit = rows || [];
       $("#sec-audit").textContent = pretty(rows);
-      const body = $("#adm-audit-table");
-      if (body) {
-        body.innerHTML = lastAudit.length ? lastAudit.slice().reverse().map((r) => '<tr><td>' + esc(fmtWhen(r.timestamp)) + '</td><td>' + esc(r.actor||"") + '</td><td>' + esc(r.role||"") + '</td><td>' + esc(r.action||"") + '</td><td>' + pill(r.outcome) + '</td><td>' + esc((r.target_type||"") + (r.target_id?(":"+r.target_id):"")) + '</td></tr>').join("") : '<tr><td colspan="6">No audit events match the filter.</td></tr>';
-      }
+
       setText("adm-audit-status", "Loaded " + lastAudit.length + " event(s). Showing newest first.");
       syncOverview();
     } catch (error) {
