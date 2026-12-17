@@ -1,0 +1,57 @@
+name: Android agent build
+
+on:
+  pull_request:
+    paths:
+      - "android/penrose-agent/**"
+      - "scripts/build_android_agent.ps1"
+      - ".github/workflows/android-agent.yml"
+  push:
+    branches: ["main", "hardening/**"]
+    paths:
+      - "android/penrose-agent/**"
+      - "scripts/build_android_agent.ps1"
+      - ".github/workflows/android-agent.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-agent:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android build tools
+        shell: pwsh
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build and verify Penrose Android agent
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          ./scripts/build_android_agent.ps1
+          if ($LASTEXITCODE -ne 0) { throw "Android agent build failed." }
+          if (-not (Test-Path "android/penrose-agent/build/penrose-agent.apk")) {
+            throw "The signed Penrose agent APK was not produced."
+          }
+
+      - name: Publish lab APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: penrose-android-agent-apk
+          path: android/penrose-agent/build/penrose-agent.apk
+          if-no-files-found: error
+          retention-days: 30

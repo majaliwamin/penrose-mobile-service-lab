@@ -8,8 +8,8 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.HttpURLConnection;
 import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
 import java.nio.charset.StandardCharsets;
 
 /** Redeems a short-lived workstation enrollment link without logging its token. */
@@ -24,14 +24,19 @@ final class EnrollmentClient {
                        String token, Callback callback) {
         Handler main = new Handler(Looper.getMainLooper());
         Thread worker = new Thread(() -> {
-            HttpURLConnection connection = null;
+            HttpsURLConnection connection = null;
             boolean success = false;
             String message = "Enrollment could not be completed.";
             JSONObject details = null;
             try {
                 URL url = new URL(endpoint.replaceAll("/+$", "")
                         + "/api/remote/enrollment/redeem");
-                connection = (HttpURLConnection) url.openConnection();
+                if (!"https".equalsIgnoreCase(url.getProtocol())
+                        || url.getHost().isEmpty() || url.getUserInfo() != null) {
+                    throw new SecurityException("Penrose enrollment requires a valid HTTPS URL.");
+                }
+                connection = (HttpsURLConnection) url.openConnection();
+                connection.setInstanceFollowRedirects(false);
                 connection.setRequestMethod("POST");
                 connection.setConnectTimeout(8000);
                 connection.setReadTimeout(8000);
@@ -47,6 +52,9 @@ final class EnrollmentClient {
                     output.write(bytes);
                 }
                 int status = connection.getResponseCode();
+                if (status >= 300 && status < 400) {
+                    throw new SecurityException("Penrose enrollment redirects are not followed.");
+                }
                 success = status >= 200 && status < 300;
                 if (success) {
                     try (InputStream input = connection.getInputStream();

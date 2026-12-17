@@ -21,7 +21,7 @@ from app.services.connectivity.validation import stable_device_id
 
 from .adb import ADBClient, ADBCommandError, ADBError, ADBUnavailable, is_mp4
 from .config import RemoteWorkstationConfig
-from .enrollment import QREnrollmentManager
+from .enrollment import BrowserPairingManager, QREnrollmentManager
 from .evidence import EvidenceError, EvidenceStore, validate_case_reference
 from .lan import (
     LanListenerError,
@@ -160,6 +160,7 @@ class RemoteWorkstationService:
         self._lock = threading.RLock()
         self._closed = False
         self.enrollment = QREnrollmentManager()
+        self.browser_pairing = BrowserPairingManager()
 
     # ---------------------------------------------------------------- helpers
     def _identity(self, identity=None):
@@ -884,6 +885,7 @@ class RemoteWorkstationService:
         )
         self._close_lan_listener(session)
         self.enrollment.invalidate_session(session.session_id)
+        self.browser_pairing.invalidate_session(session.session_id)
         try:
             if session.stream is not None:
                 session.stream.close()

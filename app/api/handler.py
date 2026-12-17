@@ -1,6 +1,7 @@
 """HTTP request handler composed from the bounded API route mixins."""
 
 import json
+import os
 import uuid
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
@@ -12,6 +13,7 @@ from app.api.routes import (
     ConnectivityRoutes,
     CoreRoutes,
     DiagnosticsRoutes,
+    FindMyPhoneRoutes,
     HardwareRoutes,
     IntelligenceRoutes,
     MaintenanceRoutes,
@@ -42,6 +44,7 @@ class FirmwareAPIHandler(
     RegistrationRoutes,
     RemoteWorkstationRoutes,
     HardwareRoutes,
+    FindMyPhoneRoutes,
     IntelligenceRoutes,
     CoreRoutes,
     AdminRoutes,
@@ -235,6 +238,36 @@ class FirmwareAPIHandler(
             self.security.rbac.require(identity["role"], permission)
         return identity
 
+    def _remote_identity(self, *, body=None, query=None, permission=None):
+        """Resolve remote-workstation identity with a tightly gated dev identity.
+
+        The bypass is available only when both explicit development settings
+        are present. A supplied token is always validated normally; an invalid
+        token never falls back to the development identity.
+        """
+        environment = str(os.environ.get("PENROSE_ENV", "")).strip().lower()
+        dev_enabled = str(os.environ.get("PENROSE_QR_DEV_ACCESS", "")).strip().lower() in {
+            "1", "true", "yes", "on",
+        }
+        if environment in {"development", "dev", "local"} and dev_enabled:
+            token = self._request_token(body, query)
+            if token:
+                return self._identity(
+                    body=body, query=query, permission=permission
+                )
+            identity = {
+                "actor": "penrose-development-workstation",
+                "role": "technician",
+                "auth_mode": "development",
+                "session_id": None,
+                "user_id": None,
+                "token": None,
+            }
+            if permission:
+                self.security.rbac.require(identity["role"], permission)
+            return identity
+        return self._identity(body=body, query=query, permission=permission)
+
     def _connectivity_identity(self, *, body=None, query=None, action="view"):
         """Resolve identity and append a blocked event if authentication fails."""
         try:
@@ -390,6 +423,7 @@ class FirmwareAPIHandler(
             self._get_remote,
             self._get_intelligence,
             self._get_hardware,
+            self._get_find_my_phone,
             self._get_core,
             self._get_admin,
             self._get_diagnostics,
@@ -413,7 +447,7 @@ class FirmwareAPIHandler(
             return self._post_hardware(path, body)
         if path == "/api/intelligence/chat":
             return self._post_intelligence(path, body)
-        if path == "/api/mirror/input":
+        if path in {"/api/mirror/input", "/api/mirror/control"}:
             return self._post_mirror_input(path, body)
 
         permission = self._permission_for_post(path)
@@ -421,6 +455,7 @@ class FirmwareAPIHandler(
             self._identity(body=body, permission=permission)
 
         for route in (
+            self._post_find_my_phone,
             self._post_dead_phone,
             self._post_diagnostics,
             self._post_connectivity,

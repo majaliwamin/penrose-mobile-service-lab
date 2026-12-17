@@ -1,7 +1,7 @@
 import { $, api, sessionToken } from "./core.js";
 
 export function createMirroring() {
-  const mirrorState = { timer: null, serial: "", url: "", busy: false, press: null };
+  const mirrorState = { timer: null, serial: "", url: "", busy: false, press: null, controlEnabled: false };
   const MIRROR_KEYS = [
     ["back", "Back"], ["home", "Home"], ["recents", "Recents"],
     ["enter", "Enter"], ["delete", "Delete"], ["tab", "Tab"],
@@ -72,16 +72,28 @@ export function createMirroring() {
       mirrorState.serial = serial;
       $("#mirror-start").disabled = true;
       $("#mirror-stop").disabled = false;
-      mirrorStatus("Mirroring. The screen updates about once per second.", false);
+      mirrorStatus("View-only mirroring active. The screen refreshes approximately once per second.", false);
       mirrorFrame();
       mirrorState.timer = setInterval(mirrorFrame, 1100);
     }
 
     function mirrorStop() {
+      const activeSerial = mirrorState.serial;
+      const wasControlEnabled = mirrorState.controlEnabled;
+      if (activeSerial && wasControlEnabled) {
+        api("/api/mirror/control", {
+          method: "POST",
+          body: JSON.stringify({ serial: activeSerial, enabled: false }),
+        }).catch(() => {});
+      }
       if (mirrorState.timer) clearInterval(mirrorState.timer);
       mirrorState.timer = null;
       mirrorState.serial = "";
       mirrorState.press = null;
+      mirrorState.controlEnabled = false;
+      const control = $("#mirror-control-enable");
+      if (control) control.checked = false;
+      mirrorSetControlState();
       $("#mirror-start").disabled = false;
       $("#mirror-stop").disabled = true;
       if (mirrorState.url) {
@@ -107,7 +119,10 @@ export function createMirroring() {
     }
 
     async function mirrorInput(payload, label) {
-      if (!mirrorState.serial) return;
+      if (!mirrorState.serial || !mirrorState.controlEnabled) {
+        mirrorLog("Control is disabled. Enable touch and keyboard control explicitly first.");
+        return;
+      }
       try {
         await api("/api/mirror/input", {
           method: "POST",
@@ -128,6 +143,7 @@ export function createMirroring() {
         button.type = "button";
         button.className = "secondary";
         button.textContent = label;
+        button.disabled = !mirrorState.controlEnabled;
         button.addEventListener("click", () => mirrorInput({ action: "key", key }, `Key ${label}`));
         container.appendChild(button);
       });
@@ -136,7 +152,7 @@ export function createMirroring() {
     function mirrorBindScreen() {
       const image = $("#mirror-screen");
       image.addEventListener("pointerdown", (event) => {
-        if (!mirrorState.serial) return;
+        if (!mirrorState.serial || !mirrorState.controlEnabled) return;
         const point = mirrorPoint(event);
         if (!point) return;
         event.preventDefault();
@@ -167,8 +183,63 @@ export function createMirroring() {
       image.addEventListener("pointercancel", () => { mirrorState.press = null; });
     }
 
+    function mirrorSetControlState() {
+      const enabled = mirrorState.controlEnabled && Boolean(mirrorState.serial);
+      $("#mirror-text").disabled = !enabled;
+      $("#mirror-text-send").disabled = !enabled;
+      $("#mirror-keys").querySelectorAll("button").forEach((button) => {
+        button.disabled = !enabled;
+      });
+    }
+
+    function mirrorBindControl() {
+      const control = $("#mirror-control-enable");
+      if (!control) return;
+      control.checked = false;
+      control.addEventListener("change", async () => {
+        const serial = mirrorState.serial;
+        if (!serial) {
+          control.checked = false;
+          mirrorState.controlEnabled = false;
+          mirrorSetControlState();
+          return;
+        }
+        control.disabled = true;
+        try {
+          await api("/api/mirror/control", {
+            method: "POST",
+            body: JSON.stringify({
+              serial,
+              enabled: Boolean(control.checked),
+              consent: true,
+            }),
+          });
+          mirrorState.controlEnabled = Boolean(control.checked);
+          mirrorSetControlState();
+          if (mirrorState.controlEnabled) {
+            mirrorStatus("Input control explicitly enabled for this device for up to 15 minutes.", false);
+          } else {
+            mirrorState.press = null;
+            mirrorStatus("View-only mode. Touch, keyboard and text input are disabled.", false);
+          }
+        } catch (error) {
+          control.checked = false;
+          mirrorState.controlEnabled = false;
+          mirrorSetControlState();
+          mirrorStatus("Could not change device control permission: " + error.message, true);
+        } finally {
+          control.disabled = false;
+        }
+      });
+      mirrorSetControlState();
+    }
+
     function mirrorSendText() {
       const input = $("#mirror-text");
+      if (!mirrorState.controlEnabled) {
+        mirrorLog("Text input is disabled. Enable touch and keyboard control explicitly first.");
+        return;
+      }
       const text = input.value.trim();
       if (!text) return;
       mirrorInput({ action: "text", text }, "Text");
@@ -187,6 +258,7 @@ export function createMirroring() {
     mirrorInput,
     mirrorRenderKeys,
     mirrorBindScreen,
+    mirrorBindControl,
     mirrorSendText,
   };
 }

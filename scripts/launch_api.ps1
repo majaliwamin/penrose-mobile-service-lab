@@ -18,8 +18,21 @@ if ($DataDir -ne "") {
     Write-Host "Data directory: $resolved"
 }
 
+# The QR development identity is intentionally available only when this
+# launcher binds to loopback. It is scoped to remote-workstation routes by the
+# API handler; it does not disable authentication for the wider application.
+$loopbackHosts = @("127.0.0.1", "::1", "localhost")
+if ($loopbackHosts -contains $HostAddress.ToLowerInvariant()) {
+    $env:PENROSE_ENV = "development"
+    $env:PENROSE_QR_DEV_ACCESS = "1"
+    Write-Host "QR development access: enabled (loopback-only; remote-workstation routes)"
+} else {
+    $env:PENROSE_QR_DEV_ACCESS = "0"
+    Write-Host "QR development access: disabled (non-loopback bind)"
+}
+
 $python = Get-Command python -ErrorAction Stop
-Write-Host "Penrose Mobile Service Lab API (loopback only)"
+Write-Host "Penrose Mobile Service Lab API"
 Write-Host "Project: $projectRoot"
 Write-Host "Python: $($python.Source)"
 

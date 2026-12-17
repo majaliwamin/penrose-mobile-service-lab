@@ -216,41 +216,55 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_package.ps1
 python -m app.main --check
 ```
 
-## Remote device workstation (QR and ADB)
+## Remote device workstation (browser QR and Android agent)
 
-Phase 24 adds a Penrose-owned Android agent that mirrors a handset into the
-browser workstation. It is off by default: set
-`PENROSE_PHASE24_REMOTE_WORKSTATION=1` before starting the API.
+Phase 24 supports two distinct QR connection modes. The feature remains
+opt-in: set `PENROSE_PHASE24_REMOTE_WORKSTATION=1` before starting the API.
 
-1. Build the agent APK: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_android_agent.ps1`.
-2. Open the workstation from a LAN address, for example
-   `http://<this-pc-lan-ip>:8765/remote-workstation` (or set
-   `PENROSE_WORKSTATION_URL=http://<lan-ip>:8765`). `localhost` is refused for QR
-   because the phone cannot reach it.
-3. Tick the authorisation box and press **Connect with QR**. A single-use code
-   valid for 180 seconds appears. The workstation page links to
-   `/remote-workstation/penrose-agent.apk` so the phone can download and install
-   the agent from the same Wi-Fi network.
-4. Scan the code with the phone camera (Android 10 or newer). The Penrose Remote
-   Agent app opens, redeems the code, asks for screen-capture consent and
-   connects back over the LAN.
-5. The session shows `streaming` only after the agent's authenticated handshake.
-   The right panel shows the device identity, and **Open Motherboard & PCB
-   Diagnostics** carries the session into Hardware Intelligence.
+### Browser Connect — no mobile app installation
 
-Windows firewall and LAN: keep both devices on the same trusted network and
-allow inbound TCP for Python on the private network profile. Add an inbound TCP
-rule for the workstation port (usually 8765) from the local subnet if the phone
-times out. The LAN listener port is random per enrollment. QR-only sessions do not offer ADB-only input,
-screenshots or screenrecord evidence; use a USB or wireless ADB session for
-those. The QR screen stream uses TLS on the LAN and the agent pins the
-certificate fingerprint in the QR code. The enrollment redemption request uses
-the configured workstation URL, which is HTTP by default. There is no cloud
-relay.
+1. Configure `PENROSE_WORKSTATION_URL` to the externally reachable HTTPS
+   origin for the workstation (for example, `https://penrose.example`).
+   Browser pairing requires HTTPS; a plain HTTP LAN address is not accepted.
+2. Open `/remote-workstation`, tick the owner-authorisation checkbox and press
+   **Browser QR (no app)**.
+3. Scan the QR code with the phone camera. It opens `/mobile-connect` in the
+   phone browser. The QR secret is carried in the URL fragment, not sent in the
+   page request or ordinary server access logs.
+4. The phone owner reviews the scope and taps **I agree — pair this browser**.
+   The one-time code expires after 180 seconds and can be redeemed only once.
+5. Penrose receives a bounded browser/device profile: user-agent hint,
+   platform hint, language, screen dimensions, timezone, touch-point count and
+   browser-reported hardware capability hints.
+
+Browser Connect does not install software and does not grant access to IMEI,
+Android system logs, private files, ADB, remote input, unrestricted screen
+capture or motherboard-level hardware data. It is a browser pairing and
+capability-reporting channel, not an Android agent connection. Browser
+geolocation, camera and microphone are not requested by this first version.
+
+### Advanced Android Agent — optional APK
+
+1. Build the agent APK:
+   `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_android_agent.ps1`.
+2. Configure a reachable HTTPS `PENROSE_WORKSTATION_URL`, open
+   `/remote-workstation`, authorise the session and press **Connect with Agent
+   QR**.
+3. Install the optional Penrose Remote Agent APK on the phone and scan the QR.
+   The agent redeems the one-time enrollment and asks for Android's explicit
+   MediaProjection screen-capture consent.
+4. The session is considered streaming only after its authenticated TLS
+   handshake succeeds. This mode provides deeper Android device profile data
+   and live screen capture, subject to the on-device consent prompt.
+
+For either mode, use a trusted network and keep the workstation patched. The
+agent mode uses a TLS certificate fingerprint pinned in its QR enrollment.
+Browser pairing and agent enrollment use separate tokens and separate
+redemption paths; browser tokens never disclose Android-agent stream secrets.
 
 See [Phase 24 remote device workstation](docs/PHASE24_REMOTE_DEVICE_WORKSTATION.md)
-and the [agent README](android/penrose-agent/README.md) for permissions,
-limitations, troubleshooting and the recorded APK build.
+and the [agent README](android/penrose-agent/README.md) for further permissions,
+limitations and troubleshooting.
 
 ## Documentation
 
@@ -331,3 +345,46 @@ verification and archival require an administrator (`user.manage`). See
 ### Dead Phone Laboratory (Phase 22.3)
 
 Open the integrated technician workspace at `/dead-phone` from the application navigation. It provides device intake, explicit ADB/Fastboot/raw USB discovery, manual evidence-backed electrical measurement capture, bench-supply safety gates, and conservative assessment output. It requires an authenticated Penrose session with the appropriate diagnostic permissions. It does not provide live instrument readings, permanent case history, or automatic component-fault diagnosis.
+
+
+## Remote Workstation, browser QR and Find My Phone
+
+The Remote Workstation has a **Browser Connect** QR flow that opens in the
+phone's existing browser; it does not require installing an Android app. This
+mode provides a consent page and limited browser metadata only. It does not
+grant ADB, Android system access, IMEI, screen capture or remote control.
+
+For an HTTPS connection to a local workstation, use the restricted tunnel
+launcher documented in
+[docs/BROWSER_PAIRING_HTTPS_TUNNEL.md](docs/BROWSER_PAIRING_HTTPS_TUNNEL.md).
+It requires the official \`cloudflared\` executable to already be installed.
+The tunnel forwards only the mobile consent page, browser pairing routes and
+three narrow Find My Phone agent routes. It does not publish the full
+workstation API. Keep the workstation process and tunnel running while the
+temporary URL is in use.
+
+**Find My Phone** is a separate, opt-in Android-agent workflow. The signed-in
+owner registers a device in the Penrose dashboard, then enters the one-time
+pairing code and HTTPS server URL in the Penrose Android agent. The agent asks
+for Android location permission and reports location through a visible
+foreground service. Location updates stop when the user stops the service or
+revokes permission. Removing a device revokes its agent token and deletes its
+stored location history. Pairing attempts are rate-limited.
+
+## Embedded screen viewing
+
+The Screen Mirroring panel displays ADB screenshots inside the Penrose browser
+workspace, refreshing approximately once per second. It does not require a
+separately installed scrcpy executable. The default is view-only; touch,
+keyboard and text input remain disabled until the technician explicitly
+enables control for that session. This is a screenshot-refresh preview rather
+than a high-frame-rate WebRTC video stream.
+
+## Hardware evidence boundary
+
+The hardware intelligence catalogue and PCB verification workflow accept
+exact manufacturer/model/variant/board-revision evidence with provenance and
+independent review. A connected handset's model string alone is not enough to
+select a motherboard diagram. The Galaxy M13 board catalogue remains empty
+until a verified board revision and approved PCB reference are available; no
+generic or guessed diagram is displayed.

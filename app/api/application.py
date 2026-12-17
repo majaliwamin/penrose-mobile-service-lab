@@ -16,6 +16,7 @@ from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.diagnostics.physical_pcb_verification import (
     PhysicalPCBVerificationService,
 )
+from app.services.find_my_phone import FindMyPhoneService
 from app.services.firmware.workspace import FirmwareWorkspaceService
 from app.services.intelligence import PenroseIntelligence
 from app.services.maintenance import MaintenanceService
@@ -42,6 +43,7 @@ class FirmwareAPIServer(ThreadingHTTPServer):
                  release=None, packages=None, maintenance=None, remote=None,
                  registration=None, identity_client=None):
         self.workspace = workspace
+        self.find_my_phone = FindMyPhoneService(getattr(workspace, "db_path", None))
         self.diagnostics = diagnostics
         self.repair = repair
         self.quality = quality
