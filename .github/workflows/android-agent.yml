@@ -47,3 +47,11 @@ jobs:
           if (-not (Test-Path "android/penrose-agent/build/penrose-agent.apk")) {
             throw "The signed Penrose agent APK was not produced."
           }
+
+      - name: Publish lab APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: penrose-android-agent-apk
+          path: android/penrose-agent/build/penrose-agent.apk
+          if-no-files-found: error
+          retention-days: 30
