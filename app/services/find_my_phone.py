@@ -6,7 +6,6 @@ It does not use IMEI, carrier tracking, firmware modification, or Google service
 from __future__ import annotations
 
 import hashlib
-import json
 import math
 import secrets
 import sqlite3
