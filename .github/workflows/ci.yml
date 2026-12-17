@@ -77,6 +77,7 @@ jobs:
               "app/api/static/dead_phone.html",
               "app/api/static/hardware.html",
               "app/api/static/remote_workstation.html",
+              "app/api/static/find_my_phone.js",
               "app/services/diagnostics/rules.json",
               "app/resources/hardware_intelligence/catalogue.json",
               "app/resources/board_references/registry.json",
