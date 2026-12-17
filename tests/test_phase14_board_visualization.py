@@ -9,7 +9,7 @@ def _identity():
         "manufacturer": {"value": "Samsung", "status": "detected"},
         "model": {"value": "SM-M135FU", "status": "detected"},
         "variant": {"value": "Galaxy M13", "status": "detected"},
-        "hardware_revision": {"value": "REV1", "status": "detected"},
+        "hardware_revision": {"value": "REV1", "status": "verified"},
     }
 
 
@@ -65,7 +65,7 @@ def test_inferred_or_missing_identity_is_not_accepted():
     identity["hardware_revision"]["status"] = "inferred"
     result = resolve_board_visualization(identity)
     assert result["status"] == "unavailable"
-    assert "exact detected" in result["reason"].casefold()
+    assert "independently approved physical pcb evidence" in result["reason"].casefold()
 
 
 def test_checksum_mismatch_suppresses_image_and_markers(tmp_path):
@@ -97,3 +97,12 @@ def test_unmapped_fault_does_not_create_a_marker(tmp_path):
     assert result["status"] == "available"
     assert result["markers"] == []
     assert result["safety"]["hardware_fault_confirmed"] is False
+
+
+
+def test_device_reported_revision_hint_is_not_accepted_as_physical_pcb_revision():
+    identity = _identity()
+    identity["hardware_revision"]["status"] = "detected"
+    result = resolve_board_visualization(identity)
+    assert result["status"] == "unavailable"
+    assert "independently approved physical pcb evidence" in result["reason"].casefold()

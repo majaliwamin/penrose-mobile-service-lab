@@ -10,6 +10,7 @@ import { createMirroring } from "./mirroring.js";
 import { createIntelligence } from "./intelligence.js";
 import { createRepository } from "./repository.js";
 import { createMaintenance } from "./maintenance.js";
+import { createFindMyPhone } from "./find_my_phone.js";
 
 function showTab(name) {
   document.querySelectorAll(".tab").forEach((tab) =>
@@ -32,15 +33,18 @@ function showTab(name) {
 
   if (name === "dashboard") dashRefresh().catch(() => {});
   if (name === "connectivity") connRefresh().catch(showError);
+  if (name === "find-my-phone") findMyPhone.refresh().catch(showError);
   if (name === "intelligence") aiLoadStatus().catch(showError);
 
   if (name === "mirror") mirrorLoadDevices().catch(showError);
   else mirrorStop();
 
   if (name === "pilot") pilotRefresh().catch(pilotLoadError);
-  if (name === "maintenance") maintLoad().catch((e) => { const m = e && e.message ? e.message : String(e); if (!/Session expired|sign in again/i.test(m)) showError(e); });
+  if (name === "maintenance") maintLoad().catch(showError);
   if (name === "about") aboutLoad().catch(showError);
 }
+
+const findMyPhone = createFindMyPhone();
 
 const {
   aiLoadStatus,
@@ -204,13 +208,7 @@ $("#import-run").addEventListener("click", async () => {
 
 function showError(error) {
   console.error(error);
-  const message = error && error.message ? error.message : String(error);
-  // Session expiry/unauthenticated state is surfaced by the admin/dashboard UI;
-  // avoid alert storms during background refreshes.
-  if (/Session expired or signed out; sign in again\./i.test(message)) {
-    return;
-  }
-  alert(message);
+  alert(error.message || String(error));
 }
 
 const {
@@ -331,18 +329,6 @@ const {
   showError,
   showTab,
   connBadge,
-  onSignedIn: async () => {
-    refreshAll().catch(showError);
-    refreshDiagnostics().catch(showError);
-    refreshRepair().catch(showError);
-    refreshQuality().catch(showError);
-    dashRefresh().catch(() => {});
-    connRefresh().catch(() => {});
-  },
-  onSignedOut: async () => {
-    dashRefresh().catch(() => {});
-    connRefresh().catch(() => {});
-  },
 });
 
 const {

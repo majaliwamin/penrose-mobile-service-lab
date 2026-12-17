@@ -9,9 +9,10 @@ asset checksum and component map have all been curator-verified.
 
 ## Fail-closed matching
 
-The resolver requires detected (not inferred) manufacturer, model, variant and
-hardware revision. It requires one unique registry entry matching all four
-values exactly. It does not use family-name, chipset, approximate model, or
+The resolver requires live-detected (not inferred) manufacturer, model and
+variant, plus a physical PCB revision with status `verified` from the separate
+independent administrator approval workflow. It requires one unique registry
+entry matching all four values exactly. It does not use family-name, chipset, approximate model, or
 nearest-revision fallback.
 
 A registry entry must include an HTTPS source URL, source title, rights basis

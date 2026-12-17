@@ -36,6 +36,10 @@ def test_pcb_evidence_is_hashed_stored_pending_and_reviewed_by_another_user(tmp_
     assert record["technician"] == "technician-a"
     assert record["image_sha256"] == hashlib.sha256(image).hexdigest()
     assert record["photo_stored"] is True
+    assert service.approved_revision_for_device(
+        payload["device_ref"], manufacturer="Samsung",
+        model="Galaxy M13", variant="SM-M135FU",
+    ) is None
 
     evidence = service.evidence_image(record["id"])
     assert evidence["sha256"] == record["image_sha256"]
@@ -55,6 +59,17 @@ def test_pcb_evidence_is_hashed_stored_pending_and_reviewed_by_another_user(tmp_
     assert approved["status"] == "approved"
     assert approved["verifier"] == "independent-admin"
     assert service.list_records(status="approved")[0]["id"] == record["id"]
+    resolved = service.approved_revision_for_device(
+        payload["device_ref"], manufacturer="Samsung",
+        model="Galaxy M13", variant="SM-M135FU",
+    )
+    assert resolved["status"] == "verified"
+    assert resolved["board_revision"] == "REV1.2"
+    assert resolved["evidence_id"] == record["id"]
+    assert service.approved_revision_for_device(
+        payload["device_ref"], manufacturer="Samsung",
+        model="Galaxy A13", variant="SM-A135F",
+    ) is None
 
 
 def test_pcb_evidence_rejects_model_mismatch_and_missing_confirmation(tmp_path):
@@ -86,3 +101,31 @@ def test_pcb_evidence_rejects_non_https_and_oversized_photos(tmp_path):
             payload, actor="technician-a",
             detected_identity={"manufacturer": "Samsung", "model": "Galaxy M13", "variant": "SM-M135FU"},
         )
+
+
+
+def test_approved_revision_lookup_fails_closed_on_conflicting_approved_evidence(tmp_path):
+    service = PhysicalPCBVerificationService(tmp_path / "pcb.sqlite3")
+    detected = {"manufacturer": "Samsung", "model": "Galaxy M13", "variant": "SM-M135FU"}
+    payload, _ = _payload(service)
+    first = service.submit(payload, actor="technician-a", detected_identity=detected)
+    service.approve(
+        first["id"], verifier="administrator-a", confirm=True,
+        verification_reference="https://support.example.test/rev1",
+        verification_notes="Physical marking and exact model were independently checked.",
+    )
+
+    second_payload, _ = _payload(service)
+    second_payload["board_revision"] = "REV1.3"
+    second_payload["pcb_marking"] = "GH82-XXXX / REV1.3"
+    second = service.submit(second_payload, actor="technician-b", detected_identity=detected)
+    service.approve(
+        second["id"], verifier="administrator-b", confirm=True,
+        verification_reference="https://support.example.test/rev2",
+        verification_notes="Conflicting physical marking and revision were independently checked.",
+    )
+
+    assert service.approved_revision_for_device(
+        payload["device_ref"], manufacturer="Samsung",
+        model="Galaxy M13", variant="SM-M135FU",
+    ) is None

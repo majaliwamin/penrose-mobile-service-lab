@@ -15,6 +15,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -483,7 +484,9 @@ def test_workstation_ui_offers_qr_enrollment_and_hides_adb_only_controls():
     html = (
         Path(__file__).parents[1] / "app" / "api" / "static" / "remote_workstation.html"
     ).read_text(encoding="utf-8")
-    assert "Connect with QR" in html
+    assert "Connect with Agent QR" in html
+    assert "Browser QR (no app)" in html
+    assert "Browser Connect — no app installation" in html
     assert "qrEnrollment" in html and "qrImage" in html
     assert "qrRegenerateBtn" in html and "qrCancelBtn" in html
     assert "qrLanHint" in html
@@ -579,6 +582,8 @@ class _ApiServer:
 
 def test_http_qr_routes_complete_the_full_enrollment_and_handshake(tmp_path, monkeypatch):
     service = make_service(tmp_path)
+    monkeypatch.setenv("PENROSE_ENV", "development")
+    monkeypatch.setenv("PENROSE_QR_DEV_ACCESS", "1")
     monkeypatch.setenv("PENROSE_WORKSTATION_URL", "http://192.168.1.50:8765")
     api = _ApiServer(tmp_path, service)
     try:
@@ -664,3 +669,147 @@ def test_http_qr_routes_complete_the_full_enrollment_and_handshake(tmp_path, mon
         assert status == 200 and stopped["state"] == "stopped"
     finally:
         api.close()
+
+
+def test_development_workstation_access_works_without_login_after_users_exist(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("PENROSE_ENV", "development")
+    monkeypatch.setenv("PENROSE_QR_DEV_ACCESS", "1")
+    monkeypatch.setenv("PENROSE_WORKSTATION_URL", "http://192.168.1.50:8765")
+    service = make_service(tmp_path)
+    api = _ApiServer(tmp_path, service)
+    try:
+        # Simulate a configured installation: anonymous legacy access is no
+        # longer available once the first user has been created.
+        api.server.security.bootstrap_admin(
+            username="devadmin",
+            password="PenroseDevPassword123",
+            display_name="Development Admin",
+        )
+        status, payload = api.request("GET", "/api/remote/status")
+        assert status == 200
+        assert payload["enabled"] is True
+
+        status, payload = api.request("GET", "/api/remote/evidence?limit=20")
+        assert status == 200
+        assert payload == {"evidence": [], "count": 0}
+
+        status, payload = api.request(
+            "POST", "/api/remote/qr-sessions", {"consent": True}
+        )
+        assert status == 201
+        assert payload["session"]["state"] == "awaiting_device"
+        assert payload["enrollment"]["qr_data_url"].startswith(
+            "data:image/png;base64,"
+        )
+        service.stop(
+            {"actor": "penrose-development-workstation", "role": "technician"},
+            payload["session"]["session_id"],
+            reason="technician_stopped",
+        )
+    finally:
+        api.close()
+
+
+@pytest.mark.parametrize(
+    ("environment", "dev_flag"),
+    [("production", "1"), ("development", "0")],
+)
+def test_development_workstation_bypass_fails_closed(
+    tmp_path, monkeypatch, environment, dev_flag
+):
+    monkeypatch.setenv("PENROSE_ENV", environment)
+    monkeypatch.setenv("PENROSE_QR_DEV_ACCESS", dev_flag)
+    service = make_service(tmp_path)
+    api = _ApiServer(tmp_path, service)
+    try:
+        api.server.security.bootstrap_admin(
+            username="devadmin",
+            password="PenroseDevPassword123",
+            display_name="Development Admin",
+        )
+        status, payload = api.request("GET", "/api/remote/status")
+        assert status == 403
+        assert "authentication is required" in payload["error"]
+    finally:
+        api.close()
+
+
+def test_favicon_route_returns_svg(tmp_path):
+    service = make_service(tmp_path)
+    api = _ApiServer(tmp_path, service)
+    try:
+        with urllib.request.urlopen(api.base + "/favicon.ico", timeout=5) as response:
+            body = response.read()
+            assert response.status == 200
+            assert response.headers.get_content_type() == "image/svg+xml"
+            assert b"<svg" in body
+    finally:
+        api.close()
+
+
+
+def test_browser_only_qr_session_pairs_without_android_agent(tmp_path, monkeypatch):
+    monkeypatch.setenv("PENROSE_WORKSTATION_URL", "https://penrose.example")
+    service = make_service(tmp_path)
+    api = _ApiServer(tmp_path, service)
+    try:
+        status, created = api.request(
+            "POST", "/api/remote/browser-sessions", {"consent": True}
+        )
+        assert status == 201
+        session = created["session"]
+        enrollment = created["enrollment"]
+        assert enrollment["browser_url"].startswith(
+            "https://penrose.example/mobile-connect#"
+        )
+        assert enrollment["qr_data_url"].startswith("data:image/png;base64,")
+        query = parse_qs(urlsplit(enrollment["browser_url"]).fragment)
+        status, paired = api.request(
+            "POST",
+            "/api/remote/browser/redeem",
+            {"attempt_id": enrollment["attempt_id"], "token": query["token"][0]},
+        )
+        assert status == 200
+        assert paired["state"] == "paired"
+        assert "session_token" not in paired
+        status, report = api.request(
+            "POST",
+            "/api/remote/browser/profile",
+            {
+                "attempt_id": enrollment["attempt_id"],
+                "browser_token": paired["browser_token"],
+                "profile": {
+                    "platform": "Android",
+                    "screen_width": 412,
+                    "screen_height": 915,
+                    "touch_points": 10,
+                },
+            },
+        )
+        assert status == 200
+        assert report["profile"]["platform"] == "Android"
+        status, state = api.request(
+            "GET",
+            f"/api/remote/sessions/{session['session_id']}/browser-qr/"
+            f"{enrollment['attempt_id']}/status",
+        )
+        assert status == 200
+        assert state["state"] == "paired"
+        assert state["profile"]["screen_width"] == 412
+    finally:
+        api.close()
+
+
+
+def test_mobile_connect_page_is_allowlisted_and_explains_browser_limits():
+    from pathlib import Path
+    root = Path(__file__).parents[1] / "app" / "api" / "static"
+    page = (root / "mobile_connect.html").read_text(encoding="utf-8")
+    routes = (root.parent / "routes" / "pages.py").read_text(encoding="utf-8")
+    assert '"/mobile-connect": ("mobile_connect.html"' in routes
+    assert 'location.hash.slice(1)' in page
+    assert 'navigator.userAgent' in page
+    assert "no app installation" in page.lower()
+    assert "IMEI" in page and "unrestricted screen capture" in page
