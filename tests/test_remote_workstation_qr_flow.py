@@ -509,13 +509,17 @@ def test_android_agent_deep_link_permissions_and_profile_collection():
     for permission in (
         "INTERNET",
         "ACCESS_NETWORK_STATE",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_MEDIA_PROJECTION",
     ):
         assert f"android.permission.{permission}" in manifest
+    # Location permissions are required only for the explicitly enabled
+    # Find My Phone feature; sensitive telephony/SMS/accessibility access
+    # remains absent from the agent.
     for forbidden in (
         "READ_PHONE_STATE",
-        "ACCESS_FINE_LOCATION",
         "READ_SMS",
         "BIND_ACCESSIBILITY_SERVICE",
     ):
