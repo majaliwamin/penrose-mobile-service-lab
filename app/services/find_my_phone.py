@@ -21,6 +21,8 @@ class FindMyPhoneError(ValueError):
 
 class FindMyPhoneService:
     PAIRING_TTL_SECONDS = 600
+    PAIRING_ATTEMPT_LIMIT = 10
+    PAIRING_ATTEMPT_WINDOW_SECONDS = 600
     MAX_ACCURACY_METRES = 100_000
 
     def __init__(self, db_path):
@@ -89,6 +91,13 @@ class FindMyPhoneService:
             db.execute("""
                 CREATE INDEX IF NOT EXISTS idx_find_phone_location
                 ON find_my_phone_locations(device_id, recorded_at DESC)
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS find_my_phone_pair_attempts (
+                    attempt_key TEXT PRIMARY KEY,
+                    window_started_at INTEGER NOT NULL,
+                    attempts INTEGER NOT NULL
+                )
             """)
 
     @staticmethod
