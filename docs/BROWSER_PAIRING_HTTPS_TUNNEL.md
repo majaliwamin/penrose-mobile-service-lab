@@ -8,8 +8,14 @@ forwards exactly:
 - `GET /mobile-connect`
 - `POST /api/remote/browser/redeem`
 - `POST /api/remote/browser/profile`
+- `POST /api/find-my-phone/agent/pair`
+- `POST /api/find-my-phone/agent/heartbeat` (Bearer token required)
+- `POST /api/find-my-phone/agent/location` (Bearer token required)
 
 Every other route, method, query string and oversized/non-JSON POST is denied.
+The gateway forwards the agent Bearer token only to the two authenticated
+location routes. It forwards a validated Cloudflare client IP to the one-time
+pairing route so pairing attempts can be rate-limited per source.
 The gateway does not forward cookies, authorization headers, arbitrary headers,
 or client-supplied upstream destinations. Request logging is disabled so the
 one-time QR token is not written to gateway logs. The normal workstation API
@@ -38,8 +44,10 @@ from the phone owner. The browser token remains one-time and separate from
 Android-agent credentials.
 
 This gateway does **not** expose ADB, device control, remote input, screen
-streams, evidence files, repair workflows, authentication administration,
-or the rest of the Penrose UI. It does not turn browser pairing into Android
+streams, evidence files, repair workflows, account/device listing, authentication
+administration, or the rest of the Penrose UI. The Find My Phone agent routes
+accept only their narrow JSON payloads and bearer credential; they do not grant
+access to workstation APIs. It does not turn browser pairing into Android
 hardware identification or live mirroring.
 
 ## Validation
