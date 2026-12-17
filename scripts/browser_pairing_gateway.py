@@ -6,13 +6,14 @@ The gateway listens on loopback and is intended as the cloudflared origin.
 """
 import http.client
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 UPSTREAM_HOST = "127.0.0.1"
 UPSTREAM_PORT = 8765
 GATEWAY_HOST = "127.0.0.1"
-GATEWAY_PORT = 8766
+GATEWAY_PORT = int(os.environ.get("PENROSE_BROWSER_GATEWAY_PORT", "8766"))
 MAX_BODY_BYTES = 16 * 1024
 ALLOWED = {
     ("GET", "/mobile-connect"),
