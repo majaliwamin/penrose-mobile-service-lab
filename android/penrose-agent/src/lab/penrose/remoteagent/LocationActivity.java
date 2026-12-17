@@ -20,6 +20,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -89,8 +90,17 @@ public final class LocationActivity extends Activity {
     private void pair() {
         String base = serverInput.getText().toString().trim().replaceAll("/+$", "");
         String code = codeInput.getText().toString().trim();
-        if (!base.startsWith("https://")) {
-            status.setText("Use the HTTPS address of your Penrose server.");
+        try {
+            URL server = new URL(base);
+            if (!"https".equalsIgnoreCase(server.getProtocol())
+                    || server.getHost().isEmpty()
+                    || server.getUserInfo() != null
+                    || server.getQuery() != null
+                    || server.getRef() != null) {
+                throw new IllegalArgumentException("Invalid HTTPS server URL.");
+            }
+        } catch (Exception invalidUrl) {
+            status.setText("Use a valid HTTPS address of your Penrose server.");
             return;
         }
         if (!code.matches("[0-9]{8}")) {
@@ -149,7 +159,12 @@ public final class LocationActivity extends Activity {
     }
 
     static JSONObject post(String endpoint, JSONObject payload, String token) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(endpoint).openConnection();
+        URL url = new URL(endpoint);
+        if (!"https".equalsIgnoreCase(url.getProtocol())) {
+            throw new SecurityException("Penrose Find My Phone requires HTTPS.");
+        }
+        HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
+        connection.setInstanceFollowRedirects(false);
         connection.setRequestMethod("POST");
         connection.setConnectTimeout(10000);
         connection.setReadTimeout(15000);
@@ -160,6 +175,10 @@ public final class LocationActivity extends Activity {
         byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
         try (OutputStream out = connection.getOutputStream()) { out.write(bytes); }
         int code = connection.getResponseCode();
+        if (code >= 300 && code < 400) {
+            connection.disconnect();
+            throw new SecurityException("Server redirects are not followed by Find My Phone.");
+        }
         InputStream stream = code >= 200 && code < 300
                 ? connection.getInputStream() : connection.getErrorStream();
         StringBuilder text = new StringBuilder();
