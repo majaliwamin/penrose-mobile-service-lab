@@ -66,9 +66,12 @@ class BrowserPairingGateway(BaseHTTPRequestHandler):
                 self._deny(400, "incomplete request body")
                 return
             try:
-                json.loads(body.decode("utf-8"))
+                decoded = json.loads(body.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError):
                 self._deny(400, "request body must be valid UTF-8 JSON")
+                return
+            if not isinstance(decoded, dict):
+                self._deny(400, "request body must be a JSON object")
                 return
 
         connection = http.client.HTTPConnection(
