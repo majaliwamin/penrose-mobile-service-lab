@@ -34,7 +34,14 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="penrose" android:host="enroll" />
+            </intent-filter>
+        </activity>
         <service
             android:name=".LocationService"
             android:exported="false"
