@@ -57,6 +57,20 @@ public final class LocationService extends Service implements LocationListener {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        SharedPreferences prefs = getSharedPreferences("penrose_find_phone", MODE_PRIVATE);
+        if (prefs.getString("agent_token", "").isEmpty()
+                || prefs.getString("server_url", "").isEmpty()) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        if (!fine && !coarse) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         Notification notification = new Notification.Builder(this, CHANNEL)
                 .setContentTitle("Penrose Find My Phone")
                 .setContentText("Location reporting is active while this service runs.")
@@ -68,12 +82,6 @@ public final class LocationService extends Service implements LocationListener {
                     android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
         } else {
             startForeground(NOTIFICATION_ID, notification);
-        }
-        SharedPreferences prefs = getSharedPreferences("penrose_find_phone", MODE_PRIVATE);
-        if (prefs.getString("agent_token", "").isEmpty()
-                || prefs.getString("server_url", "").isEmpty()) {
-            stopSelf();
-            return START_NOT_STICKY;
         }
         beginUpdates();
         handler.removeCallbacks(heartbeat);
