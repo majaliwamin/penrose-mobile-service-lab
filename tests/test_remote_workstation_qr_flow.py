@@ -15,6 +15,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -742,5 +743,58 @@ def test_favicon_route_returns_svg(tmp_path):
             assert response.status == 200
             assert response.headers.get_content_type() == "image/svg+xml"
             assert b"<svg" in body
+    finally:
+        api.close()
+
+
+
+def test_browser_only_qr_session_pairs_without_android_agent(tmp_path, monkeypatch):
+    monkeypatch.setenv("PENROSE_WORKSTATION_URL", "https://penrose.example")
+    service = make_service(tmp_path)
+    api = _ApiServer(tmp_path, service)
+    try:
+        status, created = api.request(
+            "POST", "/api/remote/browser-sessions", {"consent": True}
+        )
+        assert status == 201
+        session = created["session"]
+        enrollment = created["enrollment"]
+        assert enrollment["browser_url"].startswith(
+            "https://penrose.example/mobile-connect#"
+        )
+        assert enrollment["qr_data_url"].startswith("data:image/png;base64,")
+        query = parse_qs(urlsplit(enrollment["browser_url"]).fragment)
+        status, paired = api.request(
+            "POST",
+            "/api/remote/browser/redeem",
+            {"attempt_id": enrollment["attempt_id"], "token": query["token"][0]},
+        )
+        assert status == 200
+        assert paired["state"] == "paired"
+        assert "session_token" not in paired
+        status, report = api.request(
+            "POST",
+            "/api/remote/browser/profile",
+            {
+                "attempt_id": enrollment["attempt_id"],
+                "browser_token": paired["browser_token"],
+                "profile": {
+                    "platform": "Android",
+                    "screen_width": 412,
+                    "screen_height": 915,
+                    "touch_points": 10,
+                },
+            },
+        )
+        assert status == 200
+        assert report["profile"]["platform"] == "Android"
+        status, state = api.request(
+            "GET",
+            f"/api/remote/sessions/{session['session_id']}/browser-qr/"
+            f"{enrollment['attempt_id']}/status",
+        )
+        assert status == 200
+        assert state["state"] == "paired"
+        assert state["profile"]["screen_width"] == 412
     finally:
         api.close()
