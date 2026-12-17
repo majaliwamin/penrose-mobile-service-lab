@@ -32,11 +32,9 @@ def load_verified_board_asset(
     detected = {}
     for field in ("manufacturer", "model", "variant", "hardware_revision"):
         value = detected_identity.get(field)
-        expected_status = "verified" if field == "hardware_revision" else "detected"
-        if not isinstance(value, dict) or value.get("status") != expected_status:
-            evidence_label = "independently approved physical PCB evidence" if field == "hardware_revision" else "live device detection"
+        if not isinstance(value, dict) or value.get("status") != "detected":
             raise BoardAssetUnavailable(
-                f"{field.replace('_', ' ')} requires {evidence_label}; inferred or unverified values are not accepted."
+                f"Server-side detected {field.replace('_', ' ')} is required; inferred values are not accepted."
             )
         if not isinstance(value.get("value"), str) or not value["value"].strip():
             raise BoardAssetUnavailable("The detected physical board identity is incomplete.")

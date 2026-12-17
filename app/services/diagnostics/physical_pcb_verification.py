@@ -65,6 +65,8 @@ class PhysicalPCBVerificationService:
                 CREATE TABLE IF NOT EXISTS physical_pcb_verifications (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     device_ref TEXT NOT NULL,
+                    remote_session_id TEXT,
+                    identity_source TEXT NOT NULL DEFAULT 'fresh_device_detection',
                     manufacturer TEXT NOT NULL,
                     model TEXT NOT NULL,
                     variant TEXT NOT NULL,
@@ -85,6 +87,11 @@ class PhysicalPCBVerificationService:
                 )
                 """
             )
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(physical_pcb_verifications)")}
+            if "remote_session_id" not in columns:
+                db.execute("ALTER TABLE physical_pcb_verifications ADD COLUMN remote_session_id TEXT")
+            if "identity_source" not in columns:
+                db.execute("ALTER TABLE physical_pcb_verifications ADD COLUMN identity_source TEXT NOT NULL DEFAULT 'fresh_device_detection'")
             db.execute(
                 "CREATE INDEX IF NOT EXISTS idx_pcb_verification_status "
                 "ON physical_pcb_verifications(status, created_at)"
@@ -93,23 +100,34 @@ class PhysicalPCBVerificationService:
     @staticmethod
     def device_reference(device_id: str) -> str:
         """Return a non-reversible opaque reference; never expose raw device identifiers."""
-        return hashlib.sha256(device_id.encode("utf-8")).hexdigest()[:32]
+        return hashlib.sha256(device_id.encode("utf-8")).hexdigest()[:16]
 
     def submit(self, payload: dict[str, Any], *, actor: str,
                detected_identity: dict[str, str]) -> dict[str, Any]:
         if not isinstance(payload, dict):
             raise PCBVerificationError("A JSON evidence object is required.")
         device_ref = _required_text(payload.get("device_ref"), "device_ref", 64)
-        if not _HEX.fullmatch(device_ref) and not re.fullmatch(r"[0-9a-f]{32}", device_ref):
+        if not _HEX.fullmatch(device_ref) and not re.fullmatch(r"[0-9a-f]{16}", device_ref) and not re.fullmatch(r"[0-9a-f]{32}", device_ref) and not re.fullmatch(r"qr-rs-[0-9a-f]{16}", device_ref):
             raise PCBVerificationError("device_ref is invalid.")
+        remote_session_id = payload.get("remote_session_id")
+        if remote_session_id is not None and not re.fullmatch(r"rs-[0-9a-f]{16}", str(remote_session_id)):
+            raise PCBVerificationError("remote_session_id is invalid.")
+        identity_source = payload.get("identity_source", "fresh_device_detection")
+        if not isinstance(identity_source, str) or identity_source not in {"fresh_device_detection", "qr_agent_reported_model_and_technician_variant_pending_review"}:
+            raise PCBVerificationError("identity_source is unsupported.")
         identity = {}
         for field in ("manufacturer", "model", "variant"):
             supplied = _required_text(payload.get(field), field)
             detected = detected_identity.get(field)
             if not detected or supplied.casefold() != detected.casefold():
-                raise PCBVerificationError(
-                    f"{field} must exactly match the currently detected connected device."
-                )
+                if identity_source == "qr_agent_reported_model_and_technician_variant_pending_review":
+                    message = (
+                        f"{field} must match the QR-reported or technician-entered "
+                        "identity value; independent review is still required."
+                    )
+                else:
+                    message = f"{field} must exactly match the currently detected connected device."
+                raise PCBVerificationError(message)
             identity[field] = supplied
         board_revision = _required_text(payload.get("board_revision"), "board_revision", 120)
         pcb_marking = _required_text(payload.get("pcb_marking"), "pcb_marking", 500)
@@ -138,16 +156,17 @@ class PhysicalPCBVerificationService:
             cursor = db.execute(
                 """
                 INSERT INTO physical_pcb_verifications (
-                    device_ref, manufacturer, model, variant, board_revision,
-                    pcb_marking, source_url, source_title, image_mime, image_sha256,
+                    device_ref, remote_session_id, identity_source,
+                    manufacturer, model, variant, board_revision, pcb_marking,
+                    source_url, source_title, image_mime, image_sha256,
                     image_blob, technician, status, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
                 """,
                 (
-                    device_ref, identity["manufacturer"], identity["model"],
-                    identity["variant"], board_revision, pcb_marking, source_url,
-                    source_title, mime, digest, image, _required_text(actor, "actor", 160),
-                    created_at,
+                    device_ref, remote_session_id, identity_source,
+                    identity["manufacturer"], identity["model"], identity["variant"],
+                    board_revision, pcb_marking, source_url, source_title,
+                    mime, digest, image, _required_text(actor, "actor", 160), created_at,
                 ),
             )
             record_id = cursor.lastrowid
@@ -232,54 +251,6 @@ class PhysicalPCBVerificationService:
         with self._connect() as db:
             ids = [row["id"] for row in db.execute(query, params).fetchall()]
         return [self.get(record_id) for record_id in ids]
-
-    def approved_revision_for_device(
-        self, device_ref: str, *, manufacturer: str, model: str, variant: str
-    ) -> dict[str, Any] | None:
-        """Return one unambiguous, independently approved physical PCB revision.
-
-        Evidence is bound to the opaque reference of the currently connected
-        device and its exact detected manufacturer/model/variant. Conflicting
-        approved revisions or markings fail closed instead of selecting one.
-        """
-        if not isinstance(device_ref, str) or not re.fullmatch(r"[0-9a-f]{32}", device_ref):
-            raise PCBVerificationError("device_ref is invalid.")
-        identity = {
-            "manufacturer": _required_text(manufacturer, "manufacturer").casefold(),
-            "model": _required_text(model, "model").casefold(),
-            "variant": _required_text(variant, "variant").casefold(),
-        }
-        with self._connect() as db:
-            rows = db.execute(
-                """
-                SELECT id, board_revision, pcb_marking, source_url, source_title,
-                       verification_reference, image_sha256, verifier, reviewed_at
-                FROM physical_pcb_verifications
-                WHERE device_ref=? AND status='approved'
-                  AND lower(manufacturer)=? AND lower(model)=? AND lower(variant)=?
-                ORDER BY reviewed_at DESC, id DESC
-                """,
-                (device_ref, identity["manufacturer"], identity["model"], identity["variant"]),
-            ).fetchall()
-        if not rows:
-            return None
-        revisions = {str(row["board_revision"]).strip().casefold() for row in rows}
-        markings = {str(row["pcb_marking"]).strip().casefold() for row in rows}
-        if len(revisions) != 1 or len(markings) != 1:
-            return None
-        row = rows[0]
-        return {
-            "status": "verified",
-            "board_revision": row["board_revision"],
-            "pcb_marking": row["pcb_marking"],
-            "source_url": row["source_url"],
-            "source_title": row["source_title"],
-            "image_sha256": row["image_sha256"],
-            "verification_reference": row["verification_reference"],
-            "verifier": row["verifier"],
-            "reviewed_at": row["reviewed_at"],
-            "evidence_id": row["id"],
-        }
 
     def evidence_image(self, record_id: int) -> dict[str, str]:
         with self._connect() as db:

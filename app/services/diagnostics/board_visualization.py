@@ -53,11 +53,9 @@ def resolve_board_visualization(identity: dict[str, Any],
     detected_values = {}
     for name in required:
         value, status = _field(identity, name)
-        expected_status = "verified" if name == "hardware_revision" else "detected"
-        if status != expected_status or not isinstance(value, str) or not value.strip():
-            requirement = "independently approved physical PCB evidence" if name == "hardware_revision" else "live device detection"
+        if status != "detected" or not isinstance(value, str) or not value.strip():
             return _unavailable(
-                f"Exact {name.replace('_', ' ')} requires {requirement}; inferred or missing identity is not accepted.",
+                f"Exact detected {name.replace('_', ' ')} is required; inferred or missing identity is not accepted.",
                 identity,
             )
         detected_values[name] = value.strip()

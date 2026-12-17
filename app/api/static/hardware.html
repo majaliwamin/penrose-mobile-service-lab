@@ -22,15 +22,19 @@ a{color:var(--accent)}@media(max-width:850px){.layout{grid-template-columns:1fr}
 <body>
 <header><h1>Penrose Hardware Intelligence</h1><p>Verified schematics · PCB boardviews · component intelligence</p></header>
 <main>
-<div class="warning">Reference-only workspace. Only exact-revision, rights-cleared material may be displayed. A mapped area is an inspection lead, not confirmation of a failed component. This workspace does not run device commands or repair actions.</div>
+<div class="warning">Reference-only workspace. Only exact-revision, rights-cleared material may be displayed. A mapped area is an inspection lead, not confirmation of a failed component. Select an independently approved physical PCB evidence record before viewing a board image; that record must correspond to the handset being serviced. Android build-board values are platform hints, not physical PCB revision proof. This workspace does not run device commands or repair actions.</div>
 <section class="panel"><h2>Connected device evidence</h2><p class="muted">Read-only identity evidence from the existing connectivity workspace. Boot revision hints are not treated as physical PCB revision.</p><div id="deviceEvidence" class="muted" role="status">Loading connected-device evidence…</div></section>
+<section class="panel" id="remoteSessionPanel" hidden>
+<h2>Remote workstation device evidence</h2>
+<p class="muted">Read-only details returned by the authenticated live workstation session. These fields are not treated as verified physical PCB identity.</p>
+<div id="remoteSessionEvidence" class="muted" role="status">Loading remote session evidence…</div>
+</section>
 <section class="panel">
 <h2>Physical PCB revision verification</h2>
 <p class="muted">Submit a clear photograph of the physical PCB marking. The connected device must be freshly detected. Submissions remain pending until a different administrator checks the photograph and an authoritative source.</p>
 <div class="warning">A submitted photograph is not proof by itself. No board image or component highlighting is unlocked until independent approval and the separate exact-revision asset/provenance checks are satisfied.</div>
 <div class="form-grid" style="margin-top:12px">
 <label>Fresh connected device<select id="pcbDevice"><option value="">Loading detected devices…</option></select></label>
-<p id="pcbRevisionStatus" class="muted" role="status">Physical PCB revision has not been independently verified.</p>
 <label>Manufacturer<input id="pcbManufacturer" readonly></label>
 <label>Model<input id="pcbModel" readonly></label>
 <label>Variant<input id="pcbVariant" readonly></label>
@@ -48,6 +52,7 @@ a{color:var(--accent)}@media(max-width:850px){.layout{grid-template-columns:1fr}
 <h2>Exact board reference</h2>
 <div class="controls">
 <select id="board"><option value="">Loading catalogue…</option></select>
+<select id="verificationRecord" aria-label="Approved physical PCB evidence"><option value="">Select approved physical PCB evidence…</option></select>
 <select id="side"><option value="front">Front layer</option><option value="back">Back layer</option></select>
 <input id="search" type="search" placeholder="Search components or circuit names">
 <button id="refresh" class="secondary">Refresh</button>
@@ -76,7 +81,7 @@ const token=()=>sessionStorage.getItem(SESSION_KEY)||"";
 async function api(path){const response=await fetch(path,{headers:token()?{"X-Session-Token":token()}:{}});
 const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"HTTP "+response.status);return data;}
 async function apiPost(path,payload){const headers={"Content-Type":"application/json"};if(token())headers["X-Session-Token"]=token();const response=await fetch(path,{method:"POST",headers,body:JSON.stringify(payload)});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"HTTP "+response.status);return data;}
-let catalogue=null,scale=1,offset={x:0,y:0},drag=null;
+let catalogue=null,scale=1,offset={x:0,y:0},drag=null,remoteDeviceRef=null,remoteSessionId=null;
 function view(){const g=$("#viewport");g.setAttribute("transform","translate("+offset.x+" "+offset.y+") translate(400 260) scale("+scale+") translate(-400 -260)");}
 function renderComponents(){const host=$("#components");host.replaceChildren();const board=$("#board").value;
 const q=$("#search").value.trim().toLowerCase();const side=$("#side").value;const rows=(catalogue?.components||[]).filter(c=>c.board_id===board&&(c.side==="both"||c.side===side||!c.side||c.side==="unknown")&&(!q||(c.name+" "+(c.circuit||"")).toLowerCase().includes(q)));
@@ -95,31 +100,93 @@ const label=document.createElementNS("http://www.w3.org/2000/svg","text");label.
 const detail=document.createElementNS("http://www.w3.org/2000/svg","text");detail.setAttribute("x","400");detail.setAttribute("y","270");detail.setAttribute("text-anchor","middle");detail.setAttribute("fill","#94a3b8");detail.setAttribute("font-size","13");detail.textContent=message;group.append(detail);
 }
 async function loadBoardImage(){
-const side=$("#side").value,target=selectedPcbTarget();
-if(!target||target.physical_pcb_revision_status!=="independently_verified"){
-showBoardPlaceholder("Select a connected device with independently approved physical PCB revision evidence.");return;
-}
+const board=$("#board").value,side=$("#side").value;
+if(!board){showBoardPlaceholder("No exact-revision board reference is curated.");return;}
 try{
-const asset=await api("/api/hardware/board-image?side="+encodeURIComponent(side)+"&device_ref="+encodeURIComponent(target.device_ref));
+const verificationId=$("#verificationRecord").value;
+if(!verificationId){showBoardPlaceholder("Select an independently approved physical PCB record matching this exact board revision.");return;}
+if(!remoteDeviceRef){showBoardPlaceholder("Open Hardware Intelligence from the active workstation session so the evidence can be bound to this device.");return;}
+const asset=await api("/api/hardware/board-image?board_id="+encodeURIComponent(board)+"&side="+encodeURIComponent(side)+"&verification_id="+encodeURIComponent(verificationId)+"&device_ref="+encodeURIComponent(remoteDeviceRef)+"&remote_session_id="+encodeURIComponent(remoteSessionId||""));
 const group=$("#viewport");group.replaceChildren();
 const image=document.createElementNS("http://www.w3.org/2000/svg","image");
 image.setAttribute("x","35");image.setAttribute("y","30");image.setAttribute("width","730");image.setAttribute("height","460");image.setAttribute("preserveAspectRatio","xMidYMid meet");image.setAttribute("href",asset.data_uri);group.append(image);
-(asset.markers||[]).forEach(marker=>{
- const circle=document.createElementNS("http://www.w3.org/2000/svg","circle");
- circle.setAttribute("cx",String(35+Number(marker.x)*730));
- circle.setAttribute("cy",String(30+Number(marker.y)*460));
- circle.setAttribute("r",String(Math.max(8,Number(marker.radius)*730)));
- circle.setAttribute("fill","none");circle.setAttribute("stroke","#ef4444");circle.setAttribute("stroke-width","4");
- circle.setAttribute("aria-label",String(marker.component||"Suspected inspection area"));
- const label=document.createElementNS("http://www.w3.org/2000/svg","text");
- label.setAttribute("x",String(35+Number(marker.x)*730));
- label.setAttribute("y",String(30+Number(marker.y)*460-12));
- label.setAttribute("text-anchor","middle");label.setAttribute("fill","#fecaca");label.setAttribute("font-size","13");
- label.textContent=String(marker.component||"Suspected area")+" · inspect";
- group.append(circle,label);
+const imageScale=Math.min(730/asset.image_width,460/asset.image_height);
+const renderedWidth=asset.image_width*imageScale,renderedHeight=asset.image_height*imageScale;
+const imageLeft=35+(730-renderedWidth)/2,imageTop=30+(460-renderedHeight)/2;
+const mapped=(catalogue?.components||[]).filter(component=>
+ component.board_id===board &&
+ (component.side==="both"||component.side===side) &&
+ component.map_verified===true &&
+ Number.isFinite(component.x)&&Number.isFinite(component.y)&&Number.isFinite(component.radius)
+);
+mapped.forEach(component=>{
+ const marker=document.createElementNS("http://www.w3.org/2000/svg","circle");
+ marker.setAttribute("cx",String(imageLeft+component.x*renderedWidth));
+ marker.setAttribute("cy",String(imageTop+component.y*renderedHeight));
+ marker.setAttribute("r",String(Math.max(4,component.radius*Math.min(renderedWidth,renderedHeight))));
+ marker.setAttribute("fill","rgba(34,211,238,.18)");
+ marker.setAttribute("stroke","#22d3ee");
+ marker.setAttribute("stroke-width","2");
+ marker.setAttribute("tabindex","0");
+ marker.setAttribute("role","button");
+ marker.setAttribute("aria-label","Component "+component.name);
+ const title=document.createElementNS("http://www.w3.org/2000/svg","title");
+ title.textContent=component.name+" · "+(component.circuit||"documented component");
+ marker.append(title);
+ const choose=()=>{$("#selected").textContent=JSON.stringify(component,null,2);};
+ marker.addEventListener("click",choose);
+ marker.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();choose();}});
+ group.append(marker);
 });
-$("#provenance").textContent=JSON.stringify({board_image:asset.source,side:asset.side,sha256:asset.sha256,markers:asset.markers||[],localization_reason:asset.localization_reason,safety:asset.safety},null,2);
+$("#provenance").textContent=JSON.stringify({board_image:asset.source,side:asset.side,sha256:asset.sha256,image_dimensions:[asset.image_width,asset.image_height],verified_component_markers:mapped.length},null,2);
 }catch(error){showBoardPlaceholder(error.message);}
+}
+async function loadRemoteSessionEvidence(){
+ const sessionId=new URLSearchParams(location.search).get("remote_session_id");
+ if(!sessionId)return;
+ const panel=$("#remoteSessionPanel"),host=$("#remoteSessionEvidence");
+ panel.hidden=false;host.textContent="Loading authenticated workstation session…";
+ if(!/^[A-Za-z0-9_-]{8,100}$/.test(sessionId)){host.textContent="The supplied remote session reference is invalid.";return;}
+ try{
+  const session=await api("/api/remote/sessions/"+encodeURIComponent(sessionId));
+  const device=session.device||{};
+  remoteSessionId=session.session_id||sessionId;
+  remoteDeviceRef=device.device_ref||null;
+  const fields=[
+   ["Session",session.session_id||"Not reported"],
+   ["Session state",session.state||"Not reported"],
+   ["Transport",device.transport||"Not reported"],
+   ["Connection",device.connection||"Not reported"],
+   ["Manufacturer",device.manufacturer||"Not reported by handset"],
+   ["Model",device.model||"Not reported by handset"],
+   ["Brand",device.brand||"Not reported"],
+   ["Android device code",device.device_code||"Not reported"],
+   ["Product code",device.product||"Not reported"],
+   ["Android build board",device.platform_board||"Not reported"],
+   ["Hardware platform",device.hardware||"Not reported"],
+   ["Build ID",device.build_id||"Not reported"],
+   ["Android version",device.android||"Not reported"],
+   ["SDK",device.sdk??"Not reported"],
+   ["ABI",(device.abis&&device.abis.length?device.abis.join(", "):device.abi)||"Not reported"],
+   ["SoC",[device.soc_manufacturer,device.soc_model].filter(Boolean).join(" ")||"Not reported"],
+   ["Build fingerprint",device.fingerprint||"Not reported"],
+   ["Battery",device.battery?.level==null?"Not reported":String(device.battery.level)+"%"+([device.battery.status,device.battery.temperature_c!=null?device.battery.temperature_c+" °C":"",device.battery.voltage_mv!=null?device.battery.voltage_mv+" mV":""].filter(Boolean).length?" ("+[device.battery.status,device.battery.temperature_c!=null?device.battery.temperature_c+" °C":"",device.battery.voltage_mv!=null?device.battery.voltage_mv+" mV":""].filter(Boolean).join(", ")+")":"")],
+   ["Storage",device.profile?.storage?.total_bytes?Math.round(device.profile.storage.available_bytes/1073741824*10)/10+" GB free of "+Math.round(device.profile.storage.total_bytes/1073741824*10)/10+" GB":"Not reported"],
+   ["Memory",device.profile?.memory?.total_bytes?Math.round(device.profile.memory.available_bytes/1073741824*10)/10+" GB available of "+Math.round(device.profile.memory.total_bytes/1073741824*10)/10+" GB":"Not reported"],
+   ["Thermal status",device.profile?.thermal?.status||"Not reported"],
+   ["Network",device.profile?.network?.transport?device.profile.network.transport+(device.profile.network.connected===false?" (disconnected)":""):"Not reported"],
+   ["Cameras",device.profile?.cameras?.count==null?"Not reported":String(device.profile.cameras.count)],
+   ["Sensors",device.profile?.sensors?.count==null?"Not reported":String(device.profile.sensors.count)],
+   ["Display",device.panel?.width&&device.panel?.height?device.panel.width+" × "+device.panel.height:"Not reported"],
+   ["Physical PCB revision","Not established"],
+   ["Board number / marking","Not established"]
+  ];
+  const list=document.createElement("dl");list.className="identity-card";
+  fields.forEach(([name,value])=>{const term=document.createElement("dt");term.textContent=name;const detail=document.createElement("dd");detail.textContent=String(value);list.append(term,detail);});
+  host.replaceChildren(list);
+  const note=document.createElement("p");note.className="muted";note.textContent="Source: authenticated Penrose remote-workstation session handshake. Device-reported fields are preliminary identity evidence only; a physical PCB revision still requires a clear board marking and independent verification.";
+  host.append(note);
+ }catch(error){host.textContent="Could not load this remote session. It may have expired, or your current Penrose session may not have permission: "+error.message;}
 }
 async function loadDeviceEvidence(){
 const host=$("#deviceEvidence");
@@ -155,33 +222,43 @@ function fillPcbTarget(){
  $("#pcbManufacturer").value=target?.manufacturer||"";
  $("#pcbModel").value=target?.model||"";
  $("#pcbVariant").value=target?.variant||"";
- const revision=$("#pcbRevisionStatus");
- if(target?.physical_pcb_revision_status==="independently_verified"){
-  revision.textContent="Independently verified physical PCB revision: "+target.physical_pcb_revision+" (evidence #"+target.pcb_evidence_id+").";
- }else{
-  revision.textContent="Physical PCB revision has not been independently verified. Submit physical marking evidence and obtain administrator approval.";
- }
- loadBoardImage();
+ $("#pcbVariant").readOnly=!target?.remote_session_id;
+ $("#pcbVariant").placeholder=target?.remote_session_id?"Enter variant from device label or authoritative service reference":"Detected variant";
+ if(target?.remote_session_id)$("#pcbSubmitStatus").textContent="QR identity is preliminary. Variant is technician-entered and requires independent administrator verification.";
 }
 async function loadVerificationTargets(){
- const select=$("#pcbDevice");select.replaceChildren();
+ const select=$("#pcbDevice");select.replaceChildren();pcbTargets=[];
  try{
-  const result=await api("/api/hardware/verification/targets");pcbTargets=result.targets||[];
-  if(!pcbTargets.length){const option=document.createElement("option");option.value="";option.textContent="No fresh, fully detected device";select.append(option);}
-  pcbTargets.forEach(target=>{const option=document.createElement("option");option.value=target.device_ref;option.textContent=target.manufacturer+" "+target.model+" · "+target.variant+" · "+target.transport;select.append(option);});
-  select.addEventListener("change",fillPcbTarget);fillPcbTarget();
+  const sessionId=new URLSearchParams(location.search).get("remote_session_id");
+  if(sessionId){
+   const session=await api("/api/remote/sessions/"+encodeURIComponent(sessionId));
+   const device=session.device||{};
+   if(session.state==="streaming"&&device.device_ref&&device.manufacturer&&device.model){
+    const target={device_ref:device.device_ref,manufacturer:device.manufacturer,model:device.model,variant:"",freshness:"Live QR session",transport:device.transport||"QR LAN",remote_session_id:session.session_id};
+    pcbTargets.push(target);
+    const option=document.createElement("option");option.value=target.device_ref;option.textContent=target.manufacturer+" "+target.model+" · QR session · variant requires review";select.append(option);
+   }
+  }
+  if(!pcbTargets.length){
+   const result=await api("/api/hardware/verification/targets");pcbTargets=result.targets||[];
+   if(!pcbTargets.length){const option=document.createElement("option");option.value="";option.textContent="No active QR handset or fresh ADB device";select.append(option);}
+   pcbTargets.forEach(target=>{const option=document.createElement("option");option.value=target.device_ref;option.textContent=target.manufacturer+" "+target.model+" · "+target.variant+" · "+target.transport;select.append(option);});
+  }
+  select.onchange=fillPcbTarget;fillPcbTarget();
  }catch(error){const option=document.createElement("option");option.value="";option.textContent="Unable to load connected devices";select.append(option);$("#pcbSubmitStatus").textContent=error.message;}
 }
 async function submitPcbEvidence(){
  const status=$("#pcbSubmitStatus");status.textContent="Preparing evidence…";
  try{
   const target=selectedPcbTarget(),file=$("#pcbPhoto").files[0];
-  if(!target)throw new Error("Select a freshly detected connected device.");
+  if(!target)throw new Error("Select the active QR handset or a freshly detected ADB device.");
   if(!file)throw new Error("Choose a clear PCB marking photograph.");
   if(file.size>512*1024)throw new Error("Photograph must be 512 KiB or smaller.");
   if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Only JPEG, PNG or WebP photographs are accepted.");
   const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");reader.onerror=()=>reject(new Error("Could not read the photograph."));reader.readAsDataURL(file);});
-  const payload={device_ref:target.device_ref,manufacturer:target.manufacturer,model:target.model,variant:target.variant,board_revision:$("#pcbRevision").value,pcb_marking:$("#pcbMarking").value,source_url:$("#pcbSourceUrl").value,source_title:$("#pcbSourceTitle").value,image_base64:base64};
+  const variant=target.remote_session_id?$("#pcbVariant").value.trim():target.variant;
+  if(!variant)throw new Error("Enter the device variant. QR-reported identity remains pending until independently reviewed.");
+  const payload={device_ref:target.device_ref,remote_session_id:target.remote_session_id||null,manufacturer:target.manufacturer,model:target.model,variant,board_revision:$("#pcbRevision").value,pcb_marking:$("#pcbMarking").value,source_url:$("#pcbSourceUrl").value,source_title:$("#pcbSourceTitle").value,image_base64:base64};
   const record=await apiPost("/api/hardware/verification",payload);
   status.textContent="Evidence #"+record.id+" saved as PENDING. Independent review is required.";
   $("#pcbPhoto").value="";await loadVerificationRecords();
@@ -191,11 +268,18 @@ async function loadVerificationRecords(){
  const host=$("#pcbRecords");host.textContent="Loading evidence records…";
  try{
   const result=await api("/api/hardware/verification?limit=100");host.replaceChildren();
-  if(!(result.records||[]).length){host.textContent="No physical PCB evidence has been submitted.";return;}
+  const approvedSelect=$("#verificationRecord");approvedSelect.replaceChildren();
+  const choosePrompt=document.createElement("option");choosePrompt.value="";choosePrompt.textContent="Select approved physical PCB evidence…";approvedSelect.append(choosePrompt);
+  (result.records||[]).filter(record=>record.status==="approved").forEach(record=>{
+   const option=document.createElement("option");option.value=String(record.id);
+   option.textContent="#"+record.id+" · "+record.manufacturer+" "+record.model+" · "+record.variant+" · "+record.board_revision;
+   approvedSelect.append(option);
+  });
+  if(!(result.records||[]).length){host.textContent="No physical PCB evidence has been submitted.";await loadBoardImage();return;}
   result.records.forEach(record=>{
    const card=document.createElement("div");card.className="record";
    const title=document.createElement("strong");title.textContent="#"+record.id+" · "+record.manufacturer+" "+record.model+" · "+record.variant+" · PCB "+record.board_revision+" · "+record.status.toUpperCase();card.append(title);
-   const detail=document.createElement("p");detail.textContent="Marking: "+record.pcb_marking+" | Technician: "+record.technician+" | SHA-256: "+record.image_sha256;card.append(detail);
+   const detail=document.createElement("p");detail.textContent="Marking: "+record.pcb_marking+" | Identity source: "+(record.identity_source||"legacy record")+" | QR session: "+(record.remote_session_id||"not QR-linked")+" | Technician: "+record.technician+" | SHA-256: "+record.image_sha256;card.append(detail);
    const source=document.createElement("a");source.href=record.source_url;source.target="_blank";source.rel="noopener noreferrer";source.textContent=record.source_title;card.append(source);
    const imageButton=document.createElement("button");imageButton.className="secondary";imageButton.textContent="View evidence photo";imageButton.addEventListener("click",async()=>{try{const evidence=await api("/api/hardware/verification/"+record.id+"/image");let image=card.querySelector("img");if(!image){image=document.createElement("img");image.alt="Technician-submitted physical PCB evidence";card.append(image);}image.src="data:"+evidence.mime_type+";base64,"+evidence.image_base64;}catch(error){detail.textContent=error.message;}});card.append(imageButton);
    if(record.status==="pending"){
@@ -204,6 +288,7 @@ async function loadVerificationRecords(){
    }else if(record.verifier){const review=document.createElement("p");review.textContent="Reviewed by "+record.verifier+" on "+record.reviewed_at+". "+(record.verification_notes||"");card.append(review);}
    host.append(card);
   });
+  await loadBoardImage();
  }catch(error){host.textContent="Unable to load evidence records: "+error.message;}
 }
 async function load(){const status=$("#status");status.textContent="Loading catalogue…";
@@ -214,12 +299,13 @@ renderComponents();$("#provenance").textContent=JSON.stringify({sources:catalogu
 await loadBoardImage();
 status.textContent=catalogue.boards.length?catalogue.boards.length+" verified board record(s) loaded.":"Catalogue is valid but empty. No motherboard image or component location will be fabricated.";
 }catch(e){status.textContent="Unable to load catalogue: "+e.message;}}
-$("#refresh").addEventListener("click",load);$("#board").addEventListener("change",()=>{renderComponents();loadBoardImage();});$("#side").addEventListener("change",()=>{renderComponents();loadBoardImage();});$("#search").addEventListener("input",renderComponents);
+$("#refresh").addEventListener("click",async()=>{await load();await loadRemoteSessionEvidence();await loadVerificationTargets();await loadVerificationRecords();});$("#board").addEventListener("change",()=>{renderComponents();loadBoardImage();});$("#verificationRecord").addEventListener("change",loadBoardImage);$("#side").addEventListener("change",()=>{renderComponents();loadBoardImage();});$("#search").addEventListener("input",renderComponents);
 $("#plus").addEventListener("click",()=>{scale=Math.min(4,scale*1.2);view();});$("#minus").addEventListener("click",()=>{scale=Math.max(.5,scale/1.2);view();});
 $("#reset").addEventListener("click",()=>{scale=1;offset={x:0,y:0};view();});
 $("#stage").addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,ox:offset.x,oy:offset.y};e.currentTarget.setPointerCapture(e.pointerId);});
 $("#stage").addEventListener("pointermove",e=>{if(!drag)return;offset={x:drag.ox+e.clientX-drag.x,y:drag.oy+e.clientY-drag.y};view();});
 $("#stage").addEventListener("pointerup",()=>drag=null);$("#stage").addEventListener("pointercancel",()=>drag=null);
-load();loadDeviceEvidence();loadVerificationTargets();loadVerificationRecords();$("#submitPcbEvidence").addEventListener("click",submitPcbEvidence);
+load();loadRemoteSessionEvidence().then(loadBoardImage);
+loadDeviceEvidence();loadVerificationTargets();loadVerificationRecords();$("#submitPcbEvidence").addEventListener("click",submitPcbEvidence);
 </script>
 </body></html>
