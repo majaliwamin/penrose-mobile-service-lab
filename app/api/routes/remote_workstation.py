@@ -45,6 +45,13 @@ class RemoteWorkstationRoutes:
 
     def _remote_get(self, path, query):
         service = self.remote
+        if path.startswith("/api/remote/sessions/") and self._remote_part(path, 4) == "browser-qr":
+            identity = self._remote_identity(query=query, permission="diagnostics.view")
+            session_id = self._remote_part(path, 3)
+            self.remote._owned(identity, self.remote._session(session_id))
+            attempt_id = self._remote_part(path, 5)
+            if self._remote_part(path, 6) == "status":
+                return self.remote.browser_pairing.status(attempt_id, session_id=session_id)
         if path == "/api/remote/status":
             return service.status(self._remote_identity(query=query))
         if path == "/api/remote/devices":
@@ -92,6 +99,49 @@ class RemoteWorkstationRoutes:
 
     def _remote_post(self, path, body):
         service = self.remote
+        if path == "/api/remote/browser/redeem":
+            try:
+                return 200, service.browser_pairing.redeem(
+                    attempt_id=body.get("attempt_id"), token=body.get("token")
+                )
+            except ValueError as exc:
+                raise APIError(400, str(exc)) from exc
+        if path == "/api/remote/browser/profile":
+            try:
+                return 200, service.browser_pairing.report(
+                    attempt_id=body.get("attempt_id"),
+                    browser_token=body.get("browser_token"),
+                    profile=body.get("profile"),
+                )
+            except ValueError as exc:
+                raise APIError(403, str(exc)) from exc
+        if path.startswith("/api/remote/sessions/") and path.endswith("/browser-qr"):
+            identity = self._remote_identity(body=body, permission="diagnostics.run")
+            session_id = self._remote_part(path, 3)
+            session = service._session(session_id)
+            service._owned(identity, session)
+            endpoint = os.environ.get("PENROSE_WORKSTATION_URL", "").strip().rstrip("/")
+            if not endpoint:
+                host = self.headers.get("Host", "").strip()
+                if not host or any(ch in host for ch in "\\r\\n/\\\\"):
+                    raise APIError(400, "invalid workstation Host header")
+                endpoint = "https://" + host
+            parsed = urlsplit(endpoint)
+            if parsed.scheme != "https" or not parsed.hostname:
+                raise APIError(400, "browser QR pairing requires a valid HTTPS PENROSE_WORKSTATION_URL")
+            try:
+                address = ipaddress.ip_address(parsed.hostname)
+                if address.is_loopback or address.is_unspecified:
+                    raise APIError(409, "browser QR pairing requires a reachable HTTPS hostname")
+            except ValueError:
+                if parsed.hostname.lower() == "localhost":
+                    raise APIError(409, "browser QR pairing requires a reachable HTTPS hostname")
+            try:
+                return 201, service.browser_pairing.create(
+                    session_id=session_id, endpoint=endpoint
+                )
+            except ValueError as exc:
+                raise APIError(503, str(exc)) from exc
         if path == "/api/remote/qr-sessions":
             identity = self._remote_identity(body=body, permission="diagnostics.run")
             session = service.create_qr_session(
