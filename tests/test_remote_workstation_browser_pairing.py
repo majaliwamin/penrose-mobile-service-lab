@@ -10,20 +10,16 @@ def test_browser_pairing_is_https_single_use_and_separate_from_agent_tokens():
         session_id="rs-browser-test",
         endpoint="https://penrose.example",
     )
-    assert enrollment["browser_url"].startswith("https://penrose.example/mobile-connect?")
+    assert enrollment["browser_url"].startswith("https://penrose.example/mobile-connect#")
     assert enrollment["qr_data_url"].startswith("data:image/png;base64,")
     assert "stream_token" not in enrollment
-    payload = dict(
-        item.split("=", 1)
-        for item in enrollment["browser_url"].split("?", 1)[1].split("&")
-    )
     from urllib.parse import parse_qs, urlsplit
     query = parse_qs(urlsplit(enrollment["browser_url"]).fragment)
     paired = manager.redeem(attempt_id=enrollment["attempt_id"], token=query["token"][0])
     assert paired["state"] == "paired"
     assert "session_token" not in paired
     with pytest.raises(EnrollmentError):
-        manager.redeem(attempt_id=enrollment["attempt_id"], token=query["token"])
+        manager.redeem(attempt_id=enrollment["attempt_id"], token=query["token"][0])
 
 
 def test_browser_pairing_requires_https():
@@ -68,7 +64,7 @@ def test_browser_pairing_attempt_expires():
     manager = BrowserPairingManager(clock=lambda: now[0])
     enrollment = manager.create(session_id="rs-expire", endpoint="https://penrose.example")
     from urllib.parse import parse_qs, urlsplit
-    token = parse_qs(urlsplit(enrollment["browser_url"]).query)["token"][0]
+    token = parse_qs(urlsplit(enrollment["browser_url"]).fragment)["token"][0]
     now[0] += 301
     with pytest.raises(EnrollmentError):
         manager.redeem(attempt_id=enrollment["attempt_id"], token=token)
