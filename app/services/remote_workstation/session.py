@@ -885,6 +885,7 @@ class RemoteWorkstationService:
         )
         self._close_lan_listener(session)
         self.enrollment.invalidate_session(session.session_id)
+        self.browser_pairing.invalidate_session(session.session_id)
         try:
             if session.stream is not None:
                 session.stream.close()
