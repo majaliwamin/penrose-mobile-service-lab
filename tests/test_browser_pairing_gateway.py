@@ -1,7 +1,7 @@
 """Allowlist tests for the HTTPS-tunnel browser-pairing gateway."""
 import json
 import threading
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
