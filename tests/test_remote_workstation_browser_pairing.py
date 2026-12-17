@@ -1,7 +1,10 @@
 """Security and lifecycle tests for browser-only QR pairing."""
 import pytest
 
-from app.services.remote_workstation.enrollment import BrowserPairingManager, EnrollmentError
+from app.services.remote_workstation.enrollment import (
+    BrowserPairingManager,
+    EnrollmentError,
+)
 
 
 def test_browser_pairing_is_https_single_use_and_separate_from_agent_tokens():
