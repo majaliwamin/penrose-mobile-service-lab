@@ -1,58 +1,81 @@
-# Browser-only QR HTTPS tunnel gateway
+# Restricted HTTPS gateway for QR pairing and Find My Phone
 
-The browser-only pairing flow can be exposed through an HTTPS tunnel without
-publishing the full Penrose workstation API. The gateway in
-`scripts/browser_pairing_gateway.py` binds only to `127.0.0.1:8766` and
-forwards exactly:
+The gateway in \`scripts/browser_pairing_gateway.py\` binds only to
+\`127.0.0.1:8766\`. The main Penrose API remains on
+\`127.0.0.1:8765\`. The gateway forwards exactly these routes:
 
-- `GET /mobile-connect`
-- `POST /api/remote/browser/redeem`
-- `POST /api/remote/browser/profile`
-- `POST /api/find-my-phone/agent/pair`
-- `POST /api/find-my-phone/agent/heartbeat` (Bearer token required)
-- `POST /api/find-my-phone/agent/location` (Bearer token required)
+- \`GET /mobile-connect\`
+- \`POST /api/remote/browser/redeem\`
+- \`POST /api/remote/browser/profile\`
+- \`POST /api/find-my-phone/agent/pair\`
+- \`POST /api/find-my-phone/agent/heartbeat\` (Bearer token required)
+- \`POST /api/find-my-phone/agent/location\` (Bearer token required)
 
-Every other route, method, query string and oversized/non-JSON POST is denied.
-The gateway forwards the agent Bearer token only to the two authenticated
-location routes. It forwards a validated Cloudflare client IP to the one-time
-pairing route so pairing attempts can be rate-limited per source.
-The gateway does not forward cookies, authorization headers, arbitrary headers,
-or client-supplied upstream destinations. Request logging is disabled so the
-one-time QR token is not written to gateway logs. The normal workstation API
-must remain on loopback at `127.0.0.1:8765`.
+All other routes and methods are denied. Query strings, transfer-encoded
+requests, non-JSON bodies, non-object JSON and bodies larger than 16 KiB are
+rejected. The gateway forwards the Authorization header only for the two
+authenticated Find My Phone location routes. It forwards a syntactically
+validated Cloudflare client IP only to the one-time pairing endpoint so
+attempt limits can be scoped per source. It does not forward cookies, arbitrary
+headers, account-management requests, ADB, repair APIs, screen streams or
+administration routes. Request logging is disabled to avoid writing pairing
+codes, bearer tokens or browser-submitted data to gateway logs.
 
-## Deployment boundary
+## Windows launcher
 
-The Windows convenience launcher starts the gateway, creates a temporary
-Cloudflare Quick Tunnel to `http://127.0.0.1:8766`, captures its HTTPS URL,
-sets `PENROSE_WORKSTATION_URL`, enables the Phase 24 feature flag, and starts
-the API on loopback in the same window:
+The convenience launcher starts the gateway, creates a temporary Cloudflare
+Quick Tunnel to the gateway (never to the full API), captures its HTTPS URL,
+sets \`PENROSE_WORKSTATION_URL\`, enables the Phase 24 feature flag, and starts
+the API on loopback:
 
-```powershell
+\`\`\`powershell
 .\\scripts\\launch_browser_pairing_tunnel.ps1
-```
+\`\`\`
 
-It requires Python, the project dependencies and the official `cloudflared`
-executable already installed and available on PATH. The launcher does not
-download or install third-party executables. Keep its window open while pairing;
-Ctrl+C stops the API, gateway and tunnel. Each Quick Tunnel URL is temporary,
-so generate a fresh QR code after restarting the launcher.
+It requires Python, project dependencies and the official \`cloudflared\`
+executable already installed and available on PATH. It does not download or
+install third-party executables. Keep the window open while pairing. Ctrl+C
+stops the API, gateway and tunnel. Quick Tunnel hostnames are temporary; create
+a fresh QR code after restarting the launcher.
 
-The gateway is only a transport boundary. Browser pairing still requires an
-authenticated technician to create the pairing session and explicit consent
-from the phone owner. The browser token remains one-time and separate from
-Android-agent credentials.
+## Browser-only QR pairing
 
-This gateway does **not** expose ADB, device control, remote input, screen
-streams, evidence files, repair workflows, account/device listing, authentication
-administration, or the rest of the Penrose UI. The Find My Phone agent routes
-accept only their narrow JSON payloads and bearer credential; they do not grant
-access to workstation APIs. It does not turn browser pairing into Android
-hardware identification or live mirroring.
+An authenticated technician creates the browser pairing session. The phone
+owner opens the QR link in the phone's existing browser and explicitly accepts
+the disclosure. Browser pairing uses a short-lived, single-use browser token
+that is separate from Android-agent credentials. Browser metadata is not
+Android hardware identity and does not grant ADB, screen capture, remote input
+or motherboard diagnostics.
 
-## Validation
+## Find My Phone
 
-`tests/test_browser_pairing_gateway.py` checks that unlisted paths/methods
-are denied and that browser POSTs must be bounded JSON. A successful automated
-test does not establish that a cloud tunnel is installed, running, or reachable
-from a physical handset.
+Find My Phone has a separate flow. The signed-in owner registers a device in
+Penrose and receives an eight-digit, ten-minute pairing code. The Android
+Penrose agent uses the temporary HTTPS tunnel URL and code to pair. Pairing
+attempts are limited to ten per source per ten-minute window. The agent then
+requests Android location permission and runs a visible location foreground
+service. Heartbeats and location updates use a separate Bearer token. The agent
+rejects non-HTTPS URLs and does not follow redirects. Removing the device
+revokes the token and deletes its stored location history.
+
+The HTTPS gateway exposes only the three narrow agent endpoints needed by that
+flow. It does not expose the owner dashboard, device listing, authentication,
+ADB or other workstation APIs.
+
+## Screen viewing and hardware evidence
+
+The Penrose workstation screen panel uses ADB screenshot capture and refreshes
+approximately once per second inside the Penrose page. It does not launch a
+separate scrcpy executable. View-only is the default; touch, keyboard and text
+input require an explicit session toggle. A smoother video transport remains a
+separate engineering milestone. Hardware catalogue entries and PCB component
+locations remain unavailable until exact model/variant/board-revision evidence
+has been independently verified; no Galaxy M13 board diagram is fabricated.
+
+## Validation boundary
+
+Automated tests cover gateway allowlisting, bearer forwarding, pairing
+attempt limits, device-token revocation and location validation. They do not
+prove that Cloudflare Tunnel is installed on the user's PC, that a real phone
+can reach the temporary hostname, or that the Samsung Galaxy M13 has completed
+physical pairing. Those require the local workstation and handset.
