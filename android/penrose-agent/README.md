@@ -72,12 +72,14 @@ a manual install or QR testing:
 adb install -r android/penrose-agent/build/penrose-agent.apk
 ```
 
-Then open the workstation at `http://<workstation-lan-ip>:8765/remote-workstation`,
-choose **Connect with QR**, and scan the code with the phone camera (or any QR
+Then open the workstation using its configured HTTPS URL at
+`/remote-workstation`, choose **Connect with Agent QR**, and scan the code with the phone camera (or any QR
 scanner). Android opens Penrose Remote Agent, which redeems the code, asks for
 screen-capture consent and connects. Both devices must be on the same LAN, and
 the workstation firewall must allow inbound TCP for Python on the private
-network. The QR redemption request uses the workstation HTTP(S) URL; the screen
+network. The QR redemption request uses the workstation HTTPS URL; the screen
 stream that follows uses TLS with the certificate pinned in the QR code.
+For a no-install connection, choose **Browser QR (no app)** instead; that
+separate mode opens `/mobile-connect` and does not require this APK.
 
 The debug signing key is for laboratory sideloading only.
