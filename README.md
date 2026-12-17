@@ -239,8 +239,9 @@ browser workstation. It is off by default: set
    Diagnostics** carries the session into Hardware Intelligence.
 
 Windows firewall and LAN: keep both devices on the same trusted network and
-allow inbound TCP for Python on the private network profile. The LAN listener
-port is random per enrollment. QR-only sessions do not offer ADB-only input,
+allow inbound TCP for Python on the private network profile. Add an inbound TCP
+rule for the workstation port (usually 8765) from the local subnet if the phone
+times out. The LAN listener port is random per enrollment. QR-only sessions do not offer ADB-only input,
 screenshots or screenrecord evidence; use a USB or wireless ADB session for
 those. The QR screen stream uses TLS on the LAN and the agent pins the
 certificate fingerprint in the QR code. The enrollment redemption request uses
