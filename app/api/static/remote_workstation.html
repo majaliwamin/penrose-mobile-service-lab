@@ -96,12 +96,20 @@ pre{white-space:pre-wrap;overflow:auto;max-height:180px;background:#060d17;borde
       <label class="toggle"><input type="checkbox" id="consent"> I have the owner's authorisation to mirror this handset and send technician input.</label>
       <div class="row">
         <button id="connectBtn" type="button" disabled>Open session</button>
-        <button id="qrConnectBtn" class="ghost" type="button" disabled>Connect with QR</button>
+        <button id="qrConnectBtn" class="ghost" type="button" disabled>Connect with Agent QR</button>
+        <button id="browserConnectBtn" type="button" disabled>Browser QR (no app)</button>
         <button id="startBtn" class="ghost" type="button" disabled>Start mirroring</button>
         <button id="stopBtn" class="danger" type="button" disabled>Stop &amp; clean up</button>
       </div>
       <div id="sessionState" class="small muted">No remote session.</div>
-      <p class="small">QR connection needs the phone app. <a href="/remote-workstation/penrose-agent.apk" download>Download Penrose Remote Agent (APK)</a> on the phone and install it first.</p>
+      <p class="small">Choose Browser QR for a no-install connection, or Agent QR for deeper Android diagnostics using the optional APK.</p>
+      <section id="browserEnrollment" class="notice info" hidden aria-live="polite">
+        <strong>Browser Connect — no app installation</strong>
+        <div id="browserStatus" class="small">Preparing secure browser pairing…</div>
+        <img id="browserQrImage" alt="Browser pairing QR code" style="display:block;width:240px;max-width:100%;margin:12px auto;background:#fff;padding:8px;border-radius:8px">
+        <div id="browserCountdown" class="small"></div>
+        <p class="small muted">The phone opens an HTTPS webpage and must confirm pairing. This mode reports browser and display information only; it does not provide ADB, IMEI, system logs, screen mirroring or remote control.</p>
+      </section>
       <section id="qrEnrollment" class="notice" hidden aria-live="polite">
         <strong>Scan with Penrose Remote Agent</strong>
         <div id="qrStatus" class="small">Preparing one-time connection…</div>
@@ -232,6 +240,7 @@ const state = {
   zoom: 1, panX: 0, panY: 0, dragging: null,
   recordStartedAt: null, evidence: [], seenEvidence: new Set(),
   streamNote: "", lastPointer: null, qrAttempt: null, qrTimer: null, qrPoll: null,
+  browserAttempt: null, browserTimer: null, browserPoll: null,
 };
 
 async function apiGet(path) {
@@ -537,6 +546,73 @@ async function cancelQrEnrollment() {
   state.qrTimer = null; state.qrPoll = null; state.qrAttempt = null;
   $("qrImage").removeAttribute("src");
   $("qrStatus").textContent = "QR enrollment cancelled.";
+}
+
+
+async function createBrowserEnrollment() {
+  if (!$("consent").checked) {
+    notice("Explicit owner authorisation is required before browser pairing.", "bad");
+    return;
+  }
+  const panel = $("browserEnrollment");
+  panel.hidden = false;
+  $("browserStatus").textContent = "Generating secure, single-use browser QR…";
+  $("browserQrImage").removeAttribute("src");
+  try {
+    let result;
+    if (state.session) {
+      result = await apiPost(`/api/remote/sessions/${state.session.session_id}/browser-qr`, {});
+    } else {
+      const diagnostic = $("diagnosticId").value.trim();
+      const created = await apiPost("/api/remote/browser-sessions", {
+        consent: true,
+        case_reference: $("caseRef").value.trim() || null,
+        diagnostic_session_id: diagnostic === "" ? null : diagnostic,
+      });
+      state.session = created.session;
+      state.sessionToken = created.session.session_token || "";
+      updateHardwareIntelLink();
+      startPolling();
+      updateButtons();
+      result = created.enrollment;
+    }
+    state.browserAttempt = result;
+    $("browserQrImage").src = result.qr_data_url;
+    $("browserStatus").textContent = "Waiting for the phone owner to scan and explicitly approve browser pairing.";
+    let remaining = result.expires_in;
+    if (state.browserTimer) clearInterval(state.browserTimer);
+    $("browserCountdown").textContent = `Expires in ${remaining}s`;
+    state.browserTimer = setInterval(() => {
+      remaining -= 1;
+      $("browserCountdown").textContent = `Expires in ${Math.max(0, remaining)}s`;
+      if (remaining <= 0) {
+        clearInterval(state.browserTimer); state.browserTimer = null;
+        $("browserStatus").textContent = "Browser QR expired. Generate a new code.";
+        $("browserQrImage").removeAttribute("src");
+      }
+    }, 1000);
+    if (state.browserPoll) clearInterval(state.browserPoll);
+    const sessionId = state.session.session_id;
+    state.browserPoll = setInterval(async () => {
+      if (!state.browserAttempt) return;
+      try {
+        const status = await apiGet(`/api/remote/sessions/${sessionId}/browser-qr/${state.browserAttempt.attempt_id}/status`);
+        if (status.state === "paired" && status.profile) {
+          $("browserStatus").textContent = "Browser paired. Device-reported browser and display profile received: "
+            + `${status.profile.platform || "platform not reported"} · ${status.profile.screen_width || "?"} × ${status.profile.screen_height || "?"} · ${status.profile.touch_points ?? "?"} touch points.`;
+          clearInterval(state.browserPoll); state.browserPoll = null;
+        } else if (["expired", "superseded"].includes(status.state)) {
+          $("browserStatus").textContent = `Browser QR ${status.state}. Generate a new code.`;
+          $("browserQrImage").removeAttribute("src");
+          clearInterval(state.browserPoll); state.browserPoll = null;
+        }
+      } catch (error) {
+        $("browserStatus").textContent = `Browser pairing status failed: ${error.message}`;
+      }
+    }, 1500);
+  } catch (error) {
+    $("browserStatus").textContent = `Browser QR generation failed: ${error.message}`;
+  }
 }
 
 async function startMirroring() {
@@ -985,6 +1061,7 @@ $("refreshDevices").addEventListener("click", loadDevices);
 $("consent").addEventListener("change", updateButtons);
 $("connectBtn").addEventListener("click", openSession);
 $("qrConnectBtn").addEventListener("click", createQrEnrollment);
+$("browserConnectBtn").addEventListener("click", createBrowserEnrollment);
 $("qrRegenerateBtn").addEventListener("click", async () => { await cancelQrEnrollment(); await createQrEnrollment(); });
 $("qrCancelBtn").addEventListener("click", cancelQrEnrollment);
 $("startBtn").addEventListener("click", startMirroring);
@@ -1021,7 +1098,7 @@ setInterval(() => {
     if (!isNaN(started)) setText("durationBadge", `session ${Math.round((Date.now() - started) / 1000)}s`);
   }
 }, 1000);
-window.addEventListener("beforeunload", () => { closeStream(); stopFallback(); });
+window.addEventListener("beforeunload", () => { closeStream(); stopFallback(); if (state.browserTimer) clearInterval(state.browserTimer); if (state.browserPoll) clearInterval(state.browserPoll); });
 </script>
 </body>
 </html>
