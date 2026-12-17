@@ -23,6 +23,7 @@ STATIC_ASSETS = {
     "intelligence.js": "text/javascript; charset=utf-8",
     "repository.js": "text/javascript; charset=utf-8",
     "maintenance.js": "text/javascript; charset=utf-8",
+    "find_my_phone.js": "text/javascript; charset=utf-8",
 }
 
 PAGES = {
