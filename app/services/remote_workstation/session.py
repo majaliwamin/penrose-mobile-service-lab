@@ -21,7 +21,14 @@ from app.services.connectivity.validation import stable_device_id
 
 from .adb import ADBClient, ADBCommandError, ADBError, ADBUnavailable, is_mp4
 from .config import RemoteWorkstationConfig
+from .enrollment import QREnrollmentManager
 from .evidence import EvidenceError, EvidenceStore, validate_case_reference
+from .lan import (
+    LanListenerError,
+    LanStreamListener,
+    create_lan_certificate,
+    lan_addresses,
+)
 from .mapping import (
     FrameGeometry,
     MappingError,
@@ -34,7 +41,7 @@ VIEW_PERMISSION = "diagnostics.view"
 CONTROL_PERMISSION = "diagnostics.run"
 
 STATES = {
-    "connected", "awaiting_consent", "starting", "streaming", "interrupted",
+    "connected", "awaiting_device", "awaiting_consent", "starting", "streaming", "interrupted",
     "stopped", "aborted",
 }
 
@@ -110,6 +117,7 @@ class RemoteSession:
     consent: dict = field(default_factory=dict)
     forward_port: int | None = None
     stream: MirrorStream | None = None
+    lan_listener: LanStreamListener | None = None
     attach_lock: threading.Lock = field(default_factory=threading.Lock)
     stream_started_at: str | None = None
     last_error: str = ""
@@ -151,6 +159,7 @@ class RemoteWorkstationService:
         self._sessions: dict[str, RemoteSession] = {}
         self._lock = threading.RLock()
         self._closed = False
+        self.enrollment = QREnrollmentManager()
 
     # ---------------------------------------------------------------- helpers
     def _identity(self, identity=None):
@@ -239,8 +248,19 @@ class RemoteWorkstationService:
             "manufacturer": device.get("manufacturer"),
             "model": device.get("model"),
             "android": device.get("android"),
+            "brand": device.get("brand"),
+            "device_code": device.get("device_code"),
+            "product": device.get("product"),
+            "platform_board": device.get("platform_board"),
+            "hardware": device.get("hardware"),
+            "build_id": device.get("build_id"),
+            "fingerprint": device.get("fingerprint"),
             "sdk": device.get("sdk"),
             "abi": device.get("abi"),
+            "abis": device.get("abis") or [],
+            "soc_manufacturer": device.get("soc_manufacturer"),
+            "soc_model": device.get("soc_model"),
+            "profile": device.get("profile"),
             "connection": session.connection,
             "transport": session.transport,
             "adb_state": device.get("state"),
@@ -248,6 +268,64 @@ class RemoteWorkstationService:
             "panel": device.get("panel"),
             "rotation": device.get("rotation"),
         }
+
+    def _apply_hello_identity(self, session, hello, *, default_model=""):
+        """Copy verified hello identity into the session without inventing fields."""
+        device = session.device
+        for hello_key, device_key in (
+            ("model", "model"),
+            ("manufacturer", "manufacturer"),
+            ("android", "android"),
+            ("brand", "brand"),
+            ("device", "device_code"),
+            ("product", "product"),
+            ("board", "platform_board"),
+            ("hardware", "hardware"),
+            ("build_id", "build_id"),
+        ):
+            value = hello.get(hello_key)
+            if value:
+                device[device_key] = value
+        if not device.get("model") and default_model:
+            device["model"] = default_model
+        profile = hello.get("profile") or {}
+        if profile:
+            device["profile"] = profile
+            for key in ("fingerprint", "sdk", "soc_manufacturer", "soc_model"):
+                if profile.get(key) not in (None, ""):
+                    device[key] = profile[key]
+            if profile.get("abis"):
+                device["abis"] = profile["abis"]
+                device["abi"] = profile["abis"][0]
+            battery = profile.get("battery") or {}
+            if battery.get("level") is not None or battery.get("charging") is not None:
+                device["battery"] = {
+                    "level": battery.get("level"),
+                    "status": battery.get("status") or (
+                        "charging" if battery.get("charging") else ""
+                    ),
+                    "external_power": bool(battery.get("external_power")),
+                    "charging": battery.get("charging"),
+                    "plugged": battery.get("plugged") or "",
+                    "health": battery.get("health") or "",
+                    "temperature_c": battery.get("temperature_c"),
+                    "voltage_mv": battery.get("voltage_mv"),
+                }
+        device["panel"] = {
+            "width": hello.get("panel_width"),
+            "height": hello.get("panel_height"),
+        }
+        device["rotation"] = hello.get("rotation")
+
+    @staticmethod
+    def _close_lan_listener(session):
+        listener = session.lan_listener
+        session.lan_listener = None
+        if listener is not None:
+            try:
+                listener.close()
+            except OSError:
+                pass
 
     def _public(self, session):
         health = session.stream.health() if session.stream else None
@@ -292,7 +370,7 @@ class RemoteWorkstationService:
         agent_present = bool(apk and apk.is_file())
         active = [
             session for session in self._sessions.values()
-            if session.state in {"connected", "awaiting_consent", "starting",
+            if session.state in {"connected", "awaiting_device", "awaiting_consent", "starting",
                                  "streaming", "interrupted"}
         ]
         return {
@@ -308,6 +386,7 @@ class RemoteWorkstationService:
                 "recording_time_limit": self.config.recording_time_limit,
             },
             "active_sessions": len(active),
+            "lan_addresses": lan_addresses(),
             "protocol": self.config.protocol,
             "safety": {
                 "read_only_diagnostics_preserved": True,
@@ -337,7 +416,7 @@ class RemoteWorkstationService:
         active = {
             session.serial: session
             for session in self._sessions.values()
-            if session.state in {"connected", "awaiting_consent", "starting",
+            if session.state in {"connected", "awaiting_device", "awaiting_consent", "starting",
                                  "streaming", "interrupted"}
         }
         rows = []
@@ -392,7 +471,7 @@ class RemoteWorkstationService:
             active = [
                 session for session in self._sessions.values()
                 if session.state in {
-                    "connected", "awaiting_consent", "starting", "streaming",
+                    "connected", "awaiting_device", "awaiting_consent", "starting", "streaming",
                     "interrupted",
                 }
             ]
@@ -445,6 +524,184 @@ class RemoteWorkstationService:
             "start mirroring; the handset will ask for screen-capture consent"
         )
         return payload
+
+    def create_qr_session(self, identity, *, consent, case_reference=None,
+                          diagnostic_session_id=None):
+        """Create a pending LAN-only session without requiring ADB pairing."""
+        self._enabled()
+        resolved = self._require(identity, CONTROL_PERMISSION)
+        if consent is not True:
+            raise RemoteWorkstationError(
+                "explicit technician consent is required to open a session"
+            )
+        case_reference = validate_case_reference(case_reference)
+        diagnostic_session_id = self._diagnostic_id(diagnostic_session_id)
+        with self._lock:
+            self._prune()
+            active = [
+                item for item in self._sessions.values()
+                if item.state in {"connected", "awaiting_device", "awaiting_consent", "starting",
+                                  "streaming", "interrupted"}
+            ]
+            if len(active) >= self.config.max_sessions:
+                raise RemoteWorkstationError(
+                    "the maximum number of concurrent remote sessions is reached"
+                )
+            session = RemoteSession(
+                session_id="rs-" + uuid.uuid4().hex[:16],
+                token=secrets.token_urlsafe(32),
+                actor=resolved["actor"],
+                role=resolved["role"],
+                serial="",
+                device_ref="qr-pending",
+                transport="qr",
+                connection="lan",
+                device={
+                    "model": "Waiting for Android device",
+                    "manufacturer": "",
+                    "android": "",
+                    "panel": {},
+                },
+                created_at=_iso_now(),
+                created_monotonic=time.monotonic(),
+                state="awaiting_device",
+                case_reference=case_reference,
+                diagnostic_session_id=diagnostic_session_id,
+                consent={
+                    "recorded": True,
+                    "at": _iso_now(),
+                    "actor": resolved["actor"],
+                    "scope": "live screen capture and technician input",
+                },
+            )
+            session.device_ref = "qr-" + session.session_id
+            self._sessions[session.session_id] = session
+        self._record(
+            "qr_session_created", identity, "awaiting_device",
+            target_id=session.session_id, case_reference=case_reference or "",
+        )
+        payload = self._public(session)
+        payload["session_token"] = session.token
+        payload["next"] = "scan the QR code with the installed Penrose Android Agent"
+        return payload
+
+    def prepare_lan_enrollment(self, identity, session_id, *, advertised_host=None):
+        """Open a LAN listener that waits for the agent's authenticated hello.
+
+        The listener keeps accepting while the QR code is valid and terminates
+        TLS with a fresh self-signed certificate; the QR code carries its SHA-256
+        fingerprint so the agent can pin it. A failed or stray handshake closes
+        only that socket; the session stays pending until a verified hello arrives
+        or the listener deadline expires. The session only becomes ``streaming``
+        after the token digest and session id match.
+        """
+        self._enabled()
+        self._require(identity, CONTROL_PERMISSION)
+        session = self._session(session_id)
+        self._owned(identity, session)
+        if session.state == "stopped":
+            raise SessionStateError("the session has ended")
+        if session.state in {"awaiting_consent", "starting"}:
+            raise SessionStateError(
+                "wait for screen-capture consent before QR enrollment"
+            )
+        self._close_lan_listener(session)
+        if session.transport in {"qr", "lan_qr"} and session.state == "interrupted":
+            session.state = "awaiting_device"
+            session.last_error = ""
+
+        def accept_device(sock):
+            try:
+                stream = self.stream_factory(
+                    None, session.token, session.session_id,
+                    queue_size=self.config.stream_queue,
+                    connected_socket=sock,
+                )
+                hello = stream.open(timeout=12.0)
+                with session.attach_lock:
+                    if session.state == "stopped":
+                        stream.close()
+                        return True
+                    if session.stream is not None:
+                        session.stream.close()
+                    session.stream = stream
+                    session.state = "streaming"
+                    self.enrollment.mark_connected(session.session_id)
+                    session.last_error = ""
+                    session.transport = "lan_qr"
+                    session.connection = "lan"
+                    self._apply_hello_identity(
+                        session, hello, default_model="Android device"
+                    )
+                    session.generation_seen = stream.generation
+                    session.device_ref = "qr-" + session.session_id
+                    if session.stream_started_at:
+                        session.reconnects += 1
+                    else:
+                        session.stream_started_at = _iso_now()
+                self._record(
+                    "lan_stream_started",
+                    {"actor": session.actor, "role": session.role},
+                    "completed", target_id=session.session_id,
+                    model=self._clean(hello.get("model")),
+                    manufacturer=self._clean(hello.get("manufacturer")),
+                    reconnects=session.reconnects,
+                    tls="pinned_sha256",
+                )
+                return True
+            except (StreamError, OSError) as exc:
+                message = self._clean(exc, 240)
+                if session.state != "stopped":
+                    session.last_error = message
+                    self._record(
+                        "lan_handshake_rejected",
+                        {"actor": session.actor, "role": session.role},
+                        "rejected", target_id=session.session_id,
+                        reason=message,
+                    )
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+                return False
+
+        try:
+            certificate = create_lan_certificate()
+            listener = LanStreamListener(
+                accept_device,
+                deadline=self.enrollment.ttl_seconds,
+                ssl_context=certificate.server_context(),
+            )
+        except (OSError, LanListenerError) as exc:
+            raise RemoteWorkstationError(
+                "could not open a TLS LAN listener; check workstation firewall, "
+                "the cryptography package and port permissions (allow inbound TCP "
+                "for Python on the private network)"
+            ) from exc
+        session.lan_listener = listener
+        return {
+            "host": str(advertised_host or listener.host),
+            "port": listener.port,
+            "state": "waiting",
+            "tls_fingerprint": certificate.fingerprint,
+        }
+
+    def cancel_qr_enrollment(self, identity, session_id, attempt_id):
+        """Cancel one enrollment attempt and close the waiting LAN listener."""
+        self._enabled()
+        self._require(identity, CONTROL_PERMISSION)
+        session = self._session(session_id)
+        self._owned(identity, session)
+        result = self.enrollment.cancel(attempt_id, session_id=session_id)
+        self._close_lan_listener(session)
+        if session.transport in {"qr", "lan_qr"} and session.state == "awaiting_device":
+            session.state = "interrupted"
+            session.last_error = "QR enrollment was cancelled"
+        self._record(
+            "qr_enrollment_cancelled", identity, "completed",
+            target_id=session_id,
+        )
+        return result
 
     def _device_for(self, device_ref):
         summaries = self.adb.devices()
@@ -556,9 +813,12 @@ class RemoteWorkstationService:
                 session.last_error = (
                     stream.health().get("last_error") or "stream disconnected"
                 )
-        if session.state in {"awaiting_consent", "starting", "interrupted"}:
+        if (
+            session.state in {"awaiting_consent", "starting", "interrupted"}
+            and session.transport not in {"qr", "lan_qr"}
+        ):
             self._attach(session, timeout=1.0)
-        if session.state == "streaming":
+        if session.state in {"awaiting_device", "streaming"}:
             session.last_used = time.monotonic()
         self._prune()
         return self._public(session)
@@ -567,6 +827,8 @@ class RemoteWorkstationService:
         if self._closed:
             return
         if session.state == "stopped":
+            return
+        if session.transport in {"qr", "lan_qr"}:
             return
         with session.attach_lock:
             if session.stream is not None:
@@ -598,11 +860,7 @@ class RemoteWorkstationService:
             session.stream = stream
             session.state = "streaming"
             session.last_error = ""
-            session.device["panel"] = {
-                "width": hello.get("panel_width"),
-                "height": hello.get("panel_height"),
-            }
-            session.device["rotation"] = hello.get("rotation")
+            self._apply_hello_identity(session, hello)
             session.generation_seen = stream.generation
             if session.stream_started_at:
                 session.reconnects += 1
@@ -624,6 +882,8 @@ class RemoteWorkstationService:
             session, {"actor": session.actor, "role": session.role},
             reason=reason, best_effort=True,
         )
+        self._close_lan_listener(session)
+        self.enrollment.invalidate_session(session.session_id)
         try:
             if session.stream is not None:
                 session.stream.close()
@@ -1239,14 +1499,14 @@ class RemoteWorkstationService:
         with self._lock:
             expired = []
             for session in list(self._sessions.values()):
-                if session.state not in {"streaming", "connected", "awaiting_consent",
+                if session.state not in {"streaming", "connected", "awaiting_device", "awaiting_consent",
                                           "starting", "interrupted"}:
                     if session.ended_at is None:
                         continue
                     expired.append(session.session_id)
                     continue
                 if (
-                    session.state in {"streaming", "connected"}
+                    session.state in {"streaming", "connected", "awaiting_device"}
                     and now - session.last_used > self.config.idle_timeout
                 ):
                     expired.append(session.session_id)
@@ -1254,7 +1514,7 @@ class RemoteWorkstationService:
                 session = self._sessions.get(session_id)
                 if session is None:
                     continue
-                if session.state in {"streaming", "connected", "awaiting_consent",
+                if session.state in {"streaming", "connected", "awaiting_device", "awaiting_consent",
                                      "starting", "interrupted"}:
                     self.stop(
                         {"actor": session.actor, "role": session.role},

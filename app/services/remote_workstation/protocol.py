@@ -146,6 +146,104 @@ def _bounded_int(value, low, high, label):
     return number
 
 
+def _text(value, limit):
+    return value[:limit] if isinstance(value, str) else ""
+
+
+def _optional_int(value, low, high):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    if number < low or number > high:
+        return None
+    return number
+
+
+def _optional_float(value, low, high):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not (low <= number <= high):
+        return None
+    return round(number, 2)
+
+
+def _optional_bool(value):
+    return value if isinstance(value, bool) else None
+
+
+def _nested(message, key):
+    value = message.get(key)
+    return value if isinstance(value, dict) else {}
+
+
+def _clean_list(value, *, limit):
+    if not isinstance(value, list):
+        return []
+    items = []
+    for item in value[:limit]:
+        text = _text(item, 32).strip()
+        if text:
+            items.append(text)
+    return items
+
+
+def parse_device_profile(message):
+    """Normalise the optional hardware profile the agent reports.
+
+    Every field is optional and bounded; an older agent that sends only the
+    basic hello stays valid. Values outside the allowed range are dropped, not
+    clamped, so the workstation never shows invented hardware data. The profile
+    never contains serial numbers, IMEI, MAC addresses or account data.
+    """
+    battery = _nested(message, "battery")
+    storage = _nested(message, "storage")
+    memory = _nested(message, "memory")
+    thermal = _nested(message, "thermal")
+    network = _nested(message, "network")
+    cameras = _nested(message, "cameras")
+    sensors = _nested(message, "sensors")
+    return {
+        "fingerprint": _text(message.get("fingerprint"), 128),
+        "abis": _clean_list(message.get("abis"), limit=4),
+        "sdk": _optional_int(message.get("sdk"), 1, 100),
+        "soc_manufacturer": _text(message.get("soc_manufacturer"), 80),
+        "soc_model": _text(message.get("soc_model"), 80),
+        "battery": {
+            "level": _optional_int(battery.get("level"), 0, 100),
+            "status": _text(battery.get("status"), 24),
+            "plugged": _text(battery.get("plugged"), 16),
+            "charging": _optional_bool(battery.get("charging")),
+            "external_power": _optional_bool(battery.get("external_power")),
+            "temperature_c": _optional_float(battery.get("temperature_c"), -40.0, 120.0),
+            "voltage_mv": _optional_int(battery.get("voltage_mv"), 0, 12000),
+            "health": _text(battery.get("health"), 24),
+        },
+        "storage": {
+            "total_bytes": _optional_int(storage.get("total_bytes"), 0, 10**15),
+            "available_bytes": _optional_int(storage.get("available_bytes"), 0, 10**15),
+        },
+        "memory": {
+            "total_bytes": _optional_int(memory.get("total_bytes"), 0, 10**15),
+            "available_bytes": _optional_int(memory.get("available_bytes"), 0, 10**15),
+            "low_memory": _optional_bool(memory.get("low_memory")),
+        },
+        "thermal": {"status": _text(thermal.get("status"), 32)},
+        "network": {
+            "transport": _text(network.get("transport"), 16),
+            "connected": _optional_bool(network.get("connected")),
+        },
+        "cameras": {"count": _optional_int(cameras.get("count"), 0, 16)},
+        "sensors": {"count": _optional_int(sensors.get("count"), 0, 500)},
+    }
+
+
 def parse_hello(payload):
     """Validate the agent's hello message and return a normalised dict."""
     message = parse_json(payload)
@@ -176,6 +274,13 @@ def parse_hello(payload):
         "model": str(message.get("model") or "")[:80],
         "manufacturer": str(message.get("manufacturer") or "")[:80],
         "android": str(message.get("android") or "")[:20],
+        "brand": str(message.get("brand") or "")[:80],
+        "device": str(message.get("device") or "")[:80],
+        "product": str(message.get("product") or "")[:80],
+        "board": str(message.get("board") or "")[:80],
+        "hardware": str(message.get("hardware") or "")[:80],
+        "build_id": str(message.get("build_id") or "")[:80],
+        "profile": parse_device_profile(message),
     }
     return result
 
@@ -221,6 +326,7 @@ __all__ = [
     "encode_frame",
     "encode_json",
     "parse_control",
+    "parse_device_profile",
     "parse_hello",
     "parse_json",
     "token_digest",

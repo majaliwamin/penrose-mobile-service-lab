@@ -7,9 +7,13 @@ remote sessions. Capture, protocol and evidence handling stay in
 
 import base64
 import hashlib
+import ipaddress
+import os
 import struct
+from urllib.parse import urlsplit
 
 from app.api.errors import APIError
+from app.services.remote_workstation.lan import lan_addresses
 from app.services.remote_workstation.stream import StreamError
 
 
@@ -25,6 +29,19 @@ class RemoteWorkstationRoutes:
     def _remote_part(path, index):
         parts = path.strip("/").split("/")
         return parts[index] if len(parts) > index else ""
+
+    @staticmethod
+    def _lan_url_hint(host):
+        """Suggest the workstation's LAN URL when the request used loopback."""
+        addresses = lan_addresses()
+        if not addresses:
+            return ""
+        port = ""
+        if host and ":" in host:
+            candidate = host.rsplit(":", 1)[1]
+            if candidate.isdigit():
+                port = ":" + candidate
+        return f"; use http://{addresses[0]}{port} or set PENROSE_WORKSTATION_URL"
 
     def _remote_get(self, path, query):
         service = self.remote
@@ -46,6 +63,13 @@ class RemoteWorkstationRoutes:
             identity = self._identity(query=query, permission="diagnostics.view")
             evidence_id = self._remote_part(path, 3)
             return self._remote_evidence_record(identity, evidence_id)
+        if path.startswith("/api/remote/sessions/") and self._remote_part(path, 4) == "qr":
+            identity = self._identity(query=query, permission="diagnostics.view")
+            session_id = self._remote_part(path, 3)
+            self.remote._owned(identity, self.remote._session(session_id))
+            attempt_id = self._remote_part(path, 5)
+            if self._remote_part(path, 6) == "status":
+                return self.remote.enrollment.status(attempt_id, session_id=session_id)
         if path.startswith("/api/remote/sessions/"):
             identity = self._identity(query=query, permission="diagnostics.view")
             session_id = self._remote_part(path, 3)
@@ -68,6 +92,54 @@ class RemoteWorkstationRoutes:
 
     def _remote_post(self, path, body):
         service = self.remote
+        if path == "/api/remote/qr-sessions":
+            identity = self._identity(body=body, permission="diagnostics.run")
+            session = service.create_qr_session(
+                identity,
+                consent=body.get("consent") is True,
+                case_reference=body.get("case_reference"),
+                diagnostic_session_id=body.get("diagnostic_session_id"),
+            )
+            endpoint = os.environ.get("PENROSE_WORKSTATION_URL", "").strip().rstrip("/")
+            if not endpoint:
+                host = self.headers.get("Host", "").strip()
+                if not host or any(ch in host for ch in "\\r\\n/\\\\"):
+                    raise APIError(400, "invalid workstation Host header")
+                hostname = host.rsplit(":", 1)[0].strip("[]").lower()
+                if hostname in {"localhost", "127.0.0.1", "::1"}:
+                    raise APIError(
+                        409,
+                        "QR connection requires a LAN-reachable workstation URL"
+                        + self._lan_url_hint(host),
+                    )
+                endpoint = "http://" + host
+            parsed = urlsplit(endpoint)
+            if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                raise APIError(400, "PENROSE_WORKSTATION_URL must be a valid HTTP(S) URL")
+            try:
+                ip = ipaddress.ip_address(parsed.hostname)
+                if ip.is_loopback or ip.is_unspecified:
+                    raise APIError(409, "QR connection cannot use a loopback or wildcard address")
+            except ValueError:
+                if parsed.hostname.lower() == "localhost":
+                    raise APIError(409, "QR connection requires a LAN-reachable workstation URL")
+            try:
+                rendezvous = service.prepare_lan_enrollment(
+                    identity, session["session_id"], advertised_host=parsed.hostname
+                )
+                enrollment = service.enrollment.create(
+                    session_id=session["session_id"],
+                    actor=identity["actor"],
+                    endpoint=endpoint,
+                    session_token=session["session_token"],
+                    stream_host=rendezvous["host"],
+                    stream_port=rendezvous["port"],
+                    tls_fingerprint=rendezvous["tls_fingerprint"],
+                )
+                return 201, {"session": session, "enrollment": enrollment}
+            except ValueError as exc:
+                service.stop(identity, session["session_id"], reason="qr_setup_failed")
+                raise APIError(503, str(exc)) from exc
         if path == "/api/remote/sessions":
             identity = self._identity(body=body, permission="diagnostics.run")
             return 201, service.connect(
@@ -77,10 +149,76 @@ class RemoteWorkstationRoutes:
                 case_reference=body.get("case_reference"),
                 diagnostic_session_id=body.get("diagnostic_session_id"),
             )
+        if path == "/api/remote/enrollment/redeem":
+            try:
+                return 200, service.enrollment.redeem(
+                    attempt_id=body.get("attempt_id"),
+                    token=body.get("token"),
+                    session_id=body.get("session_id"),
+                )
+            except ValueError as exc:
+                raise APIError(400, str(exc)) from exc
         if not path.startswith("/api/remote/sessions/"):
             raise APIError(404, f"unknown remote workstation endpoint: {path}")
         session_id = self._remote_part(path, 3)
         action = self._remote_part(path, 4)
+        if action == "qr" and not self._remote_part(path, 5):
+            identity = self._identity(body=body, permission="diagnostics.run")
+            session = service._session(session_id)
+            service._owned(identity, session)
+            if session.state not in {"connected", "streaming", "interrupted"}:
+                raise APIError(409, "workstation session must be active before QR enrollment")
+            endpoint = os.environ.get("PENROSE_WORKSTATION_URL", "").strip().rstrip("/")
+            if not endpoint:
+                host = self.headers.get("Host", "").strip()
+                if not host or any(ch in host for ch in "\\r\\n/\\\\"):
+                    raise APIError(400, "invalid workstation Host header")
+                hostname = host.rsplit(":", 1)[0].strip("[]").lower()
+                if hostname in {"localhost", "127.0.0.1", "::1"}:
+                    raise APIError(
+                        409,
+                        "QR connection needs a LAN-reachable workstation URL; open Penrose using its LAN IP or set PENROSE_WORKSTATION_URL"
+                        + self._lan_url_hint(host),
+                    )
+                try:
+                    if ipaddress.ip_address(hostname).is_loopback:
+                        raise APIError(409, "QR endpoint cannot use a loopback address")
+                except ValueError:
+                    pass
+                endpoint = "http://" + host
+            parsed_endpoint = urlsplit(endpoint)
+            if parsed_endpoint.scheme not in {"http", "https"} or not parsed_endpoint.hostname:
+                raise APIError(400, "PENROSE_WORKSTATION_URL must be a valid HTTP(S) URL")
+            try:
+                endpoint_ip = ipaddress.ip_address(parsed_endpoint.hostname)
+                if endpoint_ip.is_loopback or endpoint_ip.is_unspecified:
+                    raise APIError(409, "QR enrollment cannot advertise a loopback or wildcard workstation address")
+            except ValueError:
+                if parsed_endpoint.hostname.lower() == "localhost":
+                    raise APIError(409, "QR enrollment requires a LAN-reachable workstation address")
+            try:
+                rendezvous = service.prepare_lan_enrollment(
+                    identity, session_id, advertised_host=parsed_endpoint.hostname
+                )
+                return 201, service.enrollment.create(
+                    session_id=session_id,
+                    actor=identity["actor"],
+                    endpoint=endpoint,
+                    session_token=session.token,
+                    stream_host=rendezvous["host"],
+                    stream_port=rendezvous["port"],
+                    tls_fingerprint=rendezvous["tls_fingerprint"],
+                )
+            except ValueError as exc:
+                raise APIError(503, str(exc)) from exc
+        if action == "qr" and self._remote_part(path, 6) == "cancel":
+            identity = self._identity(body=body, permission="diagnostics.run")
+            try:
+                return 200, service.cancel_qr_enrollment(
+                    identity, session_id, self._remote_part(path, 5)
+                )
+            except ValueError as exc:
+                raise APIError(404, str(exc)) from exc
         if action == "start":
             identity = self._identity(body=body, permission="diagnostics.run")
             return 200, service.start(identity, session_id)

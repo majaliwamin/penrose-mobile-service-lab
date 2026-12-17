@@ -8,6 +8,7 @@ never writes frames to disk by itself.
 
 from __future__ import annotations
 
+import select
 import socket
 import threading
 import time
@@ -37,18 +38,20 @@ class StreamError(RuntimeError):
 
 
 class MirrorStream:
-    def __init__(self, port, token, session_id, *, queue_size=8,
-                 connect_timeout=10.0):
-        self.port = int(port)
+    def __init__(self, port=None, token="", session_id="", *, queue_size=8,
+                 connect_timeout=10.0, connected_socket=None):
+        self.port = None if port is None else int(port)
         self.token = str(token)
         self.session_id = str(session_id)
         self.queue_size = max(2, int(queue_size))
         self.connect_timeout = float(connect_timeout)
-        self._socket = None
+        self._socket = connected_socket
         self._reader = FrameReader()
         self._thread = None
         self._stop = threading.Event()
         self._lock = threading.Lock()
+        # TLS sockets cannot do a concurrent read and write on one SSL object.
+        self._io_lock = threading.Lock()
         self._write_lock = threading.Lock()
         self._queue: deque[bytes] = deque()
         self._queue_cv = threading.Condition()
@@ -78,19 +81,27 @@ class MirrorStream:
     def open(self, timeout=None):
         """Connect, read and validate the hello frame."""
         timeout = self.connect_timeout if timeout is None else float(timeout)
+        sock = self._socket
+        if sock is None:
+            if self.port is None:
+                raise StreamError("no device socket or ADB-forward port was supplied")
+            try:
+                sock = socket.create_connection(("127.0.0.1", self.port), timeout)
+            except OSError as exc:
+                raise StreamError(
+                    f"the device stream is not reachable: {type(exc).__name__}"
+                ) from exc
+            self._socket = sock
         try:
-            sock = socket.create_connection(("127.0.0.1", self.port), timeout)
+            sock.settimeout(0.2)
         except OSError as exc:
-            raise StreamError(
-                f"the device stream is not reachable: {type(exc).__name__}"
-            ) from exc
-        self._socket = sock
-        sock.settimeout(0.2)
+            self.close()
+            raise StreamError("the accepted device socket is unavailable") from exc
         deadline = time.monotonic() + timeout
         hello = None
         while time.monotonic() < deadline:
             try:
-                chunk = sock.recv(65536)
+                chunk = self._recv(sock, 65536)
             except TimeoutError:
                 continue
             except OSError as exc:
@@ -113,6 +124,9 @@ class MirrorStream:
         if not token_matches(self.token, hello.get("token_digest")):
             self.close()
             raise StreamError("the device stream token did not match this session")
+        if hello.get("session_id") != self.session_id:
+            self.close()
+            raise StreamError("the device stream identified a different session")
         self._hello = dict(hello)
         self._config = {
             "width": hello["width"],
@@ -121,12 +135,12 @@ class MirrorStream:
             "codec": hello["codec"],
         }
         self._connected = True
+        self._sync_clock()
         self._thread = threading.Thread(
             target=self._read_loop, name=f"penrose-stream-{self.session_id}",
             daemon=True,
         )
         self._thread.start()
-        self._sync_clock()
         return dict(hello)
 
     def get(self, timeout=1.0):
@@ -192,7 +206,7 @@ class MirrorStream:
         payload = control_message(op, **fields)
         with self._write_lock:
             try:
-                sock.sendall(payload)
+                self._sendall(sock, payload)
             except OSError as exc:
                 raise StreamError(
                     f"control channel is unavailable: {type(exc).__name__}"
@@ -214,14 +228,15 @@ class MirrorStream:
             self._queue_cv.notify_all()
         sock, self._socket = self._socket, None
         if sock is not None:
-            try:
-                sock.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-            try:
-                sock.close()
-            except OSError:
-                pass
+            with self._io_lock:
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                try:
+                    sock.close()
+                except OSError:
+                    pass
         thread, self._thread = self._thread, None
         if thread and thread is not threading.current_thread():
             thread.join(timeout=2)
@@ -229,6 +244,30 @@ class MirrorStream:
         self._streaming = False
 
     # ------------------------------------------------------------- internals
+    @staticmethod
+    def _readable(sock, timeout=0.2):
+        """Wait for socket data without holding the shared TLS I/O lock."""
+        pending = getattr(sock, "pending", None)
+        if pending is not None:
+            try:
+                if pending():
+                    return True
+            except OSError:
+                return True
+        try:
+            ready, _, _ = select.select([sock], [], [], timeout)
+        except (OSError, ValueError):
+            return True
+        return bool(ready)
+
+    def _recv(self, sock, size):
+        with self._io_lock:
+            return sock.recv(size)
+
+    def _sendall(self, sock, data):
+        with self._io_lock:
+            sock.sendall(data)
+
     def _read_loop(self):
         try:
             self._pump()
@@ -249,11 +288,13 @@ class MirrorStream:
         if sock is None:
             return
         while not self._stop.is_set():
+            if not self._readable(sock):
+                continue
             try:
-                chunk = sock.recv(65536)
+                chunk = self._recv(sock, 65536)
             except TimeoutError:
                 continue
-            except OSError as exc:
+            except (OSError, ValueError) as exc:
                 if self._stop.is_set():
                     return
                 raise StreamError(

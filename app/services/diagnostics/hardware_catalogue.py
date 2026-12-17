@@ -100,8 +100,26 @@ def validate_hardware_catalogue(payload: Any) -> dict[str, list[dict[str, Any]]]
             raise ValueError(f"{prefix}.source_id references an unknown source.")
         if board.get("identity_verified") is not True:
             raise ValueError(f"{prefix}.identity_verified must be true.")
-        if board.get("asset_path") is not None and not isinstance(board["asset_path"], str):
-            raise TypeError(f"{prefix}.asset_path must be a string when supplied.")
+        if board.get("asset_path") is not None:
+            asset_path = board["asset_path"]
+            if not isinstance(asset_path, str) or not asset_path.strip():
+                raise TypeError(f"{prefix}.asset_path must be a non-empty relative path.")
+            if "\\" in asset_path or "\x00" in asset_path:
+                raise ValueError(f"{prefix}.asset_path contains unsupported path characters.")
+            from pathlib import PurePosixPath
+            relative = PurePosixPath(asset_path)
+            if relative.is_absolute() or any(part in {"", ".", ".."} for part in relative.parts):
+                raise ValueError(f"{prefix}.asset_path must stay inside the catalogue asset directory.")
+            if not board.get("asset_sha256"):
+                raise ValueError(f"{prefix}.asset_sha256 is required when an asset_path is supplied.")
+            if board.get("asset_side") not in {"front", "back"}:
+                raise ValueError(f"{prefix}.asset_side must be front or back when an asset_path is supplied.")
+            for dimension in ("asset_width", "asset_height"):
+                value = board.get(dimension)
+                if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 20000:
+                    raise ValueError(f"{prefix}.{dimension} must be an integer from 1 to 20000.")
+        elif board.get("asset_side") is not None:
+            raise ValueError(f"{prefix}.asset_side requires an asset_path.")
         if board.get("asset_sha256") is not None and not re.fullmatch(
             r"[0-9a-fA-F]{64}", str(board["asset_sha256"])
         ):

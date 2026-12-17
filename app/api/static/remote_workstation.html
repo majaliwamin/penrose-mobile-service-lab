@@ -96,10 +96,22 @@ pre{white-space:pre-wrap;overflow:auto;max-height:180px;background:#060d17;borde
       <label class="toggle"><input type="checkbox" id="consent"> I have the owner's authorisation to mirror this handset and send technician input.</label>
       <div class="row">
         <button id="connectBtn" type="button" disabled>Open session</button>
+        <button id="qrConnectBtn" class="ghost" type="button" disabled>Connect with QR</button>
         <button id="startBtn" class="ghost" type="button" disabled>Start mirroring</button>
         <button id="stopBtn" class="danger" type="button" disabled>Stop &amp; clean up</button>
       </div>
       <div id="sessionState" class="small muted">No remote session.</div>
+      <section id="qrEnrollment" class="notice" hidden aria-live="polite">
+        <strong>Scan with Penrose Remote Agent</strong>
+        <div id="qrStatus" class="small">Preparing one-time connection…</div>
+        <img id="qrImage" alt="One-time Penrose workstation enrollment QR code" style="display:block;width:240px;max-width:100%;margin:12px auto;background:#fff;padding:8px;border-radius:8px">
+        <div id="qrCountdown" class="small"></div>
+        <button id="qrRegenerateBtn" class="ghost small" type="button">Regenerate QR</button>
+        <button id="qrCancelBtn" class="danger small" type="button">Cancel QR attempt</button>
+        <p class="small muted">The QR code contains a short-lived single-use token. Do not share or photograph it.</p>
+        <p class="small muted">The phone stream uses TLS with a certificate pinned in this QR code.</p>
+        <div id="qrLanHint" class="small muted"></div>
+      </section>
     </div>
 
     <h3>Technician input</h3>
@@ -189,6 +201,8 @@ pre{white-space:pre-wrap;overflow:auto;max-height:180px;background:#060d17;borde
   <section class="panel right">
     <h2>Device identity</h2>
     <div id="identity" class="small muted">No device selected.</div>
+    <p class="small muted">Need the model-specific PCB reference? Open Hardware Intelligence to review detected identity, submit physical board-revision evidence and inspect verified board references.</p>
+    <a id="hardwareIntelLink" href="/hardware" style="display:inline-block;color:var(--accent);font-weight:700;text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:8px 10px">Open Motherboard &amp; PCB Diagnostics →</a>
     <h3>Safety boundaries</h3>
     <div class="small muted">
       Capture only with on-device consent and a visible foreground notification.
@@ -216,7 +230,7 @@ const state = {
   seq: 0, polling: null, fallbackTimer: null, fallbackActive: false,
   zoom: 1, panX: 0, panY: 0, dragging: null,
   recordStartedAt: null, evidence: [], seenEvidence: new Set(),
-  streamNote: "", lastPointer: null,
+  streamNote: "", lastPointer: null, qrAttempt: null, qrTimer: null, qrPoll: null,
 };
 
 async function apiGet(path) {
@@ -234,13 +248,32 @@ async function apiPost(path, payload) {
   return data;
 }
 function setText(id, value) { const node = $(id); if (node) node.textContent = value; }
+function updateHardwareIntelLink() {
+  const link = $("hardwareIntelLink");
+  if (!link) return;
+  const sessionId = state.session?.session_id;
+  link.href = sessionId
+    ? "/hardware?remote_session_id=" + encodeURIComponent(sessionId)
+    : "/hardware";
+  link.setAttribute("aria-label", sessionId
+    ? "Open Hardware Intelligence with the current remote session device evidence"
+    : "Open Hardware Intelligence");
+}
 function badge(id, text, kind) {
   const node = $(id); if (!node) return;
   node.className = "badge" + (kind ? " " + kind : "");
   node.innerHTML = `<span class="dot"></span>${text}`;
 }
 function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[ch]));
+}
+function formatBytes(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) return "not reported";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let size = number, index = 0;
+  while (size >= 1024 && index < units.length - 1) { size /= 1024; index += 1; }
+  return `${size.toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
 }
 function notice(text, kind) {
   const node = $("featureNotice");
@@ -266,6 +299,13 @@ async function refreshFeature() {
     } else {
       badge("featureBadge", "enabled", "ok");
       notice(`Feature enabled. Agent APK: ${status.agent_apk_name}. Input is rate limited to ${status.limits.input_per_second}/s.`, "info");
+    }
+    if ($("qrLanHint")) {
+      const port = location.port ? ":" + location.port : "";
+      const addresses = Array.isArray(status.lan_addresses) ? status.lan_addresses : [];
+      $("qrLanHint").textContent = addresses.length
+        ? `Phones on the workshop network reach this PC at http://${addresses[0]}${port}. If the phone cannot connect, allow inbound TCP ${location.port || "80"} for Python in the firewall and keep both devices on the same network.`
+        : "No LAN address was found. Connect this computer to the workshop network or set PENROSE_WORKSTATION_URL.";
     }
     await loadDevices();
   } catch (error) {
@@ -321,35 +361,70 @@ function currentDevice() {
 }
 
 function renderIdentity() {
-  const device = currentDevice();
+  const sessionDevice=state.session?.device||null;
+  const isQrSession=String(sessionDevice?.device_ref||"").startsWith("qr-rs-");
+  const fallbackDevice=sessionDevice?{
+    ...sessionDevice,
+    state:state.session.state,
+    pairing:isQrSession?"QR enrolled":"workstation session",
+    connection:sessionDevice.connection||"LAN",
+    transport:sessionDevice.transport||"workstation",
+  }:null;
+  const device = isQrSession ? fallbackDevice : (currentDevice() || fallbackDevice);
   if (!device) { setText("identity", "No device selected."); return; }
   const session = state.session;
   const stream = session && session.stream ? session.stream : null;
   const battery = device.battery || {};
   const panel = (stream && stream.width ? `${stream.width}×${stream.height}` : (device.panel ? `${device.panel.width}×${device.panel.height}` : "unknown"));
+  const profile = device.profile || {};
+  const storage = profile.storage || {};
+  const memory = profile.memory || {};
+  const thermal = profile.thermal || {};
+  const network = profile.network || {};
+  const cameras = profile.cameras || {};
+  const sensors = profile.sensors || {};
+  const soc = [device.soc_manufacturer, device.soc_model].filter(Boolean).join(" ");
+  const abis = (device.abis && device.abis.length ? device.abis : (device.abi ? [device.abi] : [])).join(", ");
+  const storageText = storage.total_bytes ? `${formatBytes(storage.available_bytes)} free of ${formatBytes(storage.total_bytes)}` : "not reported";
+  const memoryText = memory.total_bytes ? `${formatBytes(memory.available_bytes)} available of ${formatBytes(memory.total_bytes)}` : "not reported";
+  const batteryExtra = [battery.health ? `health ${battery.health}` : "", battery.temperature_c != null ? `${battery.temperature_c} °C` : "", battery.voltage_mv != null ? `${battery.voltage_mv} mV` : ""].filter(Boolean).join(" · ");
   $("identity").innerHTML = `
     <div><strong>${escapeHtml(device.manufacturer || "")} ${escapeHtml(device.model || "")}</strong></div>
     <div>ADB state: <span class="mono">${escapeHtml(device.state)}</span> · transport <span class="mono">${escapeHtml(device.transport)}</span></div>
     <div>Pairing: <span class="mono">${escapeHtml(device.pairing)}</span> · connection <span class="mono">${escapeHtml(device.connection)}</span></div>
-    <div>Android ${escapeHtml(device.android || "unknown")} · serial ${escapeHtml(device.serial_masked || "")}</div>
-    <div>Battery ${battery.level == null ? "unknown" : escapeHtml(battery.level) + "%"} ${escapeHtml(battery.status || "")} · external power ${battery.external_power ? "yes" : "no"}</div>
+    <div>Android ${escapeHtml(device.android || "unknown")} · serial ${escapeHtml(device.serial_masked || "not exposed")}</div>
+    <div>Build identity: brand ${escapeHtml(device.brand || "unknown")} · device ${escapeHtml(device.device_code || "unknown")} · product ${escapeHtml(device.product || "unknown")}</div>
+    <div>Platform board ${escapeHtml(device.platform_board || "unknown")} · hardware ${escapeHtml(device.hardware || "unknown")} · build ${escapeHtml(device.build_id || "unknown")}</div>
+    <div>SoC ${escapeHtml(soc || "not reported")} · SDK ${escapeHtml(device.sdk ?? "unknown")} · ABI ${escapeHtml(abis || "unknown")}</div>
+    <div>Fingerprint <span class="mono">${escapeHtml(device.fingerprint || "not reported")}</span></div>
+    <div>Battery ${battery.level == null ? "unknown" : escapeHtml(battery.level) + "%"} ${escapeHtml(battery.status || "")} · external power ${battery.external_power ? "yes" : "no"}${batteryExtra ? " · " + escapeHtml(batteryExtra) : ""}</div>
+    <div>Storage ${escapeHtml(storageText)} · memory ${escapeHtml(memoryText)}${memory.low_memory === true ? " (low memory flag)" : ""}</div>
+    <div>Thermal ${escapeHtml(thermal.status || "not reported")} · network ${escapeHtml(network.transport || "not reported")}${network.connected === false ? " (disconnected)" : ""}</div>
+    <div>Cameras ${cameras.count == null ? "not reported" : escapeHtml(cameras.count)} · sensors ${sensors.count == null ? "not reported" : escapeHtml(sensors.count)}</div>
     <div>Stream ${escapeHtml(panel)} · rotation ${escapeHtml(device.rotation ?? "unknown")}</div>`;
 }
 
 function updateButtons() {
+  if ($("qrConnectBtn")) $("qrConnectBtn").disabled =
+    !state.feature?.enabled || !$("consent").checked ||
+    !!(state.session && !["connected", "awaiting_device", "interrupted"].includes(state.session.state));
   const session = state.session;
   const streaming = !!(session && session.stream && session.stream.streaming);
-  const active = !!(session && ["awaiting_consent", "starting", "streaming", "interrupted"].includes(session.state));
+  const active = !!(session && ["awaiting_device", "awaiting_consent", "starting", "streaming", "interrupted"].includes(session.state));
+  const adbAvailable = !!session?.device?.serial_masked;
   $("connectBtn").disabled = !state.feature?.enabled || !state.selectedRef || !$("consent").checked || active;
-  $("startBtn").disabled = !session || streaming || !state.feature?.enabled;
+  $("startBtn").disabled = !session || !adbAvailable || streaming || !state.feature?.enabled;
   $("stopBtn").disabled = !session;
-  $("screenshotBtn").disabled = !session || !["connected", "streaming", "interrupted"].includes(session.state);
-  $("recordBtn").disabled = !streaming || !!session.recording;
-  $("recordStopBtn").disabled = !session || !session.recording;
-  $("sendText").disabled = !streaming;
-  $("powerBtn").disabled = !streaming;
-  $("rotateBtn").disabled = !streaming;
-  document.querySelectorAll("[data-key],[data-scroll]").forEach((button) => { button.disabled = !streaming; });
+  $("screenshotBtn").disabled = !adbAvailable || !["connected", "streaming", "interrupted"].includes(session?.state);
+  $("recordBtn").disabled = !adbAvailable || !streaming || !!session.recording;
+  $("recordStopBtn").disabled = !adbAvailable || !session || !session.recording;
+  $("sendText").disabled = !adbAvailable || !streaming;
+  $("powerBtn").disabled = !adbAvailable || !streaming;
+  $("rotateBtn").disabled = !adbAvailable || !streaming;
+  document.querySelectorAll("[data-key],[data-scroll]").forEach((button) => { button.disabled = !adbAvailable || !streaming; });
+  if (session && !adbAvailable && streaming) {
+    setText("inputStatus", "QR LAN mirroring is active. ADB-based remote input and evidence capture are not yet available in QR-only mode.");
+  }
 }
 
 /* ----------------------------------------------------------------- session */
@@ -366,6 +441,7 @@ async function openSession() {
       diagnostic_session_id: diagnostic === "" ? null : diagnostic,
     });
     state.session = session;
+    updateHardwareIntelLink();
     state.sessionToken = session.session_token || state.sessionToken;
     setText("sessionState", `Session ${session.session_id} opened for ${session.device.model || "device"}. Next: start mirroring and approve the handset dialog.`);
     notice(session.next || "Session open.", "info");
@@ -374,6 +450,92 @@ async function openSession() {
   } catch (error) {
     notice(`Session could not be opened: ${error.message}`, "bad");
   }
+}
+
+async function createQrEnrollment() {
+  if (!$("consent").checked) {
+    notice("Explicit owner authorisation is required before QR enrollment.", "bad");
+    return;
+  }
+  const panel = $("qrEnrollment");
+  panel.hidden = false;
+  $("qrStatus").textContent = "Generating a short-lived enrollment code…";
+  $("qrImage").removeAttribute("src");
+  try {
+    let result;
+    if (state.session) {
+      result = await apiPost(`/api/remote/sessions/${state.session.session_id}/qr`, {});
+    } else {
+      const caseRef = $("caseRef").value.trim();
+      const diagnostic = $("diagnosticId").value.trim();
+      const created = await apiPost("/api/remote/qr-sessions", {
+        consent: true,
+        case_reference: caseRef || null,
+        diagnostic_session_id: diagnostic === "" ? null : diagnostic,
+      });
+      state.session = created.session;
+      updateHardwareIntelLink();
+      state.sessionToken = created.session.session_token || "";
+      result = created.enrollment;
+      startPolling();
+      updateButtons();
+    }
+    const id = state.session.session_id;
+    state.qrAttempt = result;
+    $("qrImage").src = result.qr_data_url;
+    $("qrStatus").textContent = state.session.stream_started_at
+      ? "Scan this new code to reconnect the same session. Reconnection is confirmed only after the authenticated handshake."
+      : "Waiting for the phone to redeem this code. QR redemption alone does not mean the device is connected.";
+    let remaining = result.expires_in;
+    if (state.qrTimer) clearInterval(state.qrTimer);
+    $("qrCountdown").textContent = `Expires in ${remaining}s`;
+    state.qrTimer = setInterval(async () => {
+      remaining -= 1;
+      $("qrCountdown").textContent = `Expires in ${Math.max(0, remaining)}s`;
+      if (remaining <= 0) {
+        clearInterval(state.qrTimer); state.qrTimer = null;
+        $("qrStatus").textContent = "QR attempt expired. Generate a new code.";
+        $("qrImage").removeAttribute("src");
+      }
+    }, 1000);
+    if (state.qrPoll) clearInterval(state.qrPoll);
+    state.qrPoll = setInterval(async () => {
+      if (!state.session || !state.qrAttempt) return;
+      try {
+        const status = await apiGet(`/api/remote/sessions/${id}/qr/${state.qrAttempt.attempt_id}/status`);
+        if (status.state === "redeemed") {
+          $("qrStatus").textContent = "Phone redeemed the code. Waiting for authenticated device transport and identity verification; not connected yet.";
+        } else if (status.state === "connected") {
+          $("qrStatus").textContent = "Android device connected. The workstation verified the session token and live mirror protocol.";
+          clearInterval(state.qrPoll); state.qrPoll = null;
+          await refreshSession();
+        } else if (["expired", "cancelled", "superseded"].includes(status.state)) {
+          $("qrStatus").textContent = `QR attempt ${status.state}. Generate a new code.`;
+          $("qrImage").removeAttribute("src");
+          clearInterval(state.qrPoll); state.qrPoll = null;
+        }
+      } catch (error) {
+        $("qrStatus").textContent = `QR status check failed: ${error.message}`;
+      }
+    }, 1500);
+  } catch (error) {
+    $("qrStatus").textContent = `QR generation failed: ${error.message}`;
+  }
+}
+
+async function cancelQrEnrollment() {
+  if (!state.session || !state.qrAttempt) { $("qrEnrollment").hidden = true; return; }
+  try {
+    await apiPost(`/api/remote/sessions/${state.session.session_id}/qr/${state.qrAttempt.attempt_id}/cancel`, {});
+  } catch (error) {
+    $("qrStatus").textContent = `Cancellation failed: ${error.message}`;
+    return;
+  }
+  if (state.qrTimer) clearInterval(state.qrTimer);
+  if (state.qrPoll) clearInterval(state.qrPoll);
+  state.qrTimer = null; state.qrPoll = null; state.qrAttempt = null;
+  $("qrImage").removeAttribute("src");
+  $("qrStatus").textContent = "QR enrollment cancelled.";
 }
 
 async function startMirroring() {
@@ -434,6 +596,12 @@ async function pollSession() {
 
 function applySession(session) {
   state.session = session;
+  const hardwareLink = $("hardwareIntelLink");
+  if (hardwareLink) {
+    hardwareLink.href = session?.session_id
+      ? `/hardware?remote_session_id=${encodeURIComponent(session.session_id)}`
+      : "/hardware";
+  }
   const streaming = !!(session.stream && session.stream.streaming);
   if (session.stream) {
     state.frameWidth = session.stream.width || state.frameWidth;
@@ -454,6 +622,7 @@ function applySession(session) {
   setText("durationBadge", `session ${session.duration_seconds ?? 0}s`);
   setText("mFps", session.stream?.fps ?? "–");
   const stateText = {
+    awaiting_device: "Waiting for the handset to scan the QR code and complete its authenticated handshake.",
     connected: "Session open. Start mirroring when ready.",
     awaiting_consent: "Waiting for the technician to approve MediaProjection consent on the handset.",
     starting: "Capture agent starting…",
@@ -814,6 +983,9 @@ async function loadEvidence() {
 $("refreshDevices").addEventListener("click", loadDevices);
 $("consent").addEventListener("change", updateButtons);
 $("connectBtn").addEventListener("click", openSession);
+$("qrConnectBtn").addEventListener("click", createQrEnrollment);
+$("qrRegenerateBtn").addEventListener("click", async () => { await cancelQrEnrollment(); await createQrEnrollment(); });
+$("qrCancelBtn").addEventListener("click", cancelQrEnrollment);
 $("startBtn").addEventListener("click", startMirroring);
 $("stopBtn").addEventListener("click", () => stopSession("technician_stopped"));
 $("screenshotBtn").addEventListener("click", captureScreenshot);

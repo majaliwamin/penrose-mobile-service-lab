@@ -11,6 +11,8 @@ dependencies = [
     "SQLAlchemy>=2.0",
     "alembic>=1.13",
     "argon2-cffi>=23.1",
+    "cryptography>=42",
+    "qrcode[pil]>=7.4",
 ]
 
 [project.optional-dependencies]
@@ -34,6 +36,7 @@ include = ["app*"]
 "app.api" = ["static/*.html", "static/*.css", "static/*.js"]
 "app" = [
     "resources/hardware_intelligence/*.json",
+    "resources/hardware_intelligence/assets/*",
     "resources/board_references/*.json",
 ]
 "app.services.diagnostics" = ["rules.json"]
