@@ -78,6 +78,14 @@ export function createMirroring() {
     }
 
     function mirrorStop() {
+      const activeSerial = mirrorState.serial;
+      const wasControlEnabled = mirrorState.controlEnabled;
+      if (activeSerial && wasControlEnabled) {
+        api("/api/mirror/control", {
+          method: "POST",
+          body: JSON.stringify({ serial: activeSerial, enabled: false }),
+        }).catch(() => {});
+      }
       if (mirrorState.timer) clearInterval(mirrorState.timer);
       mirrorState.timer = null;
       mirrorState.serial = "";
@@ -188,14 +196,39 @@ export function createMirroring() {
       const control = $("#mirror-control-enable");
       if (!control) return;
       control.checked = false;
-      control.addEventListener("change", () => {
-        mirrorState.controlEnabled = Boolean(control.checked && mirrorState.serial);
-        mirrorSetControlState();
-        if (mirrorState.controlEnabled) {
-          mirrorStatus("Screen viewing and input control are enabled for this session.", false);
-        } else {
-          mirrorState.press = null;
-          mirrorStatus("View-only mode. Touch, keyboard and text input are disabled.", false);
+      control.addEventListener("change", async () => {
+        const serial = mirrorState.serial;
+        if (!serial) {
+          control.checked = false;
+          mirrorState.controlEnabled = false;
+          mirrorSetControlState();
+          return;
+        }
+        control.disabled = true;
+        try {
+          await api("/api/mirror/control", {
+            method: "POST",
+            body: JSON.stringify({
+              serial,
+              enabled: Boolean(control.checked),
+              consent: true,
+            }),
+          });
+          mirrorState.controlEnabled = Boolean(control.checked);
+          mirrorSetControlState();
+          if (mirrorState.controlEnabled) {
+            mirrorStatus("Input control explicitly enabled for this device for up to 15 minutes.", false);
+          } else {
+            mirrorState.press = null;
+            mirrorStatus("View-only mode. Touch, keyboard and text input are disabled.", false);
+          }
+        } catch (error) {
+          control.checked = false;
+          mirrorState.controlEnabled = false;
+          mirrorSetControlState();
+          mirrorStatus("Could not change device control permission: " + error.message, true);
+        } finally {
+          control.disabled = false;
         }
       });
       mirrorSetControlState();
