@@ -68,3 +68,17 @@ def test_browser_pairing_attempt_expires():
     now[0] += 301
     with pytest.raises(EnrollmentError):
         manager.redeem(attempt_id=enrollment["attempt_id"], token=token)
+
+
+
+def test_stopping_session_revokes_waiting_and_paired_browser_credentials():
+    manager = BrowserPairingManager()
+    waiting = manager.create(session_id="rs-stop", endpoint="https://penrose.example")
+    paired = manager.create(session_id="rs-stop-2", endpoint="https://penrose.example")
+    from urllib.parse import parse_qs, urlsplit
+    token = parse_qs(urlsplit(paired["browser_url"]).fragment)["token"][0]
+    manager.redeem(attempt_id=paired["attempt_id"], token=token)
+    manager.invalidate_session("rs-stop")
+    manager.invalidate_session("rs-stop-2")
+    assert manager.status(waiting["attempt_id"], session_id="rs-stop")["state"] == "cancelled"
+    assert manager.status(paired["attempt_id"], session_id="rs-stop-2")["state"] == "cancelled"
