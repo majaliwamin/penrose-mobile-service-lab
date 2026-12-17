@@ -345,3 +345,46 @@ verification and archival require an administrator (`user.manage`). See
 ### Dead Phone Laboratory (Phase 22.3)
 
 Open the integrated technician workspace at `/dead-phone` from the application navigation. It provides device intake, explicit ADB/Fastboot/raw USB discovery, manual evidence-backed electrical measurement capture, bench-supply safety gates, and conservative assessment output. It requires an authenticated Penrose session with the appropriate diagnostic permissions. It does not provide live instrument readings, permanent case history, or automatic component-fault diagnosis.
+
+
+## Remote Workstation, browser QR and Find My Phone
+
+The Remote Workstation has a **Browser Connect** QR flow that opens in the
+phone's existing browser; it does not require installing an Android app. This
+mode provides a consent page and limited browser metadata only. It does not
+grant ADB, Android system access, IMEI, screen capture or remote control.
+
+For an HTTPS connection to a local workstation, use the restricted tunnel
+launcher documented in
+[docs/BROWSER_PAIRING_HTTPS_TUNNEL.md](docs/BROWSER_PAIRING_HTTPS_TUNNEL.md).
+It requires the official \`cloudflared\` executable to already be installed.
+The tunnel forwards only the mobile consent page, browser pairing routes and
+three narrow Find My Phone agent routes. It does not publish the full
+workstation API. Keep the workstation process and tunnel running while the
+temporary URL is in use.
+
+**Find My Phone** is a separate, opt-in Android-agent workflow. The signed-in
+owner registers a device in the Penrose dashboard, then enters the one-time
+pairing code and HTTPS server URL in the Penrose Android agent. The agent asks
+for Android location permission and reports location through a visible
+foreground service. Location updates stop when the user stops the service or
+revokes permission. Removing a device revokes its agent token and deletes its
+stored location history. Pairing attempts are rate-limited.
+
+## Embedded screen viewing
+
+The Screen Mirroring panel displays ADB screenshots inside the Penrose browser
+workspace, refreshing approximately once per second. It does not require a
+separately installed scrcpy executable. The default is view-only; touch,
+keyboard and text input remain disabled until the technician explicitly
+enables control for that session. This is a screenshot-refresh preview rather
+than a high-frame-rate WebRTC video stream.
+
+## Hardware evidence boundary
+
+The hardware intelligence catalogue and PCB verification workflow accept
+exact manufacturer/model/variant/board-revision evidence with provenance and
+independent review. A connected handset's model string alone is not enough to
+select a motherboard diagram. The Galaxy M13 board catalogue remains empty
+until a verified board revision and approved PCB reference are available; no
+generic or guessed diagram is displayed.
