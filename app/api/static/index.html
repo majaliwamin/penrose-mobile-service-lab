@@ -556,7 +556,7 @@
         <div class="panel">
           <h2>Pairing and location</h2>
           <p>After registration, enter the one-time pairing code in the Penrose Android agent installed on the phone. The agent will request Android location permission and send location updates to this Penrose server.</p>
-          <p class="muted">Pairing expires after 10 minutes. The Android location agent and its foreground-service workflow are the next implementation stage; this dashboard does not pretend that a registered phone is already trackable.</p>
+          <p class="muted">Pairing expires after 10 minutes. On the phone, open Penrose Find My Phone, enter the code and approve Android's location permission. Location reporting runs as a visible foreground service; the phone can stop it at any time. A registered phone is not considered trackable until its first authenticated location update arrives.</p>
           <div class="actions"><button id="fmp-refresh" class="secondary">Refresh device status</button></div>
         </div>
       </div>
@@ -567,7 +567,7 @@
     </section>
 
     <section class="tab diagnostics" id="mirror">
-      <div class="safety-inline">Screen mirroring shows the screen of the connected device and forwards your taps, swipes, keys and typed text. Use it only on a device you own or are authorised to service.</div>
+      <div class="safety-inline">Screen viewing is read-only by default. It refreshes captured screenshots approximately once per second using Android Debug Bridge; no scrcpy executable is required. Touch, keyboard and text input remain disabled until you explicitly enable control for this session.</div>
       <div class="panel">
         <h2>Screen mirroring</h2>
         <div class="filters">
@@ -585,7 +585,8 @@
             <img id="mirror-screen" alt="Connected device screen" draggable="false" hidden>
             <p id="mirror-placeholder" class="muted">No frame yet. Start mirroring to show the device screen.</p>
           </div>
-          <p class="muted">Click to tap. Press and drag to swipe. Hold still for a long press.</p>
+          <label class="checkline"><input type="checkbox" id="mirror-control-enable"> Enable touch and keyboard control for this session (optional)</label>
+          <p class="muted">When enabled, click to tap, drag to swipe, or hold for a long press. Disable control to return to view-only mode.</p>
         </div>
         <div class="panel">
           <h3>Device keys</h3>
