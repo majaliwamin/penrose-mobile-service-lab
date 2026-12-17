@@ -336,6 +336,14 @@ class BrowserPairingManager:
                 "profile": attempt.profile,
             }
 
+    def invalidate_session(self, session_id: str) -> None:
+        """Revoke pending and paired browser credentials when a workstation ends."""
+        with self._lock:
+            for attempt in self._attempts.values():
+                if attempt.session_id == str(session_id) and attempt.state in {"waiting", "paired"}:
+                    attempt.state = "cancelled"
+                    attempt.browser_token_digest = ""
+
     def _expire(self, attempt):
         if attempt.state in {"waiting", "paired"} and self._clock() >= attempt.expires:
             attempt.state = "expired"
