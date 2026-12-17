@@ -36,7 +36,7 @@ It requires Python, project dependencies and the official \`cloudflared\`
 executable already installed and available on PATH. It does not download or
 install third-party executables. Keep the window open while pairing. Ctrl+C
 stops the API, gateway and tunnel. Quick Tunnel hostnames are temporary; create
-a fresh QR code after restarting the launcher.
+a fresh QR code after restarting the launcher. For an already paired Find My Phone agent, enter the new HTTPS URL in the Android app and use **Save HTTPS server URL and reconnect**; the existing paired token is retained.
 
 ## Browser-only QR pairing
 
