@@ -20,6 +20,7 @@ ALLOWED = {
     ("GET", "/mobile-connect"),
     ("POST", "/api/remote/browser/redeem"),
     ("POST", "/api/remote/browser/profile"),
+    ("POST", "/api/remote/enrollment/redeem"),
     ("POST", "/api/find-my-phone/agent/pair"),
     ("POST", "/api/find-my-phone/agent/heartbeat"),
     ("POST", "/api/find-my-phone/agent/location"),
