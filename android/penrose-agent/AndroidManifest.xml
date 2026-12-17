@@ -16,7 +16,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:label="Penrose Remote Agent"
+        android:label="Penrose Find My Phone"
+        android:icon="@android:drawable/sym_def_app_icon"
         android:allowBackup="false"
         android:debuggable="false"
         android:supportsRtl="true"
