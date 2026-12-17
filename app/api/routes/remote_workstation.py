@@ -116,6 +116,19 @@ class RemoteWorkstationRoutes:
             parsed = urlsplit(endpoint)
             if parsed.scheme not in {"http", "https"} or not parsed.hostname:
                 raise APIError(400, "PENROSE_WORKSTATION_URL must be a valid HTTP(S) URL")
+            dev_http = (
+                str(os.environ.get("PENROSE_ENV", "")).strip().lower()
+                in {"development", "dev", "local"}
+                and str(os.environ.get("PENROSE_QR_DEV_ACCESS", "")).strip().lower()
+                in {"1", "true", "yes", "on"}
+            )
+            if parsed.scheme != "https" and not dev_http:
+                service.stop(identity, session["session_id"], reason="qr_setup_failed")
+                raise APIError(
+                    400,
+                    "QR enrollment requires HTTPS; plain HTTP is permitted only "
+                    "with explicit development-mode QR access enabled",
+                )
             try:
                 ip = ipaddress.ip_address(parsed.hostname)
                 if ip.is_loopback or ip.is_unspecified:
@@ -189,6 +202,18 @@ class RemoteWorkstationRoutes:
             parsed_endpoint = urlsplit(endpoint)
             if parsed_endpoint.scheme not in {"http", "https"} or not parsed_endpoint.hostname:
                 raise APIError(400, "PENROSE_WORKSTATION_URL must be a valid HTTP(S) URL")
+            dev_http = (
+                str(os.environ.get("PENROSE_ENV", "")).strip().lower()
+                in {"development", "dev", "local"}
+                and str(os.environ.get("PENROSE_QR_DEV_ACCESS", "")).strip().lower()
+                in {"1", "true", "yes", "on"}
+            )
+            if parsed_endpoint.scheme != "https" and not dev_http:
+                raise APIError(
+                    400,
+                    "QR enrollment requires HTTPS; plain HTTP is permitted only "
+                    "with explicit development-mode QR access enabled",
+                )
             try:
                 endpoint_ip = ipaddress.ip_address(parsed_endpoint.hostname)
                 if endpoint_ip.is_loopback or endpoint_ip.is_unspecified:
