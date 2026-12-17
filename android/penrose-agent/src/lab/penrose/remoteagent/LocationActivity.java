@@ -10,6 +10,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONObject;
@@ -88,7 +89,11 @@ public final class LocationActivity extends Activity {
                 ? "This phone has a saved Penrose pairing. Tap Pair only if you have a new code."
                 : "Not paired.");
         root.addView(status);
-        setContentView(root);
+        // Keep every setup/control element reachable on short handset displays.
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(root);
+        setContentView(scroll);
     }
 
     private String validatedServerUrl() throws Exception {
