@@ -16,8 +16,8 @@ from app.services.diagnostics import DiagnosticsWorkspaceService
 from app.services.diagnostics.physical_pcb_verification import (
     PhysicalPCBVerificationService,
 )
-from app.services.firmware.workspace import FirmwareWorkspaceService
 from app.services.find_my_phone import FindMyPhoneService
+from app.services.firmware.workspace import FirmwareWorkspaceService
 from app.services.intelligence import PenroseIntelligence
 from app.services.maintenance import MaintenanceService
 from app.services.pilot import (
