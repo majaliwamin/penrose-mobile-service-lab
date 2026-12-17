@@ -6,7 +6,12 @@ import sys
 
 from app import __version__
 from app.api.application import FirmwareAPIServer, build_server
-from app.core.config import DEV_NO_AUTH_ENV, dev_no_auth_enabled
+from app.core.config import (
+    DEPLOYMENT_MODE_ENV,
+    QR_DEV_ACCESS_ENV,
+    qr_dev_access_enabled,
+    qr_dev_access_requested,
+)
 from app.core.logging import get_logger
 from app.services.security import SecurityWorkspaceService
 
@@ -22,12 +27,21 @@ def main(argv=None):
     parser.add_argument("--db-path", default=None, help="Optional SQLite database path")
     args = parser.parse_args(argv)
 
-    if dev_no_auth_enabled():
+    if qr_dev_access_enabled():
         print(
-            "WARNING: development no-login mode is enabled "
-            f"({DEV_NO_AUTH_ENV}=1). All unauthenticated local requests are "
-            "treated as administrators. Do not expose this server beyond a "
-            "trusted development machine/LAN.",
+            "WARNING: development QR access is enabled "
+            f"({DEPLOYMENT_MODE_ENV}=development, {QR_DEV_ACCESS_ENV}=1). "
+            "Unauthenticated local requests are limited to a development "
+            "technician identity for the remote-workstation QR and "
+            "hardware-intelligence workflows; administrative and unrelated "
+            "APIs keep normal authentication. Do not expose this server "
+            "beyond a trusted development machine/LAN.",
+            file=sys.stderr,
+        )
+    elif qr_dev_access_requested():
+        print(
+            f"Notice: {QR_DEV_ACCESS_ENV} is ignored because "
+            f"{DEPLOYMENT_MODE_ENV} is not 'development' (fail-closed).",
             file=sys.stderr,
         )
 

@@ -22,7 +22,7 @@ from app.api.routes import (
     RemoteWorkstationRoutes,
     RepairRoutes,
 )
-from app.core.config import dev_no_auth_enabled
+from app.core.config import qr_dev_access_enabled
 from app.core.logging import get_logger
 from app.services.connectivity.device_diagnostics import DeviceDiagnosticsError
 from app.services.connectivity.mirror import MirrorUnavailable
@@ -34,7 +34,6 @@ from app.services.remote_workstation.config import RemoteFeatureDisabled
 from app.services.remote_workstation.qr import QRAttemptError, QRAttemptNotFound, QRAttemptRejected
 from app.services.remote_workstation.session import SessionNotFound, SessionStateError
 from app.services.security.email_accounts import EmailDeliveryError
-from app.services.security.rbac_service import normalise_role
 
 MAX_BODY_BYTES = 1024 * 1024
 _log = get_logger("api")
@@ -84,9 +83,36 @@ class FirmwareAPIHandler(
         return getattr(self.server, "identity_client", None)
 
     @property
-    def dev_no_auth(self):
-        """Explicit local-development bypass; never applies with an identity service."""
-        return dev_no_auth_enabled() and self.identity_client is None
+    def qr_dev_access(self):
+        """Development-only QR workflow fallback; never with an identity service."""
+        return qr_dev_access_enabled() and self.identity_client is None
+
+    def _qr_dev_path_allowed(self):
+        """Limit the development identity to the QR/device workflow surface.
+
+        Only the remote-workstation/QR routes and the hardware-intelligence
+        routes (plus the read-only connectivity device evidence they require)
+        are reachable through the development fallback. Administrative,
+        diagnostics, dashboard, pilot, repair, quality and maintenance APIs
+        stay on the normal authentication path.
+        """
+        path = urlparse(getattr(self, "path", "") or "").path.rstrip("/") or "/"
+        if path in {"/api/remote", "/api/hardware", "/api/connectivity/devices"}:
+            return True
+        return path.startswith(("/api/remote/", "/api/hardware/"))
+
+    def _dev_qr_identity(self):
+        role = "technician"
+        return {
+            "session_id": None,
+            "user_id": None,
+            "username": "dev-qr-technician",
+            "role": role,
+            "actor": "dev-qr-technician",
+            "auth_mode": "dev_qr_access",
+            "token": None,
+            "permissions": self.security.rbac.permissions_for(role),
+        }
 
     @property
     def dashboard(self):
@@ -245,32 +271,30 @@ class FirmwareAPIHandler(
         token = self._request_token(body, query)
         requested_role = ((body or {}).get("role") or self._query_value(query or {}, "role"))
         requested_actor = ((body or {}).get("actor") or self._query_value(query or {}, "actor"))
-        if self.dev_no_auth and not token:
-            # Explicit open-source development mode. Never enabled by default;
-            # an invalid token is still rejected rather than silently ignored.
-            role = normalise_role(requested_role or "administrator")
-            identity = {
-                "session_id": None,
-                "user_id": None,
-                "username": "dev-local",
-                "role": role,
-                "actor": str(requested_actor or "dev-local")[:120],
-                "auth_mode": "dev_no_auth",
-                "token": None,
-                "permissions": self.security.rbac.permissions_for(role),
-            }
+        resolver = self.identity_client or self.security
+        identity = None
+        if self.qr_dev_access and self._qr_dev_path_allowed():
+            if token:
+                try:
+                    identity = resolver.resolve(
+                        token=token,
+                        role=requested_role,
+                        actor=requested_actor,
+                        allow_legacy=self.identity_client is None,
+                    )
+                except PermissionError:
+                    # Stale browser tokens must not block the development QR workflow.
+                    identity = None
+            if identity is None:
+                identity = self._dev_qr_identity()
         else:
-            resolver = self.identity_client or self.security
             identity = resolver.resolve(
                 token=token,
                 role=requested_role,
                 actor=requested_actor,
                 allow_legacy=self.identity_client is None,
             )
-        if identity.get("auth_mode") == "dev_no_auth":
-            if permission:
-                self.security.rbac.require(identity["role"], permission)
-        elif identity.get("auth_mode") == "legacy_local":
+        if identity.get("auth_mode") == "legacy_local":
             if legacy_enforce and identity["role"] != "administrator":
                 raise PermissionError(
                     "administrator role is required before local user bootstrap"

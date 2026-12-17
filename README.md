@@ -86,12 +86,15 @@ python -m app.api.server --host 127.0.0.1 --port 8765
 ```
 
 The development launchers (`scripts/launch_api.ps1` and `start_penrose.cmd`)
-set `PENROSE_DEV_NO_AUTH=1` and `PENROSE_PHASE24_REMOTE_WORKSTATION=1`, bind to
-all interfaces, and skip email/local sign-in so the UI and QR flow are ready
-immediately. Use `.\scripts\launch_api.ps1 -RequireLogin` when authentication
-is re-enabled. Do not expose this development mode outside a trusted machine
-or LAN. Running `python -m app.api.server` directly keeps normal authentication
-unless those environment variables are set explicitly.
+set `PENROSE_DEPLOYMENT_MODE=development`, `PENROSE_QR_DEV_ACCESS=1` and
+`PENROSE_PHASE24_REMOTE_WORKSTATION=1`, bind to all interfaces, and allow the
+remote-workstation QR and Hardware Intelligence workflows without sign-in as a
+scoped development technician. Administrative and unrelated APIs still require
+authentication. Use `.\scripts\launch_api.ps1 -RequireLogin` to disable this
+development access and require normal sign-in. Do not expose the development
+mode outside a trusted machine or LAN. Running `python -m app.api.server`
+directly keeps normal authentication unless those environment variables are
+set explicitly, and production or unknown deployment modes always fail closed.
 
 Then open `http://127.0.0.1:8765/` (or `/ui`) in a browser. The workspace opens
 on the integrated **Dashboard** tab and also includes Firmware, Hardware

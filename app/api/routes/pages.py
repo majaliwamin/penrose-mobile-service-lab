@@ -67,6 +67,7 @@ class PageRoutes:
         # never rendered into the HTML. It is sent only to the redeem/status endpoints.
         return f"""<!doctype html>
 <html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
+<link rel='icon' href='data:,'>
 <title>Penrose Remote Connect</title>
 <style>
 body{{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0b1220;color:#e5e7eb;margin:0;padding:24px;}}

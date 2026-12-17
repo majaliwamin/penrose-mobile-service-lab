@@ -20,14 +20,17 @@ if ($DataDir -ne "") {
 }
 
 # Open-source development default: ready to use without email/local sign-in,
-# with the Phase 24 remote-workstation QR flow available. Pass -RequireLogin
-# when authentication is re-enabled.
+# with the Phase 24 remote-workstation QR + Hardware Intelligence flow
+# available as a scoped development technician. Pass -RequireLogin to disable
+# the development QR access and require normal sign-in.
 if ($RequireLogin) {
-    $env:PENROSE_DEV_NO_AUTH = "0"
+    $env:PENROSE_DEPLOYMENT_MODE = "production"
+    $env:PENROSE_QR_DEV_ACCESS = "0"
     Write-Host "Authentication mode: sign-in required"
 } else {
-    $env:PENROSE_DEV_NO_AUTH = "1"
-    Write-Host "Authentication mode: DEVELOPMENT NO-LOGIN (administrator for unauthenticated local requests)"
+    $env:PENROSE_DEPLOYMENT_MODE = "development"
+    $env:PENROSE_QR_DEV_ACCESS = "1"
+    Write-Host "Authentication mode: DEVELOPMENT QR ACCESS (remote-workstation QR and Hardware Intelligence only; admin APIs still require sign-in)"
 }
 $env:PENROSE_PHASE24_REMOTE_WORKSTATION = "1"
 

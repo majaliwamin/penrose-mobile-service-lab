@@ -6,19 +6,32 @@ from pathlib import Path
 APP_NAME = "Penrose Mobile Service Lab"
 APP_DATA_DIR_ENV = "PENROSE_DATA_DIR"
 DATABASE_URL_ENV = "PENROSE_DATABASE_URL"
-DEV_NO_AUTH_ENV = "PENROSE_DEV_NO_AUTH"
+DEPLOYMENT_MODE_ENV = "PENROSE_DEPLOYMENT_MODE"
+QR_DEV_ACCESS_ENV = "PENROSE_QR_DEV_ACCESS"
+_TRUTHY = {"1", "true", "yes", "on"}
 
-def dev_no_auth_enabled(environ=None) -> bool:
-    """Whether the explicit open-source development no-login bypass is on.
 
-    This is intended only for local development of a fresh checkout. It must
-    never be enabled on a shared or production installation; when enabled every
-    unauthenticated local request is treated as an administrator.
+def _truthy(value) -> bool:
+    return str(value or "").strip().lower() in _TRUTHY
+
+
+def qr_dev_access_requested(environ=None) -> bool:
+    """Return True only when the explicit QR development opt-in is set."""
+    environ = os.environ if environ is None else environ
+    return _truthy(environ.get(QR_DEV_ACCESS_ENV, ""))
+
+
+def qr_dev_access_enabled(environ=None) -> bool:
+    """Whether unauthenticated QR/workstation development access is active.
+
+    Fail closed: both an explicit non-production deployment mode
+    (``PENROSE_DEPLOYMENT_MODE=development``) and the explicit QR opt-in
+    (``PENROSE_QR_DEV_ACCESS=true``) are required. Production, missing or
+    unknown deployment modes always return False.
     """
     environ = os.environ if environ is None else environ
-    return str(environ.get(DEV_NO_AUTH_ENV, "")).strip().lower() in {
-        "1", "true", "yes", "on"
-    }
+    mode = str(environ.get(DEPLOYMENT_MODE_ENV, "")).strip().lower()
+    return mode == "development" and qr_dev_access_requested(environ)
 
 
 HASH_CHUNK_SIZE = 1024 * 1024

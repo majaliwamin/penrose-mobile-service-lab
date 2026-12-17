@@ -37,11 +37,15 @@ def make_remote(tmp_path, *, enabled=True):
     return service, adb
 
 
-def make_server(tmp_path, monkeypatch, *, enabled=True, dev_no_auth=False):
+def make_server(tmp_path, monkeypatch, *, enabled=True, dev_access=False,
+                deployment_mode="production", identity_client=None):
     monkeypatch.setenv("PENROSE_PHASE24_REMOTE_WORKSTATION", "1" if enabled else "0")
-    monkeypatch.setenv("PENROSE_DEV_NO_AUTH", "1" if dev_no_auth else "0")
     monkeypatch.setenv("PENROSE_SECURITY_TOKEN_TTL_SECONDS", "3600")
-    monkeypatch.setenv("PENROSE_DEPLOYMENT_MODE", "production")
+    if deployment_mode is None:
+        monkeypatch.delenv("PENROSE_DEPLOYMENT_MODE", raising=False)
+    else:
+        monkeypatch.setenv("PENROSE_DEPLOYMENT_MODE", deployment_mode)
+    monkeypatch.setenv("PENROSE_QR_DEV_ACCESS", "1" if dev_access else "0")
     from app.services.remote_workstation.config import RemoteWorkstationConfig
     from app.services.remote_workstation.session import RemoteWorkstationService
     from app.services.remote_workstation.qr import QRConnectService
@@ -73,7 +77,8 @@ def make_server(tmp_path, monkeypatch, *, enabled=True, dev_no_auth=False):
     server = build_server("127.0.0.1", 0, db_path=db_path, diagnostics=diagnostics,
                           repair=repair, quality=quality, security=security,
                           dashboard=dashboard, connectivity=connectivity,
-                          remote=remote, remote_qr=remote_qr)
+                          remote=remote, remote_qr=remote_qr,
+                          identity_client=identity_client)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     host, port = server.server_address
@@ -290,21 +295,154 @@ class TestQRConnectHTTP:
             server.shutdown()
             server.server_close()
 
-    def test_dev_no_auth_allows_qr_without_login(self, tmp_path, monkeypatch):
-        server, base, _remote, _qr, _security = make_server(
-            tmp_path, monkeypatch, dev_no_auth=True
+    def test_dev_qr_access_allows_workflow_without_login(self, tmp_path, monkeypatch):
+        server, base, _remote, qr, security = make_server(
+            tmp_path, monkeypatch, dev_access=True, deployment_mode="development"
         )
         try:
+            # With a real user present, legacy local bootstrap cannot be the
+            # reason these endpoints work.
+            login(base, security, username="devadmin", role="administrator")
             status, created = request_json("POST", base + "/api/remote/qr", {})
             assert status == 201
             assert created["state"] == "pending"
+            assert qr._attempts[created["attempt_id"]].actor == "dev-qr-technician"
             status, _ = request_json("GET", base + "/api/remote/status")
             assert status == 200
-            # an explicitly invalid token is still rejected
+            status, _ = request_json("GET", base + "/api/remote/devices")
+            assert status == 200
+            status, _ = request_json("GET", base + "/api/remote/evidence?limit=20")
+            assert status == 200
+            status, _ = request_json("GET", base + "/api/connectivity/devices")
+            assert status == 200
+            status, _ = request_json("GET", base + "/api/hardware/catalogue")
+            assert status == 200
+            # Stale browser token values must not block the development workflow.
+            status, stale = request_json(
+                "POST", base + "/api/remote/qr", {}, token="stale-browser-token"
+            )
+            assert status == 201
+            assert qr._attempts[stale["attempt_id"]].actor == "dev-qr-technician"
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_dev_qr_access_keeps_valid_role_permissions(self, tmp_path, monkeypatch):
+        server, base, _remote, qr, security = make_server(
+            tmp_path, monkeypatch, dev_access=True, deployment_mode="development"
+        )
+        try:
+            tech_token = login(base, security, username="realtech", role="technician")
+            status, created = request_json(
+                "POST", base + "/api/remote/qr", {}, token=tech_token
+            )
+            assert status == 201
+            # A valid token resolves to the real user instead of the dev identity.
+            assert qr._attempts[created["attempt_id"]].actor == "realtech"
+
+            security.create_user(
+                username="auditor2", password="Passw0rd!123", role="auditor", actor="admin"
+            )
+            status, data = request_json(
+                "POST", base + "/api/auth/login",
+                {"username": "auditor2", "password": "Passw0rd!123"},
+            )
+            assert status == 200
             status, _ = request_json(
-                "POST", base + "/api/remote/qr", {}, token="bad-token"
+                "POST", base + "/api/remote/qr", {}, token=data["token"]
             )
             assert status in (401, 403)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_dev_qr_access_does_not_open_admin_or_unrelated_apis(self, tmp_path, monkeypatch):
+        server, base, _remote, _qr, security = make_server(
+            tmp_path, monkeypatch, dev_access=True, deployment_mode="development"
+        )
+        try:
+            login(base, security, username="devadmin", role="administrator")
+            checks = (
+                ("GET", "/api/admin/capabilities", None),
+                ("GET", "/api/admin/users", None),
+                ("GET", "/api/admin/audit", None),
+                ("GET", "/api/connectivity", None),
+                ("POST", "/api/connectivity/device-diagnostics", {}),
+                ("GET", "/api/dashboard", None),
+                ("GET", "/api/pilot/plans", None),
+            )
+            for method, path, payload in checks:
+                status, body = request_json(method, base + path, payload)
+                assert status in (401, 403), (method, path, status, body)
+            # A stale token does not open unrelated APIs either.
+            status, _ = request_json(
+                "GET", base + "/api/admin/capabilities", token="stale-token"
+            )
+            assert status in (401, 403)
+            status, _ = request_json(
+                "GET", base + "/api/dashboard", token="stale-token"
+            )
+            assert status in (401, 403)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    @pytest.mark.parametrize(
+        "deployment_mode,dev_access",
+        [
+            ("production", True),
+            ("production", False),
+            (None, True),
+            ("staging", True),
+            ("development", False),
+        ],
+    )
+    def test_qr_dev_access_fails_closed(
+        self, tmp_path, monkeypatch, deployment_mode, dev_access
+    ):
+        server, base, _remote, _qr, security = make_server(
+            tmp_path, monkeypatch,
+            dev_access=dev_access, deployment_mode=deployment_mode,
+        )
+        try:
+            login(base, security, username="admin1", role="administrator")
+            status, body = request_json("POST", base + "/api/remote/qr", {})
+            assert status in (401, 403), (deployment_mode, dev_access, status, body)
+            status, _ = request_json("GET", base + "/api/remote/status")
+            assert status in (401, 403)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_dev_qr_access_disabled_with_identity_service(self, tmp_path, monkeypatch):
+        class IdentityStub:
+            def resolve(self, **kwargs):
+                raise PermissionError("authentication is required")
+
+        server, base, _remote, _qr, _security = make_server(
+            tmp_path, monkeypatch, dev_access=True, deployment_mode="development",
+            identity_client=IdentityStub(),
+        )
+        try:
+            status, body = request_json("POST", base + "/api/remote/qr", {})
+            assert status in (401, 403), body
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_connect_page_has_no_favicon_request(self, tmp_path, monkeypatch):
+        server, base, _remote, _qr, _security = make_server(tmp_path, monkeypatch)
+        try:
+            req = urllib.request.Request(base + "/remote/connect/qr-abc?t=token")
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                html = resp.read().decode("utf-8")
+            assert "rel='icon' href='data:,'" in html
+            with urllib.request.urlopen(base + "/remote-workstation", timeout=5) as resp:
+                page = resp.read().decode("utf-8")
+            assert '<link rel="icon" href="data:,">' in page
+            with urllib.request.urlopen(base + "/hardware", timeout=5) as resp:
+                hardware = resp.read().decode("utf-8")
+            assert '<link rel="icon" href="data:,">' in hardware
         finally:
             server.shutdown()
             server.server_close()
@@ -397,6 +535,36 @@ class TestQRConnectHTTP:
         finally:
             server.shutdown()
             server.server_close()
+
+
+class TestQRDevAccessConfig:
+    def test_both_flags_required_and_fail_closed(self):
+        from app.core.config import qr_dev_access_enabled, qr_dev_access_requested
+
+        assert qr_dev_access_requested({}) is False
+        assert qr_dev_access_requested({"PENROSE_QR_DEV_ACCESS": "1"}) is True
+        assert qr_dev_access_enabled({}) is False
+        assert qr_dev_access_enabled({"PENROSE_QR_DEV_ACCESS": "1"}) is False
+        assert qr_dev_access_enabled({
+            "PENROSE_DEPLOYMENT_MODE": "production",
+            "PENROSE_QR_DEV_ACCESS": "1",
+        }) is False
+        assert qr_dev_access_enabled({
+            "PENROSE_DEPLOYMENT_MODE": "staging",
+            "PENROSE_QR_DEV_ACCESS": "true",
+        }) is False
+        assert qr_dev_access_enabled({
+            "PENROSE_DEPLOYMENT_MODE": "development",
+            "PENROSE_QR_DEV_ACCESS": "0",
+        }) is False
+        assert qr_dev_access_enabled({
+            "PENROSE_DEPLOYMENT_MODE": "development",
+            "PENROSE_QR_DEV_ACCESS": "true",
+        }) is True
+        assert qr_dev_access_enabled({
+            "PENROSE_DEPLOYMENT_MODE": "Development",
+            "PENROSE_QR_DEV_ACCESS": "yes",
+        }) is True
 
 
 class TestQRLogging:

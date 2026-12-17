@@ -464,18 +464,32 @@ request from a phone browser on the same reachable network.
 Physical-device QR scan/connect verification: **not performed** (no physical
 Android handset was connected during this change; `adb devices -l` was empty).
 
-### Open-source development access (no email login yet)
+### Development QR access (no email/sign-in yet)
 
-For a fresh local checkout, set `PENROSE_DEV_NO_AUTH=1` before starting the
-server. In this explicit development mode, requests without a session token are
-treated as a local `administrator` identity, so `/ui` and
-`/remote-workstation` work without creating an email/local user. An invalid
-token is still rejected. This bypass is ignored when an external identity
-service is configured.
+For a fresh local checkout, set both `PENROSE_DEPLOYMENT_MODE=development`
+and `PENROSE_QR_DEV_ACCESS=1` before starting the server (the development
+launchers do this for you). In this explicit development mode, unauthenticated
+requests to the remote-workstation/QR API (`/api/remote*`) and the Hardware
+Intelligence workflow (`/api/hardware*` plus the read-only
+`/api/connectivity/devices` evidence route) are handled by a scoped
+`dev-qr-technician` identity (`auth_mode="dev_qr_access"`, role `technician`).
+The dev fallback is disabled when an external identity service is configured.
+Stale browser session cookies/tokens do not block this development workflow;
+valid tokens still resolve to their real role and RBAC permissions still
+apply. A valid token without the required permission (for example an auditor
+trying to create a QR code) is still rejected.
+
+Administrative, diagnostics, dashboard, pilot, repair, quality, maintenance
+and other unrelated APIs are not covered by the fallback and keep their normal
+authentication. The mode fails closed: it is active only when
+`PENROSE_DEPLOYMENT_MODE=development` **and** `PENROSE_QR_DEV_ACCESS` is truthy
+(`1/true/yes/on`). Production, missing or unknown deployment modes ignore the
+QR development flag. The server prints a warning at startup when the dev
+access is active and fails closed when only `PENROSE_QR_DEV_ACCESS` is set.
 
 **Do not enable this on a shared or production installation.** Remove the
-variable (or set it to `0`) when authentication is re-enabled. The server prints
-a warning at startup when the bypass is active.
+variables (or set `PENROSE_QR_DEV_ACCESS=0`, or use
+`.\scripts\launch_api.ps1 -RequireLogin`) when authentication is re-enabled.
 
 ## 9. Testing evidence
 

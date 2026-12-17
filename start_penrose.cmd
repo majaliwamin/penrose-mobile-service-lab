@@ -9,10 +9,12 @@ cd /d "%ROOT%"
 set "PY=%ROOT%.venv\Scripts\python.exe"
 if not exist "%PY%" set "PY=python"
 
-rem Open-source development default: ready without email/local sign-in, with the
-rem Phase 24 remote-workstation QR flow enabled. Remove these two lines (or set
-rem PENROSE_DEV_NO_AUTH=0) when authentication is required later.
-set "PENROSE_DEV_NO_AUTH=1"
+rem Open-source development default: ready without email/local sign-in, with
+rem scoped development access for the remote-workstation QR and Hardware
+rem Intelligence workflows. Remove these lines (or use -RequireLogin via
+rem launch_api.ps1) when authentication is required later.
+set "PENROSE_DEPLOYMENT_MODE=development"
+set "PENROSE_QR_DEV_ACCESS=1"
 set "PENROSE_PHASE24_REMOTE_WORKSTATION=1"
 
 if exist "%ROOT%smtp_settings.cmd" (
@@ -28,7 +30,7 @@ if "%PENROSE_SMTP_USERNAME%"=="" (
 echo Penrose Mobile Service Lab
 echo Project: %ROOT%
 echo Python:  %PY%
-echo Authentication: DEVELOPMENT NO-LOGIN (no sign-in required)
+echo Authentication: DEVELOPMENT QR ACCESS (remote-workstation QR and Hardware Intelligence only; admin APIs still require sign-in)
 echo.
 
 set "LAN_IP="
