@@ -307,7 +307,9 @@ Firewall and network requirements:
 * Both devices on the same LAN/VLAN, with client isolation off.
 * Allow inbound TCP to the Python process on the private network profile. The LAN
   listener port is random per enrollment; the workstation port is usually 8765
-  or 8766.
+  or 8766. Add a separate inbound TCP rule for the workstation port (for example
+  8765) if the phone times out; on Windows this rule fixed a phone timeout even
+  when the program rule was present. Restrict both rules to `LocalSubnet`.
 * `GET /api/remote/status` returns `lan_addresses`, and the QR panel shows the
   URL to use. A `409` says which LAN URL to open when the browser used
   `localhost`.

@@ -48,12 +48,29 @@ class PageRoutes:
         if path == "/ui" or (path == "/" and self._wants_html()):
             self._send_html(self._read_static("index.html", "web UI"))
             return True
+        if path == "/remote-workstation/penrose-agent.apk":
+            self._serve_agent_apk()
+            return True
         page = PAGES.get(path)
         if page is not None:
             filename, label = page
             self._send_html(self._read_static(filename, label))
             return True
         return False
+
+    def _serve_agent_apk(self):
+        """Offer the built Android agent APK to a phone on the same network."""
+        config = getattr(getattr(self, "remote", None), "config", None)
+        if config is None or not getattr(config, "feature_available", False):
+            raise APIError(404, "agent APK is unavailable")
+        apk = getattr(config, "apk_path", None)
+        if apk is None or not apk.is_file():
+            raise APIError(404, "the agent APK is not built")
+        try:
+            body = apk.read_bytes()
+        except OSError as exc:
+            raise APIError(404, "the agent APK is unavailable") from exc
+        self._send_bytes(200, "application/vnd.android.package-archive", body)
 
     def _serve_static_asset(self, path):
         name = path[len("/static/"):]

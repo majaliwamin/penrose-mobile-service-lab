@@ -228,7 +228,9 @@ browser workstation. It is off by default: set
    `PENROSE_WORKSTATION_URL=http://<lan-ip>:8765`). `localhost` is refused for QR
    because the phone cannot reach it.
 3. Tick the authorisation box and press **Connect with QR**. A single-use code
-   valid for 180 seconds appears.
+   valid for 180 seconds appears. The workstation page links to
+   `/remote-workstation/penrose-agent.apk` so the phone can download and install
+   the agent from the same Wi-Fi network.
 4. Scan the code with the phone camera (Android 10 or newer). The Penrose Remote
    Agent app opens, redeems the code, asks for screen-capture consent and
    connects back over the LAN.
@@ -237,8 +239,9 @@ browser workstation. It is off by default: set
    Diagnostics** carries the session into Hardware Intelligence.
 
 Windows firewall and LAN: keep both devices on the same trusted network and
-allow inbound TCP for Python on the private network profile. The LAN listener
-port is random per enrollment. QR-only sessions do not offer ADB-only input,
+allow inbound TCP for Python on the private network profile. Add an inbound TCP
+rule for the workstation port (usually 8765) from the local subnet if the phone
+times out. The LAN listener port is random per enrollment. QR-only sessions do not offer ADB-only input,
 screenshots or screenrecord evidence; use a USB or wireless ADB session for
 those. The QR screen stream uses TLS on the LAN and the agent pins the
 certificate fingerprint in the QR code. The enrollment redemption request uses
