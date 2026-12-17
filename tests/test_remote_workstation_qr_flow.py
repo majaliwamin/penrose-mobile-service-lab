@@ -579,6 +579,8 @@ class _ApiServer:
 
 def test_http_qr_routes_complete_the_full_enrollment_and_handshake(tmp_path, monkeypatch):
     service = make_service(tmp_path)
+    monkeypatch.setenv("PENROSE_ENV", "development")
+    monkeypatch.setenv("PENROSE_QR_DEV_ACCESS", "1")
     monkeypatch.setenv("PENROSE_WORKSTATION_URL", "http://192.168.1.50:8765")
     api = _ApiServer(tmp_path, service)
     try:
