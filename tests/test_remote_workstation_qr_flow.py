@@ -680,7 +680,9 @@ def test_development_workstation_access_works_without_login_after_users_exist(
         # Simulate a configured installation: anonymous legacy access is no
         # longer available once the first user has been created.
         api.server.security.bootstrap_admin(
-            "devadmin", "PenroseDevPassword123", display_name="Development Admin"
+            username="devadmin",
+            password="PenroseDevPassword123",
+            display_name="Development Admin",
         )
         status, payload = api.request("GET", "/api/remote/status")
         assert status == 200
@@ -720,7 +722,9 @@ def test_development_workstation_bypass_fails_closed(
     api = _ApiServer(tmp_path, service)
     try:
         api.server.security.bootstrap_admin(
-            "devadmin", "PenroseDevPassword123", display_name="Development Admin"
+            username="devadmin",
+            password="PenroseDevPassword123",
+            display_name="Development Admin",
         )
         status, payload = api.request("GET", "/api/remote/status")
         assert status == 403
