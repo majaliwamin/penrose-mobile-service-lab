@@ -24,6 +24,7 @@ class FindMyPhoneRoutes:
             return 201, service.pair_agent(
                 pairing_code=body.get("pairing_code"),
                 agent_version=body.get("agent_version", ""),
+                attempt_key=(self.client_address[0] if self.client_address else "unknown"),
             )
         if path == "/api/find-my-phone/agent/heartbeat":
             return 200, service.agent_heartbeat(
