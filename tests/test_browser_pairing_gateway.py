@@ -64,3 +64,53 @@ def test_gateway_rejects_oversized_or_non_json_browser_posts():
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_gateway_requires_and_forwards_bearer_only_for_find_phone_agent_routes():
+    from unittest.mock import patch
+
+    captured = {}
+
+    class FakeResponse:
+        status = 200
+        def read(self, _limit):
+            return b'{"accepted":true}'
+        def getheader(self, _name, default=None):
+            return "application/json"
+
+    class FakeConnection:
+        def __init__(self, *_args, **_kwargs):
+            pass
+        def request(self, method, path, body=None, headers=None):
+            captured.update(method=method, path=path, body=body, headers=headers or {})
+        def getresponse(self):
+            return FakeResponse()
+        def close(self):
+            pass
+
+    server, thread = _start_gateway()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/api/find-my-phone/agent/location"
+        missing = Request(url, data=b"{}", headers={"Content-Type": "application/json"})
+        try:
+            urlopen(missing, timeout=2)
+            assert False, "agent location request without bearer token unexpectedly passed"
+        except HTTPError as exc:
+            assert exc.code == 401
+
+        token = "Bearer " + ("a" * 48)
+        request = Request(
+            url,
+            data=b'{"latitude":-15.7,"longitude":35.0,"location_permission":true}',
+            headers={"Content-Type": "application/json", "Authorization": token},
+        )
+        with patch("scripts.browser_pairing_gateway.http.client.HTTPConnection", FakeConnection):
+            response = urlopen(request, timeout=2)
+            assert json.loads(response.read()) == {"accepted": True}
+        assert captured["method"] == "POST"
+        assert captured["path"] == "/api/find-my-phone/agent/location"
+        assert captured["headers"]["Authorization"] == token
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
