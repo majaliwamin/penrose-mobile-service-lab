@@ -1,8 +1,8 @@
-"""Narrow HTTP gateway for browser-only QR pairing behind an HTTPS tunnel.
+"""Narrow HTTPS-tunnel gateway for browser pairing and opt-in phone services.
 
-Only the mobile consent page and its two bounded pairing POST routes are
-forwarded to the local Penrose API. All other paths and methods are denied.
-The gateway listens on loopback and is intended as the cloudflared origin.
+Only the mobile consent page, single-use QR redemption, and authenticated
+Find My Phone agent routes are forwarded. The full workstation API remains
+private on loopback; every unlisted path and method is denied.
 """
 import http.client
 import ipaddress
