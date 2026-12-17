@@ -46,11 +46,11 @@ class RemoteWorkstationRoutes:
     def _remote_get(self, path, query):
         service = self.remote
         if path == "/api/remote/status":
-            return service.status(self._identity(query=query))
+            return service.status(self._remote_identity(query=query))
         if path == "/api/remote/devices":
-            return service.devices(self._identity(query=query))
+            return service.devices(self._remote_identity(query=query))
         if path == "/api/remote/evidence":
-            identity = self._identity(query=query, permission="diagnostics.view")
+            identity = self._remote_identity(query=query, permission="diagnostics.view")
             limit = self._as_int(
                 self._query_value(query, "limit") or "50", "limit"
             )
@@ -60,18 +60,18 @@ class RemoteWorkstationRoutes:
                 limit=limit,
             )
         if path.startswith("/api/remote/evidence/"):
-            identity = self._identity(query=query, permission="diagnostics.view")
+            identity = self._remote_identity(query=query, permission="diagnostics.view")
             evidence_id = self._remote_part(path, 3)
             return self._remote_evidence_record(identity, evidence_id)
         if path.startswith("/api/remote/sessions/") and self._remote_part(path, 4) == "qr":
-            identity = self._identity(query=query, permission="diagnostics.view")
+            identity = self._remote_identity(query=query, permission="diagnostics.view")
             session_id = self._remote_part(path, 3)
             self.remote._owned(identity, self.remote._session(session_id))
             attempt_id = self._remote_part(path, 5)
             if self._remote_part(path, 6) == "status":
                 return self.remote.enrollment.status(attempt_id, session_id=session_id)
         if path.startswith("/api/remote/sessions/"):
-            identity = self._identity(query=query, permission="diagnostics.view")
+            identity = self._remote_identity(query=query, permission="diagnostics.view")
             session_id = self._remote_part(path, 3)
             action = self._remote_part(path, 4)
             if action == "snapshot":
@@ -93,7 +93,7 @@ class RemoteWorkstationRoutes:
     def _remote_post(self, path, body):
         service = self.remote
         if path == "/api/remote/qr-sessions":
-            identity = self._identity(body=body, permission="diagnostics.run")
+            identity = self._remote_identity(body=body, permission="diagnostics.run")
             session = service.create_qr_session(
                 identity,
                 consent=body.get("consent") is True,
@@ -141,7 +141,7 @@ class RemoteWorkstationRoutes:
                 service.stop(identity, session["session_id"], reason="qr_setup_failed")
                 raise APIError(503, str(exc)) from exc
         if path == "/api/remote/sessions":
-            identity = self._identity(body=body, permission="diagnostics.run")
+            identity = self._remote_identity(body=body, permission="diagnostics.run")
             return 201, service.connect(
                 identity,
                 body.get("device_ref"),
@@ -163,7 +163,7 @@ class RemoteWorkstationRoutes:
         session_id = self._remote_part(path, 3)
         action = self._remote_part(path, 4)
         if action == "qr" and not self._remote_part(path, 5):
-            identity = self._identity(body=body, permission="diagnostics.run")
+            identity = self._remote_identity(body=body, permission="diagnostics.run")
             session = service._session(session_id)
             service._owned(identity, session)
             if session.state not in {"connected", "streaming", "interrupted"}:
@@ -212,7 +212,7 @@ class RemoteWorkstationRoutes:
             except ValueError as exc:
                 raise APIError(503, str(exc)) from exc
         if action == "qr" and self._remote_part(path, 6) == "cancel":
-            identity = self._identity(body=body, permission="diagnostics.run")
+            identity = self._remote_identity(body=body, permission="diagnostics.run")
             try:
                 return 200, service.cancel_qr_enrollment(
                     identity, session_id, self._remote_part(path, 5)
@@ -220,10 +220,10 @@ class RemoteWorkstationRoutes:
             except ValueError as exc:
                 raise APIError(404, str(exc)) from exc
         if action == "start":
-            identity = self._identity(body=body, permission="diagnostics.run")
+            identity = self._remote_identity(body=body, permission="diagnostics.run")
             return 200, service.start(identity, session_id)
         if action in {"stop", "abort"}:
-            identity = self._identity(body=body, permission="diagnostics.run")
+            identity = self._remote_identity(body=body, permission="diagnostics.run")
             reason = str(body.get("reason") or "").strip()[:120]
             if action == "abort":
                 return 200, service.abort(identity, session_id, reason)
@@ -235,26 +235,26 @@ class RemoteWorkstationRoutes:
                 } else "technician_stopped",
             )
         if action == "input":
-            identity = self._identity(body=body, permission="diagnostics.run")
+            identity = self._remote_identity(body=body, permission="diagnostics.run")
             command = body.get("command")
             if not isinstance(command, dict):
                 command = body
             return 200, service.input(identity, session_id, command)
         if action == "stream-ticket":
-            identity = self._identity(body=body, permission="diagnostics.view")
+            identity = self._remote_identity(body=body, permission="diagnostics.view")
             return 200, service.issue_stream_ticket(identity, session_id)
         if action == "screenshot":
-            identity = self._identity(body=body, permission="diagnostics.run")
+            identity = self._remote_identity(body=body, permission="diagnostics.run")
             return 200, service.screenshot(
                 identity, session_id,
                 case_reference=body.get("case_reference"),
                 diagnostic_session_id=body.get("diagnostic_session_id"),
             )
         if action == "record" and self._remote_part(path, 5) == "start":
-            identity = self._identity(body=body, permission="diagnostics.run")
+            identity = self._remote_identity(body=body, permission="diagnostics.run")
             return 200, service.record_start(identity, session_id)
         if action == "record" and self._remote_part(path, 5) == "stop":
-            identity = self._identity(body=body, permission="diagnostics.run")
+            identity = self._remote_identity(body=body, permission="diagnostics.run")
             return 200, service.record_stop(identity, session_id)
         raise APIError(404, f"unknown remote workstation endpoint: {path}")
 
@@ -325,7 +325,7 @@ class RemoteWorkstationRoutes:
 
     def _remote_evidence_file(self, path, query):
         evidence_id = self._remote_part(path, 3)
-        identity = self._identity(query=query, permission="diagnostics.view")
+        identity = self._remote_identity(query=query, permission="diagnostics.view")
         file_path, record = self.remote.evidence_file(identity, evidence_id)
         try:
             data = file_path.read_bytes()

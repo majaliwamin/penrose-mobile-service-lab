@@ -664,3 +664,77 @@ def test_http_qr_routes_complete_the_full_enrollment_and_handshake(tmp_path, mon
         assert status == 200 and stopped["state"] == "stopped"
     finally:
         api.close()
+
+
+def test_development_workstation_access_works_without_login_after_users_exist(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("PENROSE_ENV", "development")
+    monkeypatch.setenv("PENROSE_QR_DEV_ACCESS", "1")
+    monkeypatch.setenv("PENROSE_WORKSTATION_URL", "http://192.168.1.50:8765")
+    service = make_service(tmp_path)
+    api = _ApiServer(tmp_path, service)
+    try:
+        # Simulate a configured installation: anonymous legacy access is no
+        # longer available once the first user has been created.
+        api.server.security.bootstrap_admin(
+            "devadmin", "PenroseDevPassword123", display_name="Development Admin"
+        )
+        status, payload = api.request("GET", "/api/remote/status")
+        assert status == 200
+        assert payload["enabled"] is True
+
+        status, payload = api.request("GET", "/api/remote/evidence?limit=20")
+        assert status == 200
+        assert payload == {"evidence": [], "count": 0}
+
+        status, payload = api.request(
+            "POST", "/api/remote/qr-sessions", {"consent": True}
+        )
+        assert status == 201
+        assert payload["session"]["state"] == "awaiting_device"
+        assert payload["enrollment"]["qr_data_url"].startswith(
+            "data:image/png;base64,"
+        )
+        service.stop(
+            {"actor": "penrose-development-workstation", "role": "technician"},
+            payload["session"]["session_id"],
+            reason="technician_stopped",
+        )
+    finally:
+        api.close()
+
+
+@pytest.mark.parametrize(
+    ("environment", "dev_flag"),
+    [("production", "1"), ("development", "0")],
+)
+def test_development_workstation_bypass_fails_closed(
+    tmp_path, monkeypatch, environment, dev_flag
+):
+    monkeypatch.setenv("PENROSE_ENV", environment)
+    monkeypatch.setenv("PENROSE_QR_DEV_ACCESS", dev_flag)
+    service = make_service(tmp_path)
+    api = _ApiServer(tmp_path, service)
+    try:
+        api.server.security.bootstrap_admin(
+            "devadmin", "PenroseDevPassword123", display_name="Development Admin"
+        )
+        status, payload = api.request("GET", "/api/remote/status")
+        assert status == 403
+        assert "authentication is required" in payload["error"]
+    finally:
+        api.close()
+
+
+def test_favicon_route_returns_svg(tmp_path):
+    service = make_service(tmp_path)
+    api = _ApiServer(tmp_path, service)
+    try:
+        with urllib.request.urlopen(api.base + "/favicon.ico", timeout=5) as response:
+            body = response.read()
+            assert response.status == 200
+            assert response.headers.get_content_type() == "image/svg+xml"
+            assert b"<svg" in body
+    finally:
+        api.close()
