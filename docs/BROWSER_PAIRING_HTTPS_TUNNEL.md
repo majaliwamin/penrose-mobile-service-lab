@@ -58,8 +58,11 @@ service. Heartbeats and location updates use a separate Bearer token. The agent
 rejects non-HTTPS URLs and does not follow redirects. Removing the device
 revokes the token and deletes its stored location history.
 
-The HTTPS gateway exposes only the three narrow agent endpoints needed by that
-flow. It does not expose the owner dashboard, device listing, authentication,
+The HTTPS gateway exposes only the three narrow Find My Phone agent endpoints
+and the single-use Android Agent QR redemption endpoint needed by those flows.
+After redemption, screen capture uses the separately pinned TLS stream listener
+on the workstation's local network; it is not relayed through the temporary
+Cloudflare tunnel. Both devices must be able to reach that local listener. It does not expose the owner dashboard, device listing, authentication,
 ADB or other workstation APIs.
 
 ## Screen viewing and hardware evidence
