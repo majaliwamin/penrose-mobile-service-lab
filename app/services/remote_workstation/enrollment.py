@@ -239,8 +239,9 @@ class BrowserPairingManager:
         query = urlencode({"attempt_id": attempt_id, "token": token})
         url = endpoint.rstrip("/") + "/mobile-connect#" + query
         try:
-            import qrcode
             import io
+
+            import qrcode
             image = qrcode.make(url)
             buffer = io.BytesIO()
             image.save(buffer, format="PNG")
