@@ -19,6 +19,13 @@ ALLOWED = {
     ("GET", "/mobile-connect"),
     ("POST", "/api/remote/browser/redeem"),
     ("POST", "/api/remote/browser/profile"),
+    ("POST", "/api/find-my-phone/agent/pair"),
+    ("POST", "/api/find-my-phone/agent/heartbeat"),
+    ("POST", "/api/find-my-phone/agent/location"),
+}
+AGENT_AUTH_ROUTES = {
+    "/api/find-my-phone/agent/heartbeat",
+    "/api/find-my-phone/agent/location",
 }
 
 
@@ -82,6 +89,12 @@ class BrowserPairingGateway(BaseHTTPRequestHandler):
             if body:
                 headers["Content-Type"] = "application/json"
                 headers["Content-Length"] = str(len(body))
+            if parsed.path in AGENT_AUTH_ROUTES:
+                authorization = self.headers.get("Authorization", "")
+                if not authorization.startswith("Bearer ") or not 32 <= len(authorization) <= 520:
+                    self._deny(401, "a valid paired-agent bearer token is required")
+                    return
+                headers["Authorization"] = authorization
             connection.request(self.command, parsed.path, body=body or None, headers=headers)
             response = connection.getresponse()
             payload = response.read(MAX_BODY_BYTES + 1)
@@ -124,7 +137,7 @@ def main():
     print(
         f"Penrose browser-pairing gateway listening on "
         f"http://{GATEWAY_HOST}:{GATEWAY_PORT}; "
-        f"only /mobile-connect and browser redeem/profile are exposed.",
+        f"only browser pairing and authenticated Find My Phone agent routes are exposed.",
         flush=True,
     )
     try:
