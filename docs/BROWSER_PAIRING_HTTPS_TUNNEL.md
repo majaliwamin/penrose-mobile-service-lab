@@ -17,12 +17,20 @@ must remain on loopback at `127.0.0.1:8765`.
 
 ## Deployment boundary
 
-Use a trusted HTTPS tunnel whose origin is
-`http://127.0.0.1:8766`, **not** the main API port 8765. The public QR origin
-must be set as `PENROSE_WORKSTATION_URL=https://<your-tunnel-hostname>`
-when the main API starts, so QR codes point to the HTTPS tunnel. Quick-tunnel
-hostnames can change; if the hostname changes, restart the API with the new
-value and generate a fresh QR code.
+The Windows convenience launcher starts the gateway, creates a temporary
+Cloudflare Quick Tunnel to `http://127.0.0.1:8766`, captures its HTTPS URL,
+sets `PENROSE_WORKSTATION_URL`, enables the Phase 24 feature flag, and starts
+the API on loopback in the same window:
+
+```powershell
+.\\scripts\\launch_browser_pairing_tunnel.ps1
+```
+
+It requires Python, the project dependencies and the official `cloudflared`
+executable already installed and available on PATH. The launcher does not
+download or install third-party executables. Keep its window open while pairing;
+Ctrl+C stops the API, gateway and tunnel. Each Quick Tunnel URL is temporary,
+so generate a fresh QR code after restarting the launcher.
 
 The gateway is only a transport boundary. Browser pairing still requires an
 authenticated technician to create the pairing session and explicit consent
