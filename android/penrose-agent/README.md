@@ -39,9 +39,12 @@ host input or ADB-based screenshot/recording evidence.
 ## Permissions
 
 `INTERNET`, `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`,
-`FOREGROUND_SERVICE_MEDIA_PROJECTION`, `POST_NOTIFICATIONS`. All are normal
-install-time permissions. There is no location, phone-state, SMS, storage,
-camera or accessibility permission.
+`FOREGROUND_SERVICE_MEDIA_PROJECTION`, `FOREGROUND_SERVICE_LOCATION`,
+`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` and `POST_NOTIFICATIONS`.
+Location permissions are requested only when the owner explicitly starts
+Find My Phone. Denying or revoking location permission prevents location
+reporting; Browser Connect does not request location. There is no phone-state,
+SMS, storage, camera or accessibility permission.
 
 Supported range: Android 10 (API 29) and newer, target API 34. Newer Android
 versions may restrict the sticky battery broadcast; the remaining battery
@@ -83,3 +86,21 @@ For a no-install connection, choose **Browser QR (no app)** instead; that
 separate mode opens `/mobile-connect` and does not require this APK.
 
 The debug signing key is for laboratory sideloading only.
+
+
+## Find My Phone (opt-in)
+
+The launcher activity is **Penrose Find My Phone**. To pair a phone, register
+it from the signed-in Penrose dashboard and enter the one-time eight-digit
+code plus the workstation's HTTPS URL. The code expires after ten minutes and
+pairing attempts are rate-limited. The agent requests Android fine/coarse
+location permission only after the owner initiates pairing. If permission is
+granted, a visible location foreground service reports location at a
+battery-conscious interval. The ongoing Android notification remains visible;
+the owner can stop reporting from the app or Android settings.
+
+The Find My Phone agent uses a distinct bearer token from the screen-capture
+agent. Its HTTPS client rejects non-HTTPS URLs and redirects. Removing the
+device from the owner dashboard revokes the token and deletes stored location
+history. Browser-only QR pairing does not install this APK and does not enable
+location reporting.
