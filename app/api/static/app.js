@@ -252,6 +252,7 @@ const {
   mirrorInput,
   mirrorRenderKeys,
   mirrorBindScreen,
+  mirrorBindControl,
   mirrorSendText,
 } = createMirroring();
 
@@ -685,6 +686,7 @@ $("#mirror-text").addEventListener("keydown", (event) => {
 
 mirrorRenderKeys();
 mirrorBindScreen();
+mirrorBindControl();
 
 $("#dash-activity-all").addEventListener("click", () => {
   showTab("admin");
