@@ -604,7 +604,7 @@ async function createBrowserEnrollment() {
           $("browserStatus").textContent = "Browser paired. Device-reported browser and display profile received: "
             + `${status.profile.platform || "platform not reported"} · ${status.profile.screen_width || "?"} × ${status.profile.screen_height || "?"} · ${status.profile.touch_points ?? "?"} touch points.`;
           clearInterval(state.browserPoll); state.browserPoll = null;
-        } else if (["expired", "superseded"].includes(status.state)) {
+        } else if (["expired", "superseded", "cancelled"].includes(status.state)) {
           $("browserStatus").textContent = `Browser QR ${status.state}. Generate a new code.`;
           $("browserQrImage").removeAttribute("src");
           clearInterval(state.browserPoll); state.browserPoll = null;
