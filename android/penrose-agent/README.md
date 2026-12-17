@@ -104,3 +104,5 @@ agent. Its HTTPS client rejects non-HTTPS URLs and redirects. Removing the
 device from the owner dashboard revokes the token and deletes stored location
 history. Browser-only QR pairing does not install this APK and does not enable
 location reporting.
+
+If a temporary Cloudflare Quick Tunnel URL changes, enter the new HTTPS URL in the app and tap **Save HTTPS server URL and reconnect**. The existing paired token is retained; you do not need to register a new device or generate another pairing code.
