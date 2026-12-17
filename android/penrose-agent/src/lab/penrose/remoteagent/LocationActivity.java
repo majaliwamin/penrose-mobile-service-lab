@@ -18,7 +18,6 @@ import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
-import java.net.HttpURLConnection;
 import java.net.URL;
 import javax.net.ssl.HttpsURLConnection;
 import java.nio.charset.StandardCharsets;
@@ -70,6 +69,11 @@ public final class LocationActivity extends Activity {
         root.addView(pair);
         pair.setOnClickListener(v -> pair());
 
+        Button updateServer = new Button(this);
+        updateServer.setText("Save HTTPS server URL and reconnect");
+        root.addView(updateServer);
+        updateServer.setOnClickListener(v -> updateServerUrl());
+
         Button stop = new Button(this);
         stop.setText("Stop location reporting");
         root.addView(stop);
@@ -87,22 +91,52 @@ public final class LocationActivity extends Activity {
         setContentView(root);
     }
 
-    private void pair() {
+    private String validatedServerUrl() throws Exception {
         String base = serverInput.getText().toString().trim().replaceAll("/+$", "");
-        String code = codeInput.getText().toString().trim();
+        URL server = new URL(base);
+        if (!"https".equalsIgnoreCase(server.getProtocol())
+                || server.getHost().isEmpty()
+                || server.getUserInfo() != null
+                || server.getQuery() != null
+                || server.getRef() != null) {
+            throw new IllegalArgumentException("Use a valid HTTPS address of your Penrose server.");
+        }
+        return base;
+    }
+
+    private void updateServerUrl() {
         try {
-            URL server = new URL(base);
-            if (!"https".equalsIgnoreCase(server.getProtocol())
-                    || server.getHost().isEmpty()
-                    || server.getUserInfo() != null
-                    || server.getQuery() != null
-                    || server.getRef() != null) {
-                throw new IllegalArgumentException("Invalid HTTPS server URL.");
+            String base = validatedServerUrl();
+            SharedPreferences prefs = getSharedPreferences("penrose_find_phone", MODE_PRIVATE);
+            String token = prefs.getString("agent_token", "");
+            if (token.isEmpty()) {
+                status.setText("Pair this phone first. A saved pairing is required to reconnect.");
+                return;
             }
+            prefs.edit().putString("server_url", base).apply();
+            stopService(new Intent(this, LocationService.class));
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED
+                    || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED) {
+                startLocationService();
+            } else {
+                status.setText("HTTPS server URL saved. Grant location permission to resume reporting.");
+            }
+        } catch (Exception invalidUrl) {
+            status.setText(safeMessage(invalidUrl));
+        }
+    }
+
+    private void pair() {
+        String base;
+        try {
+            base = validatedServerUrl();
         } catch (Exception invalidUrl) {
             status.setText("Use a valid HTTPS address of your Penrose server.");
             return;
         }
+        String code = codeInput.getText().toString().trim();
         if (!code.matches("[0-9]{8}")) {
             status.setText("Enter the eight-digit code shown in your Penrose account.");
             return;
