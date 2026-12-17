@@ -190,13 +190,35 @@ class FindMyPhoneService:
             db.execute("DELETE FROM find_my_phone_devices WHERE id=?", (str(device_id),))
         return {"removed": True, "device_id": str(device_id)}
 
-    def pair_agent(self, *, pairing_code, agent_version=""):
+    def pair_agent(self, *, pairing_code, agent_version="", attempt_key="unknown"):
         code = str(pairing_code or "").strip()
         if len(code) != 8 or not code.isdigit():
             raise FindMyPhoneError("Enter the eight-digit pairing code shown in Penrose.")
         now = int(time.time())
+        key = self._hash(str(attempt_key or "unknown")[:200])
+        # Commit failed attempts before validating the code so an invalid code
+        # cannot roll back the rate limit.
+        with self._connection() as db:
+            row = db.execute(
+                "SELECT window_started_at, attempts FROM find_my_phone_pair_attempts WHERE attempt_key=?",
+                (key,),
+            ).fetchone()
+            if row and now - row["window_started_at"] < self.PAIRING_ATTEMPT_WINDOW_SECONDS:
+                if row["attempts"] >= self.PAIRING_ATTEMPT_LIMIT:
+                    raise FindMyPhoneError("Too many pairing attempts. Wait ten minutes and generate a fresh code.")
+                db.execute(
+                    "UPDATE find_my_phone_pair_attempts SET attempts=attempts+1 WHERE attempt_key=?",
+                    (key,),
+                )
+            else:
+                db.execute("""
+                    INSERT INTO find_my_phone_pair_attempts(attempt_key, window_started_at, attempts)
+                    VALUES (?, ?, 1)
+                    ON CONFLICT(attempt_key) DO UPDATE SET
+                        window_started_at=excluded.window_started_at, attempts=1
+                """, (key, now))
         token = secrets.token_urlsafe(36)
-        with self._connect() as db:
+        with self._connection() as db:
             row = db.execute(
                 "SELECT id FROM find_my_phone_devices WHERE pairing_code_hash=? AND pairing_expires_at>=?",
                 (self._hash(code), now),
@@ -209,6 +231,7 @@ class FindMyPhoneService:
                     agent_token_hash=?, agent_version=?, last_seen_at=?, updated_at=?
                 WHERE id=?
             """, (self._hash(token), str(agent_version or "")[:40], now, now, row["id"]))
+            db.execute("DELETE FROM find_my_phone_pair_attempts WHERE attempt_key=?", (key,))
         return {"paired": True, "device_id": row["id"], "agent_token": token}
 
     def record_location(self, *, agent_token, latitude, longitude, accuracy=None,
