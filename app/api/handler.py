@@ -447,7 +447,7 @@ class FirmwareAPIHandler(
             return self._post_hardware(path, body)
         if path == "/api/intelligence/chat":
             return self._post_intelligence(path, body)
-        if path == "/api/mirror/input":
+        if path in {"/api/mirror/input", "/api/mirror/control"}:
             return self._post_mirror_input(path, body)
 
         permission = self._permission_for_post(path)
