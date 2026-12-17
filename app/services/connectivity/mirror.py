@@ -47,6 +47,7 @@ SAFE_TEXT = re.compile(r"[A-Za-z0-9 .,!?@#_+/:-]")
 MAX_TEXT_LENGTH = 120
 ACTION_WINDOW_SECONDS = 10
 MAX_ACTIONS_PER_WINDOW = 120
+CONTROL_GRANT_TTL_SECONDS = 900
 
 
 class MirrorUnavailable(RuntimeError):
@@ -63,6 +64,7 @@ class DeviceMirrorService:
     def __init__(self, connectivity):
         self.connectivity = connectivity
         self._actions: dict[tuple[str, str], list[float]] = {}
+        self._control_grants: dict[tuple[str, str], float] = {}
 
     # ----------------------------------------------------------------- helpers
     def _adb(self):
@@ -119,6 +121,43 @@ class DeviceMirrorService:
             )
         recent.append(now)
         self._actions[key] = recent
+
+    def control(self, identity, payload=None):
+        """Grant or revoke a short-lived, explicit per-device input permission."""
+        payload = payload if isinstance(payload, dict) else {}
+        serial = self._serial(payload.get("serial"))
+        enabled = payload.get("enabled")
+        if not isinstance(enabled, bool):
+            raise MirrorRequestError("enabled must be a boolean")
+        actor = self._identity(identity)["actor"]
+        key = (actor, serial)
+        if enabled:
+            if payload.get("consent") is not True:
+                raise MirrorRequestError("explicit control consent is required")
+            self._require(identity, "input")
+            self._control_grants[key] = time.monotonic() + CONTROL_GRANT_TTL_SECONDS
+            self._record(
+                "control_enable", identity, "success", target=serial,
+                consent=True, ttl_seconds=CONTROL_GRANT_TTL_SECONDS,
+            )
+            return {"control_enabled": True, "expires_in": CONTROL_GRANT_TTL_SECONDS,
+                    "serial_masked": self._mask(serial)}
+        self._control_grants.pop(key, None)
+        self._record("control_disable", identity, "success", target=serial)
+        return {"control_enabled": False, "serial_masked": self._mask(serial)}
+
+    def _require_control_grant(self, identity, serial):
+        key = (self._identity(identity)["actor"], serial)
+        expiry = self._control_grants.get(key)
+        if expiry is None or time.monotonic() >= expiry:
+            self._control_grants.pop(key, None)
+            self._record(
+                "input", identity, "blocked", target=serial,
+                reason="explicit_control_consent_required",
+            )
+            raise PermissionError(
+                "touch, keyboard and text input are disabled until explicitly enabled for this device session"
+            )
 
     def _run(self, serial, args, *, timeout=15, binary=False):
         command = [self._adb(), "-s", serial, *[str(arg) for arg in args]]
@@ -220,6 +259,7 @@ class DeviceMirrorService:
         self._require(identity, "input")
         payload = payload if isinstance(payload, dict) else {}
         serial = self._serial(payload.get("serial"))
+        self._require_control_grant(identity, serial)
         action = str(payload.get("action") or "").strip().lower()
         self._throttle(identity, serial)
         args = ["shell", "input"] + self._input_args(action, payload)
