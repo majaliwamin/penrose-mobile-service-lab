@@ -5,6 +5,7 @@ forwarded to the local Penrose API. All other paths and methods are denied.
 The gateway listens on loopback and is intended as the cloudflared origin.
 """
 import http.client
+import ipaddress
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -95,6 +96,12 @@ class BrowserPairingGateway(BaseHTTPRequestHandler):
                     self._deny(401, "a valid paired-agent bearer token is required")
                     return
                 headers["Authorization"] = authorization
+            if parsed.path == "/api/find-my-phone/agent/pair":
+                forwarded_ip = self.headers.get("CF-Connecting-IP", "").strip()
+                try:
+                    headers["X-Penrose-Client-IP"] = str(ipaddress.ip_address(forwarded_ip))
+                except ValueError:
+                    pass
             connection.request(self.command, parsed.path, body=body or None, headers=headers)
             response = connection.getresponse()
             payload = response.read(MAX_BODY_BYTES + 1)
