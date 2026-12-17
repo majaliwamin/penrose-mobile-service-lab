@@ -142,6 +142,40 @@ class RemoteWorkstationRoutes:
                 )
             except ValueError as exc:
                 raise APIError(503, str(exc)) from exc
+        if path == "/api/remote/browser-sessions":
+            identity = self._remote_identity(body=body, permission="diagnostics.run")
+            session = service.create_qr_session(
+                identity,
+                consent=body.get("consent") is True,
+                case_reference=body.get("case_reference"),
+                diagnostic_session_id=body.get("diagnostic_session_id"),
+            )
+            endpoint = os.environ.get("PENROSE_WORKSTATION_URL", "").strip().rstrip("/")
+            if not endpoint:
+                host = self.headers.get("Host", "").strip()
+                if not host or any(ch in host for ch in "\\r\\n/\\\\"):
+                    service.stop(identity, session["session_id"], reason="qr_setup_failed")
+                    raise APIError(400, "invalid workstation Host header")
+                endpoint = "https://" + host
+            parsed = urlsplit(endpoint)
+            if parsed.scheme != "https" or not parsed.hostname:
+                service.stop(identity, session["session_id"], reason="qr_setup_failed")
+                raise APIError(400, "browser QR pairing requires a valid HTTPS workstation URL")
+            try:
+                address = ipaddress.ip_address(parsed.hostname)
+                if address.is_loopback or address.is_unspecified:
+                    raise APIError(409, "browser QR pairing requires a reachable HTTPS hostname")
+            except ValueError:
+                if parsed.hostname.lower() == "localhost":
+                    raise APIError(409, "browser QR pairing requires a reachable HTTPS hostname")
+            try:
+                enrollment = service.browser_pairing.create(
+                    session_id=session["session_id"], endpoint=endpoint
+                )
+                return 201, {"session": session, "enrollment": enrollment}
+            except ValueError as exc:
+                service.stop(identity, session["session_id"], reason="qr_setup_failed")
+                raise APIError(503, str(exc)) from exc
         if path == "/api/remote/qr-sessions":
             identity = self._remote_identity(body=body, permission="diagnostics.run")
             session = service.create_qr_session(
