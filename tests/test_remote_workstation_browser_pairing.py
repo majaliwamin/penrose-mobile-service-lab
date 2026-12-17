@@ -1,0 +1,74 @@
+"""Security and lifecycle tests for browser-only QR pairing."""
+import pytest
+
+from app.services.remote_workstation.enrollment import BrowserPairingManager, EnrollmentError
+
+
+def test_browser_pairing_is_https_single_use_and_separate_from_agent_tokens():
+    manager = BrowserPairingManager()
+    enrollment = manager.create(
+        session_id="rs-browser-test",
+        endpoint="https://penrose.example",
+    )
+    assert enrollment["browser_url"].startswith("https://penrose.example/mobile-connect?")
+    assert enrollment["qr_data_url"].startswith("data:image/png;base64,")
+    assert "stream_token" not in enrollment
+    payload = dict(
+        item.split("=", 1)
+        for item in enrollment["browser_url"].split("?", 1)[1].split("&")
+    )
+    from urllib.parse import unquote_plus
+    query = {key: unquote_plus(value) for key, value in payload.items()}
+    paired = manager.redeem(attempt_id=enrollment["attempt_id"], token=query["token"])
+    assert paired["state"] == "paired"
+    assert "session_token" not in paired
+    with pytest.raises(EnrollmentError):
+        manager.redeem(attempt_id=enrollment["attempt_id"], token=query["token"])
+
+
+def test_browser_pairing_requires_https():
+    manager = BrowserPairingManager()
+    with pytest.raises(EnrollmentError):
+        manager.create(session_id="rs-http", endpoint="http://192.168.1.50:8765")
+
+
+def test_browser_profile_requires_pairing_and_is_bounded():
+    manager = BrowserPairingManager()
+    enrollment = manager.create(session_id="rs-profile", endpoint="https://penrose.example")
+    from urllib.parse import parse_qs, urlsplit
+    query = parse_qs(urlsplit(enrollment["browser_url"]).query)
+    attempt_id, token = enrollment["attempt_id"], query["token"][0]
+    paired = manager.redeem(attempt_id=attempt_id, token=token)
+    profile = manager.report(
+        attempt_id=attempt_id,
+        browser_token=paired["browser_token"],
+        profile={
+            "user_agent": "A" * 500,
+            "platform": "Android",
+            "screen_width": 412,
+            "screen_height": 915,
+            "hardware_concurrency": 9999,
+            "touch_points": 10,
+        },
+    )
+    assert profile["profile"]["user_agent"] == "A" * 300
+    assert profile["profile"]["screen_width"] == 412
+    assert profile["profile"]["hardware_concurrency"] is None
+    assert profile["profile"]["touch_points"] == 10
+    with pytest.raises(EnrollmentError):
+        manager.report(
+            attempt_id=attempt_id,
+            browser_token="wrong-token",
+            profile={"platform": "Android"},
+        )
+
+
+def test_browser_pairing_attempt_expires():
+    now = [100.0]
+    manager = BrowserPairingManager(clock=lambda: now[0])
+    enrollment = manager.create(session_id="rs-expire", endpoint="https://penrose.example")
+    from urllib.parse import parse_qs, urlsplit
+    token = parse_qs(urlsplit(enrollment["browser_url"]).query)["token"][0]
+    now[0] += 301
+    with pytest.raises(EnrollmentError):
+        manager.redeem(attempt_id=enrollment["attempt_id"], token=token)
