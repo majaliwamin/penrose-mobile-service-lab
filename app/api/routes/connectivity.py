@@ -50,8 +50,10 @@ class ConnectivityRoutes:
             raise APIError(404, f"unknown connectivity endpoint: {path}")
 
     def _post_mirror_input(self, path, body):
-        if path == "/api/mirror/input":
+        if path in {"/api/mirror/input", "/api/mirror/control"}:
             identity = self._connectivity_identity(body=body, action="input")
+            if path == "/api/mirror/control":
+                return 200, self.mirror.control(identity, body)
             return 200, self.mirror.input(identity, body)
         return None
 
