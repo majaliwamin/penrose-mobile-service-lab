@@ -260,7 +260,7 @@ class FindMyPhoneService:
             raise FindMyPhoneError("Location timestamp is outside the accepted seven-day window.")
         with self._connect() as db:
             row = db.execute(
-                "SELECT id FROM find_my_phone_devices WHERE agent_token_hash=? AND status='paired'",
+                "SELECT id FROM find_my_phone_devices WHERE agent_token_hash=? AND status IN ('paired', 'online')",
                 (self._hash(token),),
             ).fetchone()
             if not row:
