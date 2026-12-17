@@ -29,6 +29,7 @@ PAGES = {
     "/dead-phone": ("dead_phone.html", "dead-phone laboratory UI"),
     "/hardware": ("hardware.html", "hardware intelligence UI"),
     "/remote-workstation": ("remote_workstation.html", "remote workstation UI"),
+    "/mobile-connect": ("mobile_connect.html", "browser-based mobile pairing"),
 }
 
 
@@ -45,6 +46,19 @@ class PageRoutes:
     def _serve_page(self, method, path):
         if method != "GET":
             return False
+        if path == "/favicon.ico":
+            # A small inline SVG avoids a missing-file request and keeps the
+            # application icon available without exposing arbitrary static paths.
+            icon = (
+                b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+                b'<rect width="64" height="64" rx="13" fill="#17212b"/>'
+                b'<path d="M17 12h19c10 0 16 6 16 15S46 43 36 43H28v9H17z" '
+                b'fill="#42d6c5"/>'
+                b'<path d="M28 22v11h8c4 0 6-2 6-6s-2-5-6-5z" fill="#17212b"/>'
+                b'</svg>'
+            )
+            self._send_bytes(200, "image/svg+xml; charset=utf-8", icon)
+            return True
         if path == "/ui" or (path == "/" and self._wants_html()):
             self._send_html(self._read_static("index.html", "web UI"))
             return True
