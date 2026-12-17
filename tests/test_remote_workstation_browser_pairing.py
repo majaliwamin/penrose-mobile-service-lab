@@ -17,9 +17,9 @@ def test_browser_pairing_is_https_single_use_and_separate_from_agent_tokens():
         item.split("=", 1)
         for item in enrollment["browser_url"].split("?", 1)[1].split("&")
     )
-    from urllib.parse import unquote_plus
-    query = {key: unquote_plus(value) for key, value in payload.items()}
-    paired = manager.redeem(attempt_id=enrollment["attempt_id"], token=query["token"])
+    from urllib.parse import parse_qs, urlsplit
+    query = parse_qs(urlsplit(enrollment["browser_url"]).fragment)
+    paired = manager.redeem(attempt_id=enrollment["attempt_id"], token=query["token"][0])
     assert paired["state"] == "paired"
     assert "session_token" not in paired
     with pytest.raises(EnrollmentError):
@@ -36,7 +36,7 @@ def test_browser_profile_requires_pairing_and_is_bounded():
     manager = BrowserPairingManager()
     enrollment = manager.create(session_id="rs-profile", endpoint="https://penrose.example")
     from urllib.parse import parse_qs, urlsplit
-    query = parse_qs(urlsplit(enrollment["browser_url"]).query)
+    query = parse_qs(urlsplit(enrollment["browser_url"]).fragment)
     attempt_id, token = enrollment["attempt_id"], query["token"][0]
     paired = manager.redeem(attempt_id=attempt_id, token=token)
     profile = manager.report(
