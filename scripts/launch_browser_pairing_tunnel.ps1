@@ -24,6 +24,10 @@ $gatewayProcess = $null
 $tunnelProcess = $null
 $oldWorkstationUrl = $env:PENROSE_WORKSTATION_URL
 $oldFeatureFlag = $env:PENROSE_PHASE24_REMOTE_WORKSTATION
+$oldApiEnv = $env:PENROSE_ENV
+$oldQrDevAccess = $env:PENROSE_QR_DEV_ACCESS
+$oldGatewayPort = $env:PENROSE_BROWSER_GATEWAY_PORT
+$oldGatewayUpstreamPort = $env:PENROSE_BROWSER_GATEWAY_UPSTREAM_PORT
 
 try {
     $env:PENROSE_BROWSER_GATEWAY_PORT = "$GatewayPort"
@@ -78,7 +82,9 @@ finally {
     }
     if ($null -eq $oldWorkstationUrl) { Remove-Item Env:PENROSE_WORKSTATION_URL -ErrorAction SilentlyContinue } else { $env:PENROSE_WORKSTATION_URL = $oldWorkstationUrl }
     if ($null -eq $oldFeatureFlag) { Remove-Item Env:PENROSE_PHASE24_REMOTE_WORKSTATION -ErrorAction SilentlyContinue } else { $env:PENROSE_PHASE24_REMOTE_WORKSTATION = $oldFeatureFlag }
-    Remove-Item Env:PENROSE_BROWSER_GATEWAY_PORT -ErrorAction SilentlyContinue
-    Remove-Item Env:PENROSE_BROWSER_GATEWAY_UPSTREAM_PORT -ErrorAction SilentlyContinue
+    if ($null -eq $oldGatewayPort) { Remove-Item Env:PENROSE_BROWSER_GATEWAY_PORT -ErrorAction SilentlyContinue } else { $env:PENROSE_BROWSER_GATEWAY_PORT = $oldGatewayPort }
+    if ($null -eq $oldGatewayUpstreamPort) { Remove-Item Env:PENROSE_BROWSER_GATEWAY_UPSTREAM_PORT -ErrorAction SilentlyContinue } else { $env:PENROSE_BROWSER_GATEWAY_UPSTREAM_PORT = $oldGatewayUpstreamPort }
+    if ($null -eq $oldApiEnv) { Remove-Item Env:PENROSE_ENV -ErrorAction SilentlyContinue } else { $env:PENROSE_ENV = $oldApiEnv }
+    if ($null -eq $oldQrDevAccess) { Remove-Item Env:PENROSE_QR_DEV_ACCESS -ErrorAction SilentlyContinue } else { $env:PENROSE_QR_DEV_ACCESS = $oldQrDevAccess }
     Remove-Item $logRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
