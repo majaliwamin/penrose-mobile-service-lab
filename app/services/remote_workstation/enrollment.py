@@ -237,7 +237,7 @@ class BrowserPairingManager:
                     old.state = "superseded"
             self._attempts[attempt_id] = attempt
         query = urlencode({"attempt_id": attempt_id, "token": token})
-        url = endpoint.rstrip("/") + "/mobile-connect?" + query
+        url = endpoint.rstrip("/") + "/mobile-connect#" + query
         try:
             import qrcode
             import io
