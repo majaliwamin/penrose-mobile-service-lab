@@ -2,8 +2,8 @@
 import json
 import threading
 from http.server import ThreadingHTTPServer
-from urllib.request import Request, urlopen
 from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 from scripts.browser_pairing_gateway import BrowserPairingGateway
 
