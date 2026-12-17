@@ -21,6 +21,7 @@
  const params=new URLSearchParams(location.hash.slice(1)),attemptId=params.get("attempt_id")||"",token=params.get("token")||"",button=document.getElementById("pair"),status=document.getElementById("status");
  const say=m=>{status.textContent=m};
  if(!/^[0-9a-f-]{36}$/i.test(attemptId)||token.length<32){button.disabled=true;say("This pairing link is incomplete or invalid. Ask the technician to generate a new QR code.");return}
+ history.replaceState(null,"",location.pathname);
  button.addEventListener("click",async()=>{
   button.disabled=true;say("Securing browser session…");
   try{
