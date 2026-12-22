@@ -29,6 +29,9 @@ import threading
 import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from app.core.config import data_dir
 
 from .validation import (
     ConnectivityValidationError,
@@ -47,6 +50,8 @@ PROBE_CHUNK = 1500
 PROBE_BUDGET_SECONDS = 25.0
 QUICK_PORTS = (5555, 5556)
 MAX_QUICK_ATTEMPTS = 2
+PORT_CACHE_NAME = "remote_ports.json"
+PORT_CACHE_LIMIT = 50
 ADB_CNXN = 0x4E584E43
 ADB_AUTH = 0x48545541
 MAX_PAIR_ATTEMPTS = 6
@@ -147,6 +152,49 @@ def parse_tailscale_status(text):
             "online": bool(own.get("Online", True)),
         }
     return {"self": self_info, "peers": peers}
+
+
+def default_cache_path(connectivity):
+    """Return the file that keeps one ADB port for each private address."""
+    db_path = getattr(connectivity, "db_path", None)
+    if db_path:
+        return Path(db_path).parent / PORT_CACHE_NAME
+    return data_dir() / PORT_CACHE_NAME
+
+
+def load_port_cache(path):
+    """Read the saved ports. A missing or broken file gives an empty map."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    ports = data.get("ports") if isinstance(data, dict) else None
+    if not isinstance(ports, dict):
+        return {}
+    clean = {}
+    for host, value in ports.items():
+        try:
+            port = int(value)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(host, str) and host.strip() and 1 <= port <= 65535:
+            clean[host.strip()] = port
+    return clean
+
+
+def save_port_cache(path, ports):
+    """Write the saved ports. The write is atomic and never raises."""
+    path = Path(path)
+    kept = list(ports.items())[-PORT_CACHE_LIMIT:]
+    payload = {"version": 1, "ports": dict(kept)}
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_name(path.name + ".tmp")
+        temp.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+        temp.replace(path)
+    except OSError:
+        return False
+    return True
 
 
 def format_endpoint(host, port):
@@ -252,12 +300,14 @@ class RemoteAccessService:
     """Find a phone on a private network and connect ADB to it."""
 
     def __init__(self, connectivity, probe=None, which=find_tailscale,
-                 handshake=None):
+                 handshake=None, cache_path=None):
         self.connectivity = connectivity
         self._probe = probe or probe_ports
         self._which = which
         self._handshake = handshake or looks_like_adb
+        self._cache_path = Path(cache_path) if cache_path else default_cache_path(connectivity)
         self._ports: dict[str, int] = {}
+        self._ports_loaded = False
         self._seen: set[int] = set()
         self._last_scan: dict = {}
         self._lock = threading.Lock()
@@ -390,8 +440,24 @@ class RemoteAccessService:
             state["seconds"] = round(time.monotonic() - started, 1)
         return state
 
+    def _load_ports(self):
+        """Read the saved ports once, so a restart keeps the fast path."""
+        if self._ports_loaded:
+            return
+        self._ports_loaded = True
+        for host, port in load_port_cache(self._cache_path).items():
+            self._ports.setdefault(host, port)
+            self._seen.add(port)
+
+    def _remember(self, host, port):
+        """Keep the port that worked for this address, and save it."""
+        self._ports[host] = int(port)
+        self._seen.add(int(port))
+        save_port_cache(self._cache_path, self._ports)
+
     def _quick_ports(self, host):
         """Ports worth a direct try before the wide search."""
+        self._load_ports()
         ports = []
         remembered = self._ports.get(host)
         if remembered:
@@ -474,8 +540,7 @@ class RemoteAccessService:
             outcome = self._connect_port(identity, host, value)
             attempts.append(outcome)
             if outcome["success"]:
-                self._ports[host] = value
-                self._seen.add(value)
+                self._remember(host, value)
                 self._progress_set(
                     active=False, phase="done", host=host,
                     message=f"Connected on port {value}.",
@@ -510,8 +575,7 @@ class RemoteAccessService:
             outcome = self._connect_port(identity, host, value)
             attempts.append(outcome)
             if outcome["success"]:
-                self._ports[host] = value
-                self._seen.add(value)
+                self._remember(host, value)
                 self._progress_set(
                     active=False, phase="done", host=host,
                     message=f"Connected on port {value}.",
@@ -574,14 +638,16 @@ class RemoteAccessService:
                 budget_seconds=None):
         """Find the ADB port on a private address and connect to it."""
         self._require(identity, "run")
+        self._load_ports()
         host, wanted = self._target(peer, endpoint)
         self._search_started = time.monotonic()
         if port:
             wanted = validate_port(port, minimum=1)
         if wanted:
             attempt = self._connect_port(identity, host, wanted)
-            self._ports[host] = wanted
             success = attempt["success"]
+            if success:
+                self._remember(host, wanted)
             self._record(
                 "connect", identity, "success" if success else "failed",
                 target=mask_endpoint(format_endpoint(host, wanted)), port=wanted,
@@ -626,6 +692,7 @@ class RemoteAccessService:
              port=None, budget_seconds=None):
         """Pair and connect over the private network with the phone's code."""
         self._require(identity, "run")
+        self._load_ports()
         code = validate_pairing_code(pairing_code)
         host, wanted = self._target(peer, endpoint)
         self._search_started = time.monotonic()
@@ -711,10 +778,13 @@ __all__ = [
     "SETUP_STEPS",
     "RemoteAccessError",
     "RemoteAccessService",
+    "default_cache_path",
     "find_tailscale",
     "format_endpoint",
+    "load_port_cache",
     "mask_ip",
     "parse_tailscale_status",
     "probe_ports",
+    "save_port_cache",
     "scan_allowed",
 ]

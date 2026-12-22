@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import socket
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -11,10 +12,13 @@ import pytest
 from app.services.connectivity.remote import (
     RemoteAccessError,
     RemoteAccessService,
+    default_cache_path,
     format_endpoint,
+    load_port_cache,
     mask_ip,
     parse_tailscale_status,
     probe_ports,
+    save_port_cache,
     scan_allowed,
 )
 
@@ -37,6 +41,13 @@ STATUS = {
         },
     },
 }
+
+
+@pytest.fixture(autouse=True)
+def _tmp_data_dir(tmp_path, monkeypatch):
+    """Keep the saved port file out of the real data folder."""
+    monkeypatch.setenv("PENROSE_DATA_DIR", str(tmp_path / "data"))
+    return tmp_path
 
 
 class FakeRBAC:
@@ -244,3 +255,54 @@ def test_pair_uses_the_six_digit_code_and_never_stores_it():
     assert result["success"] is True
     assert ("pair", "10.0.0.5:40001") in connectivity.calls
     assert "123456" not in json.dumps(connectivity.records, default=str)
+
+
+def test_the_remembered_port_survives_a_restart(tmp_path):
+    cache = tmp_path / "remote_ports.json"
+    devices = "List of devices attached\n10.0.0.5:43095\tdevice\n"
+    first = FakeConnectivity(devices=devices)
+    service = RemoteAccessService(
+        first, cache_path=cache,
+        probe=lambda host, **kwargs: pytest.fail("no search"),
+    )
+    assert service.connect(endpoint="10.0.0.5:43095")["success"] is True
+    assert json.loads(cache.read_text(encoding="utf-8"))["ports"] == {"10.0.0.5": 43095}
+
+    second = FakeConnectivity(devices=devices)
+    restarted = RemoteAccessService(
+        second, cache_path=cache,
+        probe=lambda host, **kwargs: pytest.fail("no search after a restart"),
+    )
+    result = restarted.connect(endpoint="10.0.0.5")
+    assert result["success"] is True
+    assert result["port"] == 43095
+    assert ("connect", "10.0.0.5:43095") in second.calls
+
+
+def test_one_port_is_kept_for_each_private_address(tmp_path):
+    cache = tmp_path / "ports.json"
+    save_port_cache(cache, {"10.0.0.5": 43095, "10.0.0.6": 5555})
+    assert load_port_cache(cache) == {"10.0.0.5": 43095, "10.0.0.6": 5555}
+
+    save_port_cache(cache, {"10.0.0.5": 40001, "10.0.0.6": 5555})
+    assert load_port_cache(cache) == {"10.0.0.5": 40001, "10.0.0.6": 5555}
+
+
+def test_a_broken_port_cache_file_is_ignored(tmp_path):
+    cache = tmp_path / "ports.json"
+    cache.write_text("{not json", encoding="utf-8")
+    connectivity = FakeConnectivity(devices="List of devices attached\n10.0.0.5:5555\tdevice\n")
+    service = RemoteAccessService(
+        connectivity, cache_path=cache, probe=lambda host, **kwargs: [5555],
+        handshake=lambda host, port: True,
+    )
+    assert service.connect(endpoint="10.0.0.5")["success"] is True
+    assert load_port_cache(cache) == {"10.0.0.5": 5555}
+
+
+def test_the_port_file_sits_next_to_the_database():
+    connectivity = SimpleNamespace(db_path=str(Path("data") / "lab.sqlite3"))
+    expected = Path("data") / "remote_ports.json"
+    assert default_cache_path(connectivity) == expected
+    assert default_cache_path(SimpleNamespace())
+
